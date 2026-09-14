@@ -4172,13 +4172,16 @@ function renderConfigOrders() {
 }
 
 function renderLogistics() {
-  const dateInput = qs("#logistics-date-filter");
-  if (dateInput && !dateInput.value) dateInput.value = today;
-  const filterDate = dateInput?.value || today;
+  const startDateInput = qs("#logistics-date-start-filter");
+  const endDateInput = qs("#logistics-date-end-filter");
+  if (startDateInput && !startDateInput.value) startDateInput.value = today;
+  if (endDateInput && !endDateInput.value) endDateInput.value = today;
+  const filterStartDate = startDateInput?.value || today;
+  const filterEndDate = endDateInput?.value || today;
   const filterStage = qs("#logistics-stage-filter")?.value || "";
 
   const orders = state.orders.filter((order) => {
-    const dateMatches = order.date === filterDate;
+    const dateMatches = order.date >= filterStartDate && order.date <= filterEndDate;
     const stageMatches = !filterStage
       || (filterStage === "Nao entregue"
         ? order.deliveryStatus !== "Entregue"
@@ -4779,6 +4782,7 @@ function salesCompositionRows(indicator = activeSalesCompositionIndicator) {
         orderId: order.id || "",
         customer: order.customer || "-",
         product: item.product || order.product || "-",
+        seller: order.salesperson || "",
         qty,
         value
       };
@@ -4792,12 +4796,14 @@ function filteredSalesCompositionRows(indicator = activeSalesCompositionIndicato
   const order = normalizeSearch(qs("#sales-composition-order-filter")?.value || "");
   const customer = normalizeSearch(qs("#sales-composition-customer-filter")?.value || "");
   const product = normalizeSearch(qs("#sales-composition-product-filter")?.value || "");
+  const seller = normalizeSearch(qs("#sales-composition-seller-filter")?.value || "");
   return salesCompositionRows(indicator).filter((row) => {
     if (start && row.date < start) return false;
     if (end && row.date > end) return false;
     if (order && !normalizeSearch(row.orderId).includes(order)) return false;
     if (customer && !normalizeSearch(row.customer).includes(customer)) return false;
     if (product && normalizeSearch(row.product) !== product) return false;
+    if (seller && normalizeSearch(row.seller) !== seller) return false;
     return true;
   });
 }
@@ -4819,6 +4825,20 @@ function renderSalesComposition(indicator = activeSalesCompositionIndicator) {
       ...products.map((product) => `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`)
     ].join("");
     productSelect.value = products.find((product) => normalizeSearch(product) === normalizeSearch(currentProduct)) || "";
+  }
+  const sellerSelect = qs("#sales-composition-seller-filter");
+  if (sellerSelect) {
+    const currentSeller = sellerSelect.value || "";
+    const sellers = Array.from(new Map(
+      (state.salespeople || [])
+        .filter(Boolean)
+        .map((seller) => [normalizeSearch(seller), seller])
+    ).values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    sellerSelect.innerHTML = [
+      `<option value="">Todos os vendedores</option>`,
+      ...sellers.map((seller) => `<option value="${escapeAttr(seller)}">${escapeHtml(seller)}</option>`)
+    ].join("");
+    sellerSelect.value = sellers.find((seller) => normalizeSearch(seller) === normalizeSearch(currentSeller)) || "";
   }
   const rows = filteredSalesCompositionRows(indicator);
   const totalQty = rows.reduce((sum, row) => sum + row.qty, 0);
@@ -9824,10 +9844,12 @@ function bindEvents() {
     const reasonInput = qs(`[data-order-delete-reason="${CSS.escape(button.dataset.configDeleteOrder)}"]`);
     deleteOrder(button.dataset.configDeleteOrder, reasonInput?.value || "");
   });
-  qs("#logistics-date-filter").addEventListener("input", renderLogistics);
+  qs("#logistics-date-start-filter").addEventListener("input", renderLogistics);
+  qs("#logistics-date-end-filter").addEventListener("input", renderLogistics);
   qs("#logistics-stage-filter").addEventListener("change", renderLogistics);
   qs("#clear-logistics-filter").addEventListener("click", () => {
-    qs("#logistics-date-filter").value = today;
+    qs("#logistics-date-start-filter").value = today;
+    qs("#logistics-date-end-filter").value = today;
     qs("#logistics-stage-filter").value = "";
     renderLogistics();
   });
@@ -10034,7 +10056,7 @@ function bindEvents() {
     const button = event.target.closest("[data-sales-composition]");
     if (button) renderSalesComposition(button.dataset.salesComposition);
   });
-  ["#sales-composition-start-filter", "#sales-composition-end-filter", "#sales-composition-order-filter", "#sales-composition-customer-filter", "#sales-composition-product-filter"].forEach((selector) => {
+  ["#sales-composition-start-filter", "#sales-composition-end-filter", "#sales-composition-order-filter", "#sales-composition-customer-filter", "#sales-composition-product-filter", "#sales-composition-seller-filter"].forEach((selector) => {
     qs(selector).addEventListener("input", () => {
       if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);
     });
@@ -10043,7 +10065,7 @@ function bindEvents() {
     });
   });
   qs("#clear-sales-composition-filter").addEventListener("click", () => {
-    ["#sales-composition-start-filter", "#sales-composition-end-filter", "#sales-composition-order-filter", "#sales-composition-customer-filter", "#sales-composition-product-filter"].forEach((selector) => {
+    ["#sales-composition-start-filter", "#sales-composition-end-filter", "#sales-composition-order-filter", "#sales-composition-customer-filter", "#sales-composition-product-filter", "#sales-composition-seller-filter"].forEach((selector) => {
       qs(selector).value = "";
     });
     if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);

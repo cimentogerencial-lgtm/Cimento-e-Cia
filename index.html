@@ -634,8 +634,11 @@
           <div class="panel-head">
             <h2>Acompanhamento de entregas</h2>
             <div class="orders-filter">
-              <label>Data
-                <input id="logistics-date-filter" type="date" />
+              <label>De
+                <input id="logistics-date-start-filter" type="date" />
+              </label>
+              <label>Até
+                <input id="logistics-date-end-filter" type="date" />
               </label>
               <label>Status
                 <select id="logistics-stage-filter">
@@ -901,6 +904,11 @@
               <label>Produto
                 <select id="sales-composition-product-filter">
                   <option value="">Todos os produtos</option>
+                </select>
+              </label>
+              <label>Vendedor
+                <select id="sales-composition-seller-filter">
+                  <option value="">Todos os vendedores</option>
                 </select>
               </label>
               <button class="secondary-btn" id="clear-sales-composition-filter" type="button">Limpar filtros</button>
