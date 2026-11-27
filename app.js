@@ -1238,10 +1238,13 @@ function refreshCurrentUserLabel() {
 
 function syncCurrentSessionPermissions() {
   if (!currentSessionUser?.user) return;
-  const activeUserConfig = users.find((item) => item.user === currentSessionUser.user);
+  const activeUserConfig = currentSessionUser.email
+    ? userProfileFromEmail(currentSessionUser.email)
+    : users.find((item) => item.user === currentSessionUser.user);
   if (!activeUserConfig) return;
   currentSessionUser = {
     ...currentSessionUser,
+    user: activeUserConfig.user,
     name: activeUserConfig.name,
     role: activeUserConfig.role,
     permissions: permissionsForUser(activeUserConfig)
@@ -1257,15 +1260,14 @@ function syncCurrentSessionPermissions() {
 function userProfileFromEmail(email) {
   const normalizedEmail = String(email || "").trim().toLowerCase();
   const login = normalizedEmail.split("@")[0];
-  const saved = users.find((item) => {
-    return item.user === login
-      || String(item.email || "").trim().toLowerCase() === normalizedEmail
-      || normalizeSearch(item.name) === normalizeSearch(login);
-  });
+  const profileEmail = (item) => String(item.email || "").trim().toLowerCase();
+  const saved = users.find((item) => profileEmail(item) === normalizedEmail && normalizedEmail)
+    || users.find((item) => !profileEmail(item) && item.user === login)
+    || users.find((item) => !profileEmail(item) && normalizeSearch(item.name) === normalizeSearch(login));
   return saved ? { ...saved, email: normalizedEmail } : {
-    user: login || email,
-    name: saved?.name || login || email,
-    role: saved?.role || "Usuario",
+    user: normalizedEmail,
+    name: login || email,
+    role: "Usuario",
     email: normalizedEmail
   };
 }
@@ -1296,8 +1298,8 @@ async function handleLogin(event) {
     try {
       firebaseLoginInProgress = true;
       const credential = await firebaseAuth.signInWithEmailAndPassword(login, password);
-      saveLoginSession(userProfileFromEmail(credential.user.email));
       await initFirebaseSync();
+      saveLoginSession(userProfileFromEmail(credential.user.email));
       if (!cloudReady) {
         showCloudError(`Login aceito, mas o Firestore nao conectou: ${lastCloudError || "confira regras do banco e internet"}.`);
         firebaseLoginInProgress = false;
@@ -3826,6 +3828,9 @@ function beginEntryDistribution(entry) {
 }
 
 function updateInvoiceDistributionStatus(entry) {
+  // A sincronização usa updatedAt para escolher a revisão da entrada.
+  const updatedAt = new Date().toISOString();
+  entry.updatedAt = updatedAt;
   const supplier = normalizeSearch(entry.supplier);
   const invoiceEntries = state.stockEntries.filter((item) => item.invoice === entry.invoice
     && normalizeSearch(item.supplier) === supplier);
@@ -6256,6 +6261,7 @@ function startEditProduct(productId) {
   form.elements.factory.value = product.factory;
   form.elements.batch.value = product.batch;
   form.elements.qty.value = product.qty;
+  form.elements.qty.dataset.editInitialQty = form.elements.qty.value;
   form.elements.min.value = product.min;
   qs("#product-form-title").textContent = `Editar produto`;
   qs("#product-edit-tag").textContent = "Editando";
@@ -6570,7 +6576,7 @@ async function importCustomersFile(event) {
   }
 }
 
-function handleProductForm(event) {
+async function handleProductForm(event) {
   event.preventDefault();
   const data = new FormData(event.currentTarget);
   const productName = String(data.get("product")).trim();
@@ -6600,16 +6606,21 @@ function handleProductForm(event) {
 
     const oldProductName = product.product;
     const oldFactory = product.factory;
+    const updatedAt = new Date().toISOString();
     product.product = productName;
     product.factory = factory;
     product.batch = batch;
-    product.locations = { ...makeEmptyLocations(), "Divinopolis": qty };
-    syncProductTotal(product);
+    if (qty !== Number(event.currentTarget.elements.qty.dataset.editInitialQty)) {
+      product.locations = { ...makeEmptyLocations(), Divinopolis: qty };
+      syncProductTotal(product);
+    }
     product.min = min;
+    product.updatedAt = updatedAt;
 
     state.orders.forEach((order) => {
       if (order.productId === product.id) {
         order.product = productName;
+        order.updatedAt = updatedAt;
       }
     });
 
@@ -6618,6 +6629,7 @@ function handleProductForm(event) {
         entry.product = productName;
         if (entry.brand === oldFactory) entry.brand = factory;
         if (entry.supplier === oldFactory) entry.supplier = factory;
+        entry.updatedAt = updatedAt;
       }
     });
 
@@ -6629,7 +6641,12 @@ function handleProductForm(event) {
 
     resetProductForm();
     saveState();
+    const cloudSaved = await saveStateToCloudNow();
     renderAll();
+    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+      showCloudError("Alteração do produto ainda não confirmada pelo Firebase.");
+      return;
+    }
     showToast("Produto atualizado.");
     return;
   }
