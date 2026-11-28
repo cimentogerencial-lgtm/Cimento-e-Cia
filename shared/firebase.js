@@ -14,6 +14,7 @@ import { normalizeFreightRatesList } from "../fretes/fretes.js";
 import { syncCurrentSessionPermissions } from "../login/login.js";
 import { isDeletedProduct } from "../produtos/produtos.js";
 import { qs, showToast } from "./dom.js";
+import { createFirestoreStore } from "./firestore-store.js";
 import { cleanDocument, normalizeSearch, plainCustomerText } from "./format.js";
 import { renderAll } from "./navigation.js";
 import {
@@ -24,19 +25,7 @@ import {
 import { defaultPaymentMethods, emptyStateTemplate, state } from "./state.js";
 import { applyUsersConfig, syncUsersConfigToState } from "./users.js";
 
-let cloudDb = null;
-
-let cloudDocRef = null;
-
-let cloudCollectionRef = null;
-
-let cloudDocumentId = "cimento-e-cia";
-
-let cloudChunkCount = 0;
-
-let cloudChunkPrefix = "";
-
-let cloudRevision = "";
+let cloudStore = null;
 
 export let cloudReady = false;
 
@@ -64,8 +53,6 @@ export let lastCloudError = "";
 
 let localStateStorageWarningShown = false;
 
-const cloudChunkSize = 120000;
-
 export function persistStateLocally() {
   try {
     localStorage.setItem("cimentoGestorState", JSON.stringify(state));
@@ -90,7 +77,7 @@ export function saveState() {
 }
 
 function saveStateToCloud() {
-  if (!hasFirebaseUserSession() || !cloudReady || !cloudDocRef || cloudLoading || applyingCloudState) return;
+  if (!hasFirebaseUserSession() || !cloudReady || !cloudStore || cloudLoading || applyingCloudState) return;
   window.clearTimeout(cloudSaveTimer);
   cloudSaveTimer = window.setTimeout(saveStateToCloudNow, 1500);
 }
@@ -103,18 +90,6 @@ function cloudSafeState() {
   }));
 }
 
-function setupCloudDocumentRefs(settings) {
-  const documentPath = settings.documentPath || "empresas/cimento-e-cia";
-  const segments = documentPath.split("/").filter(Boolean);
-  if (segments.length < 2 || segments.length % 2 !== 0) {
-    throw new Error("documentPath invalido no firebase-config.js");
-  }
-  const collectionPath = segments.slice(0, -1).join("/");
-  cloudDocumentId = segments[segments.length - 1];
-  cloudCollectionRef = cloudDb.collection(collectionPath);
-  cloudDocRef = cloudCollectionRef.doc(cloudDocumentId);
-}
-
 function hasFirebaseUserSession() {
   if (!window.CIMENTO_FIREBASE?.enabled) return true;
   return Boolean(firebaseAuth?.currentUser);
@@ -125,113 +100,6 @@ function shouldIgnoreCloudErrorBeforeLogin(error) {
   const message = String(error?.message || "").toLowerCase();
   const isPermissionError = code === "permission-denied" || message.includes("permission-denied");
   return isPermissionError && window.CIMENTO_FIREBASE?.enabled && !hasFirebaseUserSession();
-}
-
-function cloudChunkDoc(index, prefix = cloudChunkPrefix) {
-  const base = prefix || `${cloudDocumentId}-chunk`;
-  return cloudCollectionRef.doc(`${base}-${String(index).padStart(4, "0")}`);
-}
-
-async function readCloudStateFromSnapshot(snapshot, attempt = 0) {
-  if (!snapshot.exists) return { exists: false, state: null };
-  const data = snapshot.data() || {};
-  if (data.state) {
-    cloudChunkCount = 0;
-    cloudChunkPrefix = "";
-    cloudRevision = data.revision || "";
-    return { exists: true, state: data.state };
-  }
-  if (data.stateFormat !== "chunks-v1" || !Number(data.chunkCount)) {
-    cloudChunkCount = Number(data.chunkCount || 0);
-    cloudChunkPrefix = String(data.chunkPrefix || "");
-    cloudRevision = data.revision || "";
-    return { exists: true, state: null };
-  }
-  const count = Number(data.chunkCount || 0);
-  const expectedRevision = String(data.revision || "");
-  const expectedChunkPrefix = String(data.chunkPrefix || "");
-  const chunkReads = [];
-  for (let index = 0; index < count; index += 1) {
-    chunkReads.push(cloudChunkDoc(index, expectedChunkPrefix).get({ source: "server" }));
-  }
-  const chunkSnapshots = await Promise.all(chunkReads);
-  const chunksAreComplete = chunkSnapshots.every((chunkSnapshot, index) => {
-    const chunkData = chunkSnapshot.data() || {};
-    return chunkSnapshot.exists
-      && Number(chunkData.index) === index
-      && String(chunkData.revision || "") === expectedRevision
-      && typeof chunkData.text === "string";
-  });
-  const stateJson = chunkSnapshots
-    .map((chunkSnapshot) => chunkSnapshot.data()?.text || "")
-    .join("");
-  const sizeMatches = !Number(data.stateSize) || stateJson.length === Number(data.stateSize);
-  if (!chunksAreComplete || !sizeMatches) {
-    if (attempt < 5) {
-      await new Promise((resolve) => window.setTimeout(resolve, 180 * (attempt + 1)));
-      const freshSnapshot = await cloudDocRef.get({ source: "server" });
-      return readCloudStateFromSnapshot(freshSnapshot, attempt + 1);
-    }
-    throw new Error("Blocos do Firebase pertencem a versoes diferentes. Tente novamente.");
-  }
-  let parsedState = null;
-  try {
-    parsedState = stateJson ? JSON.parse(stateJson) : null;
-  } catch (error) {
-    if (attempt < 5) {
-      await new Promise((resolve) => window.setTimeout(resolve, 180 * (attempt + 1)));
-      const freshSnapshot = await cloudDocRef.get({ source: "server" });
-      return readCloudStateFromSnapshot(freshSnapshot, attempt + 1);
-    }
-    throw error;
-  }
-  cloudChunkCount = count;
-  cloudChunkPrefix = expectedChunkPrefix;
-  cloudRevision = expectedRevision;
-  return { exists: true, state: parsedState };
-}
-
-async function readCloudState() {
-  return readCloudStateFromSnapshot(await cloudDocRef.get({ source: "server" }));
-}
-
-async function writeCloudState(extra = {}) {
-  const stateJson = JSON.stringify(cloudSafeState());
-  const chunks = [];
-  for (let index = 0; index < stateJson.length; index += cloudChunkSize) {
-    chunks.push(stateJson.slice(index, index + cloudChunkSize));
-  }
-  const revision = `${Date.now()}-${chunks.length}-${stateJson.length}-${Math.random().toString(36).slice(2, 10)}`;
-  const nextChunkPrefix = `${cloudDocumentId}-revision-${revision}-chunk`;
-  const previousChunkPrefix = cloudChunkPrefix;
-  const previousChunkCount = cloudChunkCount;
-  const batch = cloudDb.batch();
-  chunks.forEach((text, index) => {
-    batch.set(cloudChunkDoc(index, nextChunkPrefix), {
-      index,
-      text,
-      revision,
-      updatedAt: new Date().toISOString()
-    });
-  });
-  for (let index = 0; index < previousChunkCount; index += 1) {
-    batch.delete(cloudChunkDoc(index, previousChunkPrefix));
-  }
-  const deleteOldInlineState = window.firebase?.firestore?.FieldValue?.delete;
-  batch.set(cloudDocRef, {
-    ...extra,
-    updatedAt: new Date().toISOString(),
-    stateFormat: "chunks-v1",
-    chunkCount: chunks.length,
-    chunkPrefix: nextChunkPrefix,
-    stateSize: stateJson.length,
-    revision,
-    ...(deleteOldInlineState ? { state: deleteOldInlineState() } : {})
-  }, { merge: true });
-  await batch.commit();
-  cloudChunkCount = chunks.length;
-  cloudChunkPrefix = nextChunkPrefix;
-  cloudRevision = revision;
 }
 
 function cloneStateSnapshot(value) {
@@ -424,9 +292,9 @@ function applyMergedCloudState(cloudState, shouldKeepLocalPendingChanges = false
 }
 
 async function mergeLatestCloudStateBeforeSave() {
-  if (!cloudReady || !cloudDocRef || cloudLoading || applyingCloudState) return;
+  if (!cloudReady || !cloudStore || cloudLoading || applyingCloudState) return;
   const localSnapshot = cloudSafeState();
-  const latestCloud = await readCloudState();
+  const latestCloud = await cloudStore.read();
   if (!latestCloud.exists || !latestCloud.state) return;
   replaceStateContents(mergeCloudAndLocalState(latestCloud.state, localSnapshot));
   persistStateLocally();
@@ -450,7 +318,7 @@ export async function saveStateToCloudNow() {
     }
     return saved && cloudSavedMutationVersion >= cloudLocalMutationVersion;
   }
-  if (!hasFirebaseUserSession() || !cloudReady || !cloudDocRef || cloudLoading || applyingCloudState) return false;
+  if (!hasFirebaseUserSession() || !cloudReady || !cloudStore || cloudLoading || applyingCloudState) return false;
   const targetMutationVersion = cloudLocalMutationVersion;
   window.clearTimeout(cloudSaveTimer);
   cloudSaveTimer = null;
@@ -458,7 +326,7 @@ export async function saveStateToCloudNow() {
   cloudSavePromise = (async () => {
     try {
       await mergeLatestCloudStateBeforeSave();
-      await writeCloudState();
+      await cloudStore.write(cloudSafeState());
       cloudSavedMutationVersion = Math.max(cloudSavedMutationVersion, targetMutationVersion);
       cloudPendingLocalChanges = cloudSavedMutationVersion < cloudLocalMutationVersion;
       clearCloudError();
@@ -502,13 +370,7 @@ export async function initFirebaseSync() {
       clearCloudError();
       return;
     }
-    cloudDb = window.firebase.firestore();
-    try {
-      cloudDb.settings({ ignoreUndefinedProperties: true });
-    } catch (_error) {
-      // Settings can only be applied once per page load.
-    }
-    setupCloudDocumentRefs(settings);
+    cloudStore = createFirestoreStore(window.firebase, settings.documentPath || undefined);
     cloudReady = true;
 
     if (settings.syncEnabled === false) {
@@ -517,7 +379,7 @@ export async function initFirebaseSync() {
     }
 
     cloudLoading = true;
-    const cloudStateResult = await readCloudState();
+    const cloudStateResult = await cloudStore.read();
     if (cloudStateResult.exists && cloudStateResult.state) {
       applyingCloudState = true;
       const cleanedCloudState = applyCloudStateWithLocalBackup(cloudStateResult.state);
@@ -527,27 +389,26 @@ export async function initFirebaseSync() {
       if (cleanedCloudState) persistCleanedCloudState();
       showToast("Dados online carregados.");
     } else {
-      await writeCloudState({ createdAt: new Date().toISOString() });
+      await cloudStore.write(cloudSafeState(), { createdAt: new Date().toISOString() });
       showToast("Firebase conectado. Base inicial criada.");
     }
     if (cloudUnsubscribe) cloudUnsubscribe();
-    cloudUnsubscribe = cloudDocRef.onSnapshot(async (liveSnapshot) => {
-      if (!liveSnapshot.exists || cloudLoading) return;
-      const liveData = liveSnapshot.data() || {};
-      if (liveData.revision && liveData.revision === cloudRevision) return;
-      const liveCloudState = await readCloudStateFromSnapshot(liveSnapshot);
-      if (!liveCloudState.state) return;
-      applyingCloudState = true;
-      const cleanedLiveState = applyMergedCloudState(liveCloudState.state, true);
-      persistStateLocally();
-      renderAll();
-      applyingCloudState = false;
-      if (cleanedLiveState) persistCleanedCloudState();
-    }, (error) => {
-      if (shouldIgnoreCloudErrorBeforeLogin(error)) return;
-      console.error("Erro ao sincronizar Firebase:", error);
-      lastCloudError = error?.code || error?.message || "erro em tempo real";
-      showCloudError(`Firebase em tempo real falhou: ${lastCloudError}`);
+    cloudUnsubscribe = cloudStore.subscribe({
+      isPaused: () => cloudLoading,
+      onState(liveState) {
+        applyingCloudState = true;
+        const cleanedLiveState = applyMergedCloudState(liveState, true);
+        persistStateLocally();
+        renderAll();
+        applyingCloudState = false;
+        if (cleanedLiveState) persistCleanedCloudState();
+      },
+      onError(error) {
+        if (shouldIgnoreCloudErrorBeforeLogin(error)) return;
+        console.error("Erro ao sincronizar Firebase:", error);
+        lastCloudError = error?.code || error?.message || "erro em tempo real";
+        showCloudError(`Firebase em tempo real falhou: ${lastCloudError}`);
+      }
     });
   } catch (error) {
     if (shouldIgnoreCloudErrorBeforeLogin(error)) return;
