@@ -1,11 +1,3 @@
-window.CIMENTO_CUSTOMER_BATCH_META = {
-    "totalRows":  3244,
-    "imported":  3091,
-    "duplicateRows":  0,
-    "skippedInvalidDoc":  153,
-    "skippedNoName":  0,
-    "generatedAt":  "2026-06-23T10:55:31.2692748Z"
-};
 window.CIMENTO_CUSTOMER_BATCH = [
     {
         "document":  "04152053000189",

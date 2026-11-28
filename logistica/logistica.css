@@ -1,0 +1,23 @@
+.logistics-table input {
+  width: 100%;
+  min-width: 130px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: white;
+  color: var(--text);
+}
+
+.logistics-static-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: default;
+  box-sizing: border-box;
+}
+
+.logistics-table small {
+  color: var(--muted);
+  font-weight: 700;
+}

@@ -1,0 +1,134 @@
+<section class="view" id="clientes">
+  <div class="customer-stack">
+    <div class="config-tabs customer-tabs">
+      <button class="config-tab active" type="button" data-client-tab-button="cadastro">Cadastro e clientes</button>
+      <button class="config-tab" type="button" data-client-tab-button="pagamentos">Prazos e condição de pagamento</button>
+    </div>
+    <form class="panel form-panel customer-form-grid" id="customer-form" data-client-tab-panel="cadastro">
+      <div class="panel-head">
+        <h2 id="customer-form-title">Cadastro de cliente</h2>
+        <span class="tag" id="customer-edit-tag">Novo</span>
+      </div>
+      <label>CPF/CNPJ
+        <input name="document" id="customer-register-document" placeholder="Digite somente numeros" required />
+      </label>
+      <button class="secondary-btn customer-lookup-button" id="lookup-customer-register-btn" type="button">Buscar dados</button>
+      <label>Nome ou razao social
+        <input name="name" required placeholder="Nome do cliente" />
+      </label>
+      <label>Nome fantasia
+        <input name="fantasy" placeholder="Nome fantasia" />
+      </label>
+      <label>Rua
+        <input name="street" placeholder="Rua ou avenida" />
+      </label>
+      <label>Numero
+        <input name="number" placeholder="Numero" />
+      </label>
+      <label>Bairro
+        <input name="neighborhood" placeholder="Bairro" />
+      </label>
+      <label>Cidade
+        <input name="city" placeholder="Cidade" />
+      </label>
+      <label>UF
+        <input name="uf" placeholder="UF" maxlength="2" />
+      </label>
+      <label>Telefone
+        <input name="phone" placeholder="Telefone ou WhatsApp" />
+      </label>
+      <label>Vendedor do cliente
+      <select name="customerSalesperson" id="customer-salesperson"></select>
+      </label>
+      <label>Forma de pagamento
+      <select name="customerPayment" id="customer-payment"></select>
+      </label>
+      <label>Prazo
+      <select name="customerPaymentTerm" id="customer-payment-term"></select>
+      </label>
+      <div class="form-actions">
+        <button class="primary-btn" id="customer-submit-btn" type="submit">Salvar cliente</button>
+        <button class="secondary-btn" id="cancel-edit-customer" type="button">Cancelar edicao</button>
+      </div>
+    </form>
+    <section class="panel config-tab-panel" data-client-tab-panel="pagamentos" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Prazos e condição de pagamento</h2>
+          <p class="panel-subtitle">Cadastre as formas e os prazos que aparecem no cadastro e no pedido.</p>
+        </div>
+      </div>
+      <div class="settings-grid">
+        <div>
+          <div class="panel-head compact-head">
+            <h3>Formas de pagamento</h3>
+            <span class="tag" id="client-payment-methods-count">0 formas</span>
+          </div>
+          <form class="inline-form" id="client-payment-method-form">
+            <input id="client-payment-method-name" placeholder="Ex.: Boleto, Pix, Cheque" />
+            <button class="primary-btn" type="submit">Adicionar</button>
+          </form>
+          <table>
+            <thead>
+              <tr>
+                <th>Forma</th>
+                <th class="right">Acoes</th>
+              </tr>
+            </thead>
+            <tbody id="client-payment-methods-table"></tbody>
+          </table>
+        </div>
+        <div>
+          <div class="panel-head compact-head">
+            <h3>Prazos de pagamento</h3>
+            <span class="tag" id="client-payment-terms-count">0 prazos</span>
+          </div>
+          <form class="inline-form" id="client-payment-term-form">
+            <input id="client-payment-term-name" placeholder="Ex.: 15, 21/28/35 ou 30/60" />
+            <button class="primary-btn" type="submit">Adicionar</button>
+          </form>
+          <table>
+            <thead>
+              <tr>
+                <th>Prazo</th>
+                <th class="right">Acoes</th>
+              </tr>
+            </thead>
+            <tbody id="client-payment-terms-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+    <section class="panel" data-client-tab-panel="cadastro">
+      <div class="panel-head">
+        <h2>Clientes cadastrados</h2>
+        <span class="tag" id="customers-count">0 clientes</span>
+      </div>
+      <div class="toolbar">
+        <input id="customers-search" placeholder="Cliente, fantasia, CPF ou CNPJ" />
+        <input id="customers-city-filter" placeholder="Cidade" />
+      <select id="customers-seller-filter"></select>
+        <button class="primary-btn" id="search-customers-btn" type="button">Buscar</button>
+        <input id="customers-import-file" type="file" accept=".csv,.txt,.json,application/json,text/csv,text/plain" hidden />
+        <button class="secondary-btn" id="clear-customers-search" type="button">Limpar busca</button>
+        <button class="danger-btn" id="clear-customers-btn" type="button">Apagar clientes</button>
+      </div>
+      <p class="search-status" id="customers-search-status">Digite um cliente e clique em buscar.</p>
+      <div class="table-scroll">
+        <table class="nowrap-table customers-table">
+          <thead>
+            <tr>
+              <th>CPF/CNPJ</th>
+              <th>Cliente</th>
+              <th>Cidade</th>
+              <th>Endereco</th>
+              <th>Vendedor</th>
+              <th class="right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="customers-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</section>

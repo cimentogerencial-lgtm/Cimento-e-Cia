@@ -1,0 +1,170 @@
+<section class="view" id="estoque">
+  <div class="toolbar">
+    <input id="stock-search" type="search" placeholder="Buscar por produto, fabrica ou lote" />
+    <select id="stock-location-filter">
+      <option value="">Todas as unidades</option>
+      <option value="Divinopolis">Divinopolis</option>
+      <option value="Arcos">Arcos</option>
+    </select>
+    <button class="primary-btn" id="adjust-stock-btn" type="button">Transferencia</button>
+  </div>
+  <section class="panel stock-adjustment-panel" id="stock-adjustment-panel" hidden>
+    <div class="panel-head">
+      <h2>Transferencia entre unidades</h2>
+      <span class="tag">Arcos / Divinopolis</span>
+    </div>
+    <form class="stock-adjustment-form" id="stock-adjustment-form">
+      <label>Data
+        <input id="adjust-stock-date" type="date" required />
+      </label>
+      <label>Produto
+      <select id="adjust-stock-product" required></select>
+      </label>
+      <label>Origem
+        <select id="adjust-stock-origin" required>
+          <option value="Divinopolis">Divinopolis</option>
+          <option value="Arcos">Arcos</option>
+        </select>
+      </label>
+      <label>Destino
+        <select id="adjust-stock-destination" required>
+          <option value="Arcos">Arcos</option>
+          <option value="Divinopolis">Divinopolis</option>
+        </select>
+      </label>
+      <label>Quantidade
+        <input id="adjust-stock-quantity" type="number" min="1" value="1" required />
+      </label>
+      <label>Motivo
+        <input id="adjust-stock-reason" placeholder="Ex.: Transferencia para entrega" />
+      </label>
+      <div class="form-actions">
+        <button class="primary-btn" type="submit">Salvar transferencia</button>
+        <button class="secondary-btn" id="cancel-stock-adjustment" type="button">Cancelar</button>
+      </div>
+    </form>
+  </section>
+  <section class="panel sefaz-panel stock-sefaz-panel" hidden>
+    <div class="panel-head">
+      <h2>Importar notas emitidas contra meu CNPJ</h2>
+      <span class="tag" id="stock-sefaz-import-status">Pronto para consultar</span>
+    </div>
+    <p class="muted">Use o certificado digital da empresa para buscar NF-e destinadas ao CNPJ. Nesta versao local a consulta e simulada; em producao, essa operacao fica no servidor integrado a SEFAZ.</p>
+    <div class="sefaz-grid">
+      <label>CNPJ da empresa
+        <input id="stock-company-cnpj" placeholder="Digite somente numeros" />
+      </label>
+      <label>Certificado digital A1
+        <input id="stock-digital-certificate" type="file" accept=".pfx,.p12" />
+      </label>
+      <label>Senha do certificado
+        <input id="stock-certificate-password" type="password" placeholder="Senha do certificado" />
+      </label>
+      <label>Data inicial
+        <input id="stock-sefaz-start-date" type="date" />
+      </label>
+      <label>Data final
+        <input id="stock-sefaz-end-date" type="date" />
+      </label>
+      <label>Quem carregou
+        <input id="stock-sefaz-loader" placeholder="Motorista, conferente ou equipe" />
+      </label>
+    </div>
+    <button class="primary-btn" id="stock-sefaz-import-btn" type="button">Consultar e importar notas</button>
+  </section>
+  <section class="panel">
+    <table class="nowrap-table">
+      <thead>
+        <tr>
+          <th>Produto</th>
+          <th>Fabrica</th>
+          <th class="right">Divinopolis</th>
+          <th class="right">Arcos</th>
+          <th class="right">Total</th>
+        <th></th>
+        </tr>
+      </thead>
+      <tbody id="stock-table"></tbody>
+    </table>
+  </section>
+  <section class="panel stock-ledger-panel">
+    <div class="panel-head">
+      <h2 id="stock-ledger-title">Composicao do saldo</h2>
+      <span class="tag" id="stock-ledger-balance">Selecione um produto</span>
+    </div>
+    <div class="orders-filter stock-ledger-filter">
+      <label>De
+        <input id="stock-ledger-start-date-filter" type="date" />
+      </label>
+      <label>Até
+        <input id="stock-ledger-end-date-filter" type="date" />
+      </label>
+      <button class="secondary-btn" id="clear-stock-ledger-filter" type="button">Limpar</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Tipo</th>
+          <th>Documento</th>
+          <th>Cliente/Fornecedor</th>
+          <th class="right">Entrada</th>
+          <th class="right">Saida</th>
+          <th class="right">Saldo</th>
+        </tr>
+      </thead>
+      <tbody id="stock-ledger-table"></tbody>
+    </table>
+  </section>
+  <section class="panel stock-entry-panel">
+    <div class="panel-head">
+      <h2>Entradas de notas fiscais</h2>
+      <span class="tag" id="stock-entries-count">0 entradas</span>
+    </div>
+    <div class="orders-filter stock-entry-filter">
+      <label>Data
+        <input id="stock-entry-date-filter" type="date" />
+      </label>
+      <label>Motorista
+        <input id="stock-entry-driver-filter" placeholder="Nome do motorista" />
+      </label>
+      <label>NF / Nota fiscal
+        <input id="stock-entry-invoice-filter" placeholder="Numero da NF" />
+      </label>
+      <label>Pedido fabrica
+        <input id="stock-entry-order-filter" placeholder="Numero OVs ou pedido" />
+      </label>
+      <label>Destino / vinculo
+        <select id="stock-entry-link-filter">
+          <option value="">Todas as notas</option>
+          <option value="no-order">Sem pedido vinculado</option>
+          <option value="no-location">Sem unidade definida</option>
+          <option value="pending">Sem destino completo</option>
+          <option value="stock">Lancadas no estoque</option>
+          <option value="linked">Vinculadas a pedido</option>
+        </select>
+      </label>
+      <label>Busca geral
+        <input id="stock-entry-general-filter" placeholder="Produto, fornecedor, NF ou pedido" />
+      </label>
+      <button class="secondary-btn" id="clear-stock-entry-filter" type="button">Limpar</button>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Data</th>
+          <th>Nota</th>
+          <th>Pedido fabrica</th>
+          <th>Destino</th>
+          <th>Produto</th>
+          <th>Marca</th>
+          <th>Motorista</th>
+          <th class="right">Qtd.</th>
+          <th>Fornecedor</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="stock-entries-table"></tbody>
+    </table>
+  </section>
+</section>

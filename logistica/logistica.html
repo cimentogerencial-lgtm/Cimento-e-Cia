@@ -1,0 +1,47 @@
+<section class="view" id="logistica">
+  <section class="panel">
+    <div class="panel-head">
+      <h2>Acompanhamento de entregas</h2>
+      <div class="orders-filter">
+        <label>De
+          <input id="logistics-date-start-filter" type="date" />
+        </label>
+        <label>Até
+          <input id="logistics-date-end-filter" type="date" />
+        </label>
+        <label>Status
+          <select id="logistics-stage-filter">
+            <option value="">Todos</option>
+            <option value="Entregue">Entregue</option>
+            <option value="Nao entregue">Nao entregue</option>
+          </select>
+        </label>
+        <button class="secondary-btn" id="clear-logistics-filter" type="button">Limpar</button>
+        <span class="tag" id="logistics-count">0 pedidos</span>
+      </div>
+    </div>
+    <table class="logistics-table" style="width: 100%; table-layout: fixed;">
+      <colgroup>
+        <col style="width: 7%;" />
+        <col style="width: 18%;" />
+        <col style="width: 22%;" />
+        <col style="width: 7%;" />
+        <col style="width: 15%;" />
+        <col style="width: 15%;" />
+        <col style="width: 16%;" />
+      </colgroup>
+      <thead>
+        <tr>
+          <th>Pedido</th>
+          <th>Cliente</th>
+          <th>Produto</th>
+          <th class="right">Qtde</th>
+          <th>Motorista</th>
+          <th>Previsao</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody id="logistics-table"></tbody>
+    </table>
+  </section>
+</section>

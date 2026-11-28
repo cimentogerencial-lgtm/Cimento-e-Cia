@@ -1,0 +1,61 @@
+body.login-active {
+  display: block;
+}
+
+body.login-active .sidebar,
+body.login-active main {
+  display: none;
+}
+
+.login-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg);
+}
+
+body.login-active .login-screen {
+  display: flex;
+}
+
+.login-card {
+  width: min(560px, 100%);
+  display: grid;
+  gap: 18px;
+  padding: 34px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+
+.login-card input {
+  text-transform: none;
+}
+
+.login-brand {
+  margin-bottom: 10px;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+.login-brand .brand-logo {
+  width: 220px;
+  height: 150px;
+}
+
+.login-brand strong {
+  font-size: 1.45rem;
+}
+
+.login-error {
+  min-height: 20px;
+  margin: 0;
+  color: var(--danger);
+  font-weight: 700;
+}

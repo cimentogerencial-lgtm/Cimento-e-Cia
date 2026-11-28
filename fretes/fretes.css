@@ -1,0 +1,21 @@
+.freight-unit-value {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.freight-order-link {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--brand-dark);
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.freight-order-link:hover {
+  color: var(--brand);
+}

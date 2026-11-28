@@ -1,0 +1,122 @@
+.customer-stack {
+  display: grid;
+  gap: 18px;
+}
+
+.customer-form-grid {
+  grid-template-columns: minmax(180px, 1fr) auto repeat(3, minmax(180px, 1fr));
+  align-items: end;
+}
+
+.customer-lookup-button {
+  min-height: 42px;
+}
+
+.customer-form-grid .panel-head,
+.customer-form-grid .form-actions {
+  grid-column: 1 / -1;
+}
+
+.customers-table {
+  min-width: 1220px;
+  table-layout: fixed;
+}
+
+.customers-table th,
+.customers-table td {
+  border-right: 0;
+  border-bottom: 0;
+  white-space: nowrap;
+  word-break: normal;
+  overflow-wrap: normal;
+  font-size: 1.04rem;
+  padding: 16px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customers-table th {
+  font-size: 0.9rem;
+}
+
+.customers-table th:last-child,
+.customers-table td:last-child {
+  border-right: 0;
+}
+
+.customers-table th:nth-child(1),
+.customers-table td:nth-child(1) {
+  width: 205px;
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.customers-table th:nth-child(2),
+.customers-table td:nth-child(2) {
+  width: 27%;
+}
+
+.customers-table th:nth-child(3),
+.customers-table td:nth-child(3) {
+  width: 155px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customers-table td:nth-child(4) {
+  width: 40%;
+  max-width: 620px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.customers-table th:nth-child(5),
+.customers-table td:nth-child(5) {
+  width: 125px;
+}
+
+.customers-table th:nth-child(6),
+.customers-table td:nth-child(6) {
+  width: 84px;
+}
+
+.customers-table tbody td {
+  padding-top: 17px;
+  padding-bottom: 17px;
+}
+
+.customers-table select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 5px;
+  font-size: 0.86rem;
+}
+
+.customers-table .order-actions {
+  display: grid;
+  gap: 5px;
+  justify-items: stretch;
+}
+
+.customers-table .order-actions button {
+  width: 100%;
+  padding: 7px 4px;
+  font-size: 0.76rem;
+}
+
+#clientes .toolbar input,
+#clientes .toolbar select,
+#clientes .toolbar button {
+  font-size: 0.94rem;
+  min-height: 38px;
+}
+
+@media (max-width: 980px) {
+  .customer-form-grid {
+    grid-template-columns: 1fr;
+  }
+}

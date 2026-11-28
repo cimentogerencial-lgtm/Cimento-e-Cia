@@ -1,0 +1,165 @@
+.daily-load-panel {
+  margin-bottom: 18px;
+}
+
+.daily-load-alert {
+  margin: 0 0 14px;
+  border: 1px solid #c74a3f;
+  border-left: 6px solid #c74a3f;
+  border-radius: 6px;
+  padding: 11px 14px;
+  background: #fff0ee;
+  color: #9f2f27;
+  font-weight: 800;
+}
+
+.daily-load-alert[hidden] {
+  display: none;
+}
+
+.daily-load-grid.locked .load-card {
+  cursor: default;
+}
+
+.daily-load-grid.locked .load-date-input:disabled {
+  opacity: 0.72;
+  cursor: not-allowed;
+}
+
+.load-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: -4px 0 14px;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.load-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  display: inline-block;
+}
+
+.legend-dot.linked {
+  background: #2f7d57;
+}
+
+.legend-dot.stock {
+  background: #2f6f91;
+}
+
+.legend-dot.pending {
+  background: #c58b20;
+}
+
+.legend-dot.issue {
+  background: #c74a3f;
+}
+
+.daily-load-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.load-card {
+  min-height: 230px;
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--line);
+  border-radius: 8px;
+  padding: 14px;
+  background: white;
+  overflow: hidden;
+}
+
+.load-card[draggable="true"] {
+  cursor: move;
+}
+
+.load-card.linked {
+  border-left-color: #2f7d57;
+  background: #edf8f1;
+}
+
+.load-card.stock {
+  border-left-color: #2f6f91;
+  background: #edf6fb;
+}
+
+.load-card.pending {
+  border-left-color: #c58b20;
+  background: #fff8e9;
+}
+
+.load-card.issue {
+  border-left-color: #c74a3f;
+  background: #fff0ee;
+}
+
+.load-card.empty {
+  color: var(--muted);
+  background: var(--surface-soft);
+  display: grid;
+  align-content: center;
+  gap: 8px;
+}
+
+.load-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.load-card-head span {
+  font-weight: 800;
+  color: var(--brand-dark);
+}
+
+.load-card dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.load-card dl div {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+}
+
+.load-card dt {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.load-card dd {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.load-date-input {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  font-size: 0.86rem;
+}
+
+@media (max-width: 980px) {
+  .daily-load-grid {
+    grid-template-columns: 1fr;
+  }
+}

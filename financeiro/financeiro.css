@@ -1,0 +1,261 @@
+.finance-accounts-panel {
+  margin-top: 18px;
+}
+
+.finance-pay-control {
+  display: grid;
+  grid-template-columns: 96px auto;
+  gap: 6px;
+  align-items: center;
+  justify-content: end;
+}
+
+.finance-pay-control input {
+  width: 96px;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  text-align: right;
+  background: white;
+  color: var(--text);
+  font-weight: 700;
+}
+
+.finance-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(150px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.finance-filter-grid label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-weight: 800;
+  font-size: 0.78rem;
+}
+
+.finance-filter-grid input,
+.finance-filter-grid select {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  color: var(--text);
+  background: white;
+  font-weight: 700;
+}
+
+#financeiro .panel-subtitle {
+  font-size: 0.95rem;
+}
+
+#financeiro .finance-filter-grid label {
+  font-size: 0.9rem;
+}
+
+#financeiro .finance-filter-grid input,
+#financeiro .finance-filter-grid select {
+  min-height: 42px;
+  font-size: 1rem;
+}
+
+#financeiro .nowrap-table {
+  font-size: 1rem;
+}
+
+#financeiro .nowrap-table th {
+  font-size: 0.9rem;
+}
+
+#financeiro .nowrap-table td {
+  font-size: 1rem;
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+#financeiro .table-select,
+#financeiro .finance-pay-control input,
+#financeiro .stage-btn {
+  min-height: 38px;
+  font-size: 0.95rem;
+}
+
+#financeiro .finance-receivables-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+  font-size: 1rem;
+}
+
+#financeiro .finance-receivables-wrap {
+  max-height: 620px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+#financeiro .finance-receivables-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fff;
+}
+
+#financeiro .finance-table-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(360px, 2fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-top: 2px solid var(--brand-dark);
+  background: #eef3ef;
+  color: var(--brand-dark);
+  font-weight: 800;
+}
+
+#financeiro .finance-total-strip {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  white-space: nowrap;
+}
+
+#financeiro .finance-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+#financeiro .finance-pagination .secondary-btn {
+  min-height: 32px;
+  padding: 0 10px;
+}
+
+#financeiro .finance-pagination .secondary-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#financeiro .finance-receivables-table th,
+#financeiro .finance-receivables-table td {
+  padding: 10px 6px;
+  font-size: 0.96rem;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+
+#financeiro .finance-receivables-table th {
+  line-height: 1.15;
+  font-size: 0.84rem;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(1) {
+  width: 9%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(2) {
+  width: 7%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(3) {
+  width: 18%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(4) {
+  width: 10%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(5) {
+  width: 10%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(6) {
+  width: 10%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(7) {
+  width: 11%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(8) {
+  width: 10%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(9) {
+  width: 7%;
+}
+
+#financeiro .finance-receivables-table thead th:nth-child(10) {
+  width: 8%;
+}
+
+
+#financeiro .finance-receivables-table td:nth-child(3) {
+  line-height: 1.25;
+}
+
+#financeiro .finance-customer-name span {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#financeiro .finance-paid-by {
+  display: block;
+  max-width: 100%;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.76rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#financeiro .finance-receivables-table .table-select {
+  width: 100%;
+  min-width: 0;
+  padding: 0 4px;
+  font-size: 0.86rem;
+}
+
+#financeiro .finance-order-control {
+  display: grid;
+  justify-items: start;
+  gap: 3px;
+}
+
+#financeiro .finance-order-control .print-btn {
+  min-height: 26px;
+  padding: 3px 8px;
+  font-size: 0.78rem;
+}
+
+#financeiro .finance-receivables-table .finance-pay-control {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+
+#financeiro .finance-receivables-table .finance-pay-control input,
+#financeiro .finance-receivables-table .finance-pay-control button {
+  width: 100%;
+  min-width: 0;
+  min-height: 30px;
+  padding: 4px;
+  font-size: 0.84rem;
+}

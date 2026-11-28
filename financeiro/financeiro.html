@@ -1,0 +1,133 @@
+<section class="view" id="financeiro">
+  <div class="metric-grid compact">
+    <article class="metric">
+      <span>A receber</span>
+      <strong id="finance-open">R$ 0,00</strong>
+    </article>
+    <article class="metric">
+      <span>Inadimplencia</span>
+      <strong id="finance-overdue">R$ 0,00</strong>
+    </article>
+  </div>
+  <section class="panel finance-accounts-panel" hidden>
+    <div class="panel-head">
+      <h2>Contas financeiras</h2>
+      <span class="tag" id="financial-accounts-count">0 contas</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Conta</th>
+          <th class="right">Saldo</th>
+        </tr>
+      </thead>
+      <tbody id="financial-accounts-table"></tbody>
+    </table>
+  </section>
+  <section class="panel" hidden>
+    <div class="panel-head">
+      <h2>Formas de pagamento</h2>
+      <span class="tag" id="finance-payment-methods-count">0 formas</span>
+    </div>
+    <form class="inline-form" id="finance-payment-method-form">
+      <input id="finance-payment-method-name" placeholder="Nova forma de pagamento" />
+      <button class="primary-btn" type="submit">Adicionar</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Forma</th>
+          <th class="right">Ações</th>
+        </tr>
+      </thead>
+      <tbody id="finance-payment-methods-table"></tbody>
+    </table>
+    <div class="panel-head settings-subhead">
+      <h2>Prazos de pagamento</h2>
+      <span class="tag" id="finance-payment-terms-count">0 prazos</span>
+    </div>
+    <form class="inline-form" id="finance-payment-term-form">
+      <input id="finance-payment-term-name" placeholder="Novo prazo. Ex.: 15 ou 21/28/35" />
+      <button class="primary-btn" type="submit">Adicionar</button>
+    </form>
+    <table>
+      <thead>
+        <tr>
+          <th>Prazo</th>
+          <th class="right">Ações</th>
+        </tr>
+      </thead>
+      <tbody id="finance-payment-terms-table"></tbody>
+    </table>
+  </section>
+  <section class="panel">
+    <div class="panel-head">
+      <div>
+        <h2>Contas a receber</h2>
+        <p class="panel-subtitle">Busque por cliente, vencimento, valor, pedido, vendedor, forma ou status.</p>
+      </div>
+      <span class="tag" id="receivables-count">0 recebimentos</span>
+    </div>
+    <div class="finance-filter-grid">
+      <label>Cliente
+        <input id="finance-filter-client" placeholder="Nome do cliente" />
+      </label>
+      <label>Pedido
+        <input id="finance-filter-order" placeholder="PV-01" />
+      </label>
+      <label>Vencimento
+        <input id="finance-filter-due" type="date" />
+      </label>
+      <label>Valor
+        <input id="finance-filter-value" type="text" inputmode="decimal" placeholder="0,00" />
+      </label>
+      <label>Vendedor
+        <input id="finance-filter-seller" placeholder="Nome do vendedor" />
+      </label>
+      <label>Forma
+        <input id="finance-filter-payment" placeholder="Boleto, Pix..." />
+      </label>
+      <label>Status
+        <select id="finance-filter-status">
+          <option value="">Todos</option>
+          <option value="Aberto">Aberto</option>
+          <option value="Parcial">Parcial</option>
+          <option value="Recebido">Recebido</option>
+        </select>
+      </label>
+      <button class="secondary-btn" id="clear-finance-filter" type="button">Limpar filtros</button>
+    </div>
+    <div class="finance-receivables-wrap">
+      <table class="nowrap-table finance-receivables-table">
+        <thead>
+          <tr>
+            <th>Vencimento</th>
+            <th>Pedido</th>
+            <th>Cliente</th>
+            <th>Forma</th>
+            <th class="right">Valor</th>
+            <th class="right">Pago</th>
+            <th>Data pagamento</th>
+            <th class="right">Saldo</th>
+            <th>Status</th>
+            <th>Recebimento</th>
+          </tr>
+        </thead>
+        <tbody id="receivables-table"></tbody>
+      </table>
+      <div class="finance-table-footer">
+        <span id="finance-page-info">0 recebimentos</span>
+        <div class="finance-total-strip">
+        <strong>Valor: <span id="finance-value-total">R$ 0,00</span></strong>
+        <strong>Pago: <span id="finance-paid-total">R$ 0,00</span></strong>
+        <strong>Saldo: <span id="finance-balance-total">R$ 0,00</span></strong>
+        </div>
+        <div class="finance-pagination">
+          <button class="secondary-btn" id="finance-prev-page" type="button">Anterior</button>
+          <span id="finance-page-label">Pagina 1 de 1</span>
+          <button class="secondary-btn" id="finance-next-page" type="button">Proxima</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</section>

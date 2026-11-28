@@ -1,0 +1,99 @@
+.user-permissions-panel {
+  grid-column: 1 / -1;
+}
+
+.permission-check {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand);
+}
+
+.freight-config-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.freight-rate-form {
+  display: grid;
+  grid-template-columns: minmax(260px, 2fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.freight-rate-form label,
+.freight-rate-toolbar label {
+  display: grid;
+  gap: 6px;
+}
+
+.freight-rate-form input,
+.freight-rate-toolbar input {
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 12px;
+}
+
+.freight-value-input {
+  max-width: 150px;
+  text-align: right;
+}
+
+.payment-rule-form {
+  grid-template-columns: 150px minmax(260px, 1fr) 180px 180px auto;
+}
+
+.payment-rule-form select {
+  min-height: 42px;
+}
+
+#dashboard-config-lock-btn.active {
+  border-color: #c58b20;
+  background: #fff8e9;
+  color: #7a5310;
+}
+
+.dashboard-lock-settings,
+.stock-lock-settings {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) auto auto;
+  gap: 12px;
+  align-items: end;
+  max-width: 820px;
+  margin-bottom: 18px;
+}
+
+.dashboard-lock-settings {
+  grid-template-columns: minmax(220px, 1fr) auto;
+  max-width: 620px;
+}
+
+.dashboard-lock-settings label,
+.stock-lock-settings label {
+  display: grid;
+  gap: 6px;
+}
+
+.dashboard-lock-settings input,
+.dashboard-lock-settings button,
+.stock-lock-settings input,
+.stock-lock-settings button {
+  min-height: 42px;
+}
+
+.config-orders-filter {
+  margin-bottom: 16px;
+}
+
+.order-delete-reason {
+  min-width: 280px;
+}
+
+@media (max-width: 620px) {
+  .payment-rule-form {
+    grid-template-columns: 1fr;
+  }
+}

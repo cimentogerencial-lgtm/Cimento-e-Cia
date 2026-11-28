@@ -1,0 +1,44 @@
+<section class="view" id="fretes">
+  <section class="panel freight-panel">
+    <div class="panel-head">
+      <h2>Fretes</h2>
+      <div class="orders-filter">
+        <label>De
+          <input id="freight-date-start-filter" type="date" />
+        </label>
+        <label>Ate
+          <input id="freight-date-end-filter" type="date" />
+        </label>
+        <label>Motorista
+        <select id="freight-driver-filter"></select>
+        </label>
+        <button class="secondary-btn" id="clear-freight-filter" type="button">Hoje</button>
+        <span class="tag" id="freight-count">0 fretes</span>
+      </div>
+    </div>
+    <div class="table-scroll">
+      <table class="nowrap-table freight-table">
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Motorista</th>
+            <th>Tipo</th>
+            <th>Cidade</th>
+            <th>Destino</th>
+            <th>Pedido</th>
+            <th>Nota fiscal</th>
+            <th class="right">Quantidade</th>
+            <th class="right">Valor do frete</th>
+          </tr>
+        </thead>
+        <tbody id="freight-table"></tbody>
+        <tfoot>
+          <tr>
+          <td colspan="8" class="right"><strong>Total</strong></td>
+          <td class="right"><strong id="freight-total">R$ 0,00</strong></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+  </section>
+</section>

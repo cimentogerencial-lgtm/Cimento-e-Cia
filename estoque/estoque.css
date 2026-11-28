@@ -1,0 +1,140 @@
+.stock-entry-panel,
+.stock-ledger-panel,
+.sefaz-panel {
+  margin-top: 18px;
+}
+
+.stock-entry-filter,
+.stock-ledger-filter {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.stock-entry-filter label,
+.stock-ledger-filter label {
+  min-width: 170px;
+  flex: 1;
+}
+
+.entry-destination {
+  display: grid;
+  gap: 6px;
+  min-width: 150px;
+}
+
+.entry-destination .table-select {
+  width: 100%;
+}
+
+.entry-distribution-actions {
+  display: grid;
+  gap: 6px;
+  min-width: 130px;
+}
+
+.entry-distribution-actions .stage-btn {
+  width: 100%;
+}
+
+.invoice-link-btn {
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: var(--brand-dark);
+  font-weight: 900;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.invoice-link-btn:hover {
+  color: var(--brand);
+}
+
+.entry-destination .status {
+  white-space: normal;
+  line-height: 1.35;
+}
+
+.sefaz-panel {
+  margin-bottom: 18px;
+}
+
+.sefaz-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.stock-detail-btn {
+  min-height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 10px;
+  background: white;
+  color: var(--brand-dark);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.stock-adjustment-panel {
+  margin-bottom: 16px;
+}
+
+.manual-stock-panel {
+  margin-bottom: 16px;
+  padding-top: 8px;
+}
+
+.manual-stock-form {
+  display: grid;
+  grid-template-columns: 150px minmax(220px, 1.5fr) 150px 150px 180px minmax(220px, 1fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.manual-stock-form .form-actions {
+  grid-column: 1 / -1;
+}
+
+#stock-ledger-table .manual-adjustment-row td {
+  background: #fff0ee;
+  color: #9f2f27;
+  font-weight: 700;
+}
+
+.ledger-doc-action {
+  border: 0;
+  background: transparent;
+  color: #075f40;
+  padding: 0;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.stock-adjustment-form {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) minmax(150px, 1fr) minmax(120px, 1fr) minmax(220px, 2fr);
+  gap: 12px;
+  align-items: end;
+}
+
+.stock-adjustment-form .form-actions {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 980px) {
+  .manual-stock-form,
+  .stock-adjustment-form {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 620px) {
+  .sefaz-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,403 @@
+<section class="view" id="configuracoes">
+  <div class="config-tabs">
+    <button class="config-tab active" type="button" data-config-tab-button="acessos">Acessos</button>
+    <button class="config-tab" type="button" data-config-tab-button="permissoes">Permissoes</button>
+    <button class="config-tab" type="button" data-config-tab-button="vendedores">Vendedores</button>
+    <button class="config-tab" type="button" data-config-tab-button="motoristas">Motoristas</button>
+    <button class="config-tab" type="button" data-config-tab-button="cidades">Cidades</button>
+    <button class="config-tab" type="button" data-config-tab-button="painel">Painel</button>
+    <button class="config-tab" type="button" data-config-tab-button="estoque">Estoque</button>
+    <button class="config-tab" type="button" data-config-tab-button="pedidos-config">Pedidos</button>
+    <button class="config-tab" type="button" data-config-tab-button="fretes-config">Fretes</button>
+    <button class="config-tab" type="button" data-config-tab-button="prazos">Regra de prazos</button>
+  </div>
+  <div class="settings-grid">
+    <section class="panel config-tab-panel" data-config-tab-panel="acessos">
+      <div class="panel-head">
+        <h2>Configuração de acessos</h2>
+        <span class="tag" id="users-settings-count">0 acessos</span>
+      </div>
+      <form class="inline-form" id="new-user-form" style="margin-bottom:16px;">
+        <label>Nome exibido
+          <input id="new-user-name" required placeholder="Nome do usuário" />
+        </label>
+        <label>E-mail
+          <input id="new-user-email" type="email" required placeholder="usuario@empresa.com" />
+        </label>
+        <label>Senha inicial
+          <input id="new-user-password" type="password" minlength="6" required placeholder="Mínimo de 6 caracteres" />
+        </label>
+        <label>Perfil
+          <input id="new-user-role" required placeholder="Ex.: Vendas" />
+        </label>
+        <button class="primary-btn" type="submit">Cadastrar usuário</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Login</th>
+            <th>Nome exibido</th>
+            <th>Perfil</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="users-settings-table"></tbody>
+      </table>
+    </section>
+    <section class="panel user-permissions-panel config-tab-panel" data-config-tab-panel="permissoes" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Permissoes de usuarios</h2>
+          <p class="panel-subtitle">Defina quais abas cada acesso pode visualizar no sistema.</p>
+        </div>
+      </div>
+      <table class="nowrap-table">
+        <thead>
+          <tr>
+            <th>Usuario</th>
+            <th>Painel</th>
+            <th>Estoque</th>
+            <th>Clientes</th>
+            <th>Produtos</th>
+            <th>Pedidos</th>
+            <th>Logistica</th>
+            <th>Fretes</th>
+            <th>Financeiro</th>
+            <th>Relatorios</th>
+            <th>Notas fiscais</th>
+            <th>Configurações</th>
+            <th>Ações</th>
+          </tr>
+        </thead>
+        <tbody id="user-permissions-table"></tbody>
+      </table>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="vendedores" hidden>
+      <div class="panel-head">
+        <h2>Cadastro de vendedores</h2>
+        <span class="tag" id="salespeople-count">0 vendedores</span>
+      </div>
+      <form class="inline-form" id="salesperson-form">
+        <input id="salesperson-name" placeholder="Novo vendedor" />
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Vendedor</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="salespeople-table"></tbody>
+      </table>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="motoristas" hidden>
+      <div class="panel-head">
+        <h2>Cadastro de motoristas</h2>
+        <span class="tag" id="drivers-count">0 motoristas</span>
+      </div>
+      <form class="inline-form" id="driver-form">
+        <input id="driver-name" placeholder="Novo motorista" />
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Motorista</th>
+            <th class="right">Acoes</th>
+          </tr>
+        </thead>
+        <tbody id="drivers-table"></tbody>
+      </table>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="cidades" hidden>
+      <div class="panel-head">
+        <h2>Cidades por vendedor</h2>
+        <span class="tag" id="seller-cities-count">0 cidades</span>
+      </div>
+      <form class="inline-form" id="seller-city-form">
+        <input id="seller-city-name" placeholder="Cidade" />
+        <input id="seller-city-uf" placeholder="UF" maxlength="2" />
+      <select id="seller-city-salesperson"></select>
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <div class="toolbar">
+      <select id="seller-city-filter"></select>
+        <button class="secondary-btn" id="clear-seller-city-filter" type="button">Limpar filtro</button>
+        <button class="danger-btn" id="clear-seller-cities" type="button">Excluir todas</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Cidade</th>
+            <th>UF</th>
+            <th>Vendedor</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="seller-cities-table"></tbody>
+      </table>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="painel" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Trava do painel</h2>
+          <p class="panel-subtitle">Cada data trava automaticamente dois dias depois. Exemplo: dia 01 trava no dia 03.</p>
+        </div>
+        <span class="tag" id="dashboard-lock-status">Destravado</span>
+      </div>
+      <div class="dashboard-lock-settings">
+        <label>Data do painel
+          <input id="dashboard-lock-date" type="date" />
+        </label>
+        <button class="primary-btn" id="dashboard-config-lock-btn" type="button">Travar painel</button>
+      </div>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="estoque" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Trava de estoque</h2>
+          <p class="panel-subtitle">Movimentacoes com data menor ou igual a data travada ficam bloqueadas.</p>
+        </div>
+        <span class="tag" id="stock-lock-status">Destravado</span>
+      </div>
+      <div class="stock-lock-settings">
+        <label>Travar ate
+          <input id="stock-lock-date" type="date" />
+        </label>
+        <button class="primary-btn" id="save-stock-lock-btn" type="button">Salvar trava</button>
+        <button class="secondary-btn" id="clear-stock-lock-btn" type="button">Destravar estoque</button>
+      </div>
+      <div class="panel-head">
+        <h2>Lançamentos manuais do estoque</h2>
+        <button class="primary-btn" id="add-stock-btn" type="button">Novo lançamento</button>
+      </div>
+      <div class="manual-stock-panel" id="manual-stock-panel" hidden>
+        <form class="manual-stock-form" id="manual-stock-form">
+          <label>Data
+            <input id="manual-stock-date" type="date" required />
+          </label>
+          <label>Produto
+          <select id="manual-stock-product" required></select>
+          </label>
+          <label>Unidade
+            <select id="manual-stock-location" required>
+              <option value="Divinopolis">Divinopolis</option>
+              <option value="Arcos">Arcos</option>
+            </select>
+          </label>
+          <label>Movimento
+            <select id="manual-stock-type" required>
+              <option value="entrada">Entrada - aumentar saldo</option>
+              <option value="saida">Saida - diminuir saldo</option>
+            </select>
+          </label>
+          <label>Quantidade
+            <input id="manual-stock-quantity" type="number" min="1" step="1" required />
+          </label>
+          <label>Observação
+            <input id="manual-stock-reason" placeholder="Motivo do lançamento" />
+          </label>
+          <div class="form-actions">
+            <button class="primary-btn" type="submit">Salvar lançamento</button>
+            <button class="secondary-btn" id="cancel-manual-stock" type="button">Cancelar</button>
+          </div>
+        </form>
+      </div>
+      <div class="panel-head settings-subhead">
+        <h2>Lançamentos cadastrados</h2>
+        <span class="tag" id="manual-stock-count">0 lançamentos</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Produto</th>
+              <th>Unidade</th>
+              <th>Tipo</th>
+              <th class="right">Quantidade</th>
+              <th>Observação</th>
+              <th class="right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="manual-stock-settings-table"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="pedidos-config" hidden>
+      <div class="panel-head">
+        <div>
+          <h2>Exclusao de pedidos</h2>
+        </div>
+        <span class="tag" id="config-orders-count">0 pedidos</span>
+      </div>
+      <div class="orders-filter config-orders-filter">
+        <label>Data
+          <input id="config-orders-date-filter" type="date" />
+        </label>
+        <label>Numero do pedido
+          <input id="config-orders-number-filter" type="search" placeholder="PV-01 ou PVN-01" />
+        </label>
+        <button class="secondary-btn" id="clear-config-orders-filter" type="button">Limpar filtros</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th>
+              <th>Data</th>
+              <th>Cliente</th>
+              <th class="right">Valor</th>
+              <th>Observação da exclusão</th>
+              <th class="right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="config-orders-table"></tbody>
+        </table>
+      </div>
+      <div class="panel-head settings-subhead">
+        <h2>Historico de exclusoes</h2>
+        <span class="tag" id="deleted-orders-count">0 exclusoes</span>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Pedido</th>
+              <th>Data do pedido</th>
+              <th>Excluído em</th>
+              <th>Responsavel</th>
+              <th>Observação</th>
+            </tr>
+          </thead>
+          <tbody id="deleted-orders-table"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="fretes-config" hidden>
+      <div class="panel-head">
+        <h2>Cadastro de valores de frete</h2>
+        <span class="tag" id="freight-rates-count">0 cidades</span>
+      </div>
+      <div class="freight-config-tabs">
+        <button class="config-tab active" type="button" data-freight-rate-tab="entrega">Entrega</button>
+        <button class="config-tab" type="button" data-freight-rate-tab="retorno">Retorno</button>
+        <button class="config-tab" type="button" data-freight-rate-tab="galpao">Galpao</button>
+      </div>
+      <form class="freight-rate-form" id="freight-rate-form">
+        <label>Cidade
+          <input id="freight-rate-city" list="freight-city-options" placeholder="Digite a cidade" required />
+        <datalist id="freight-city-options"></datalist>
+        </label>
+        <label>Valor do frete
+          <input id="freight-rate-value" type="text" inputmode="decimal" placeholder="0,00" required />
+        </label>
+        <button class="primary-btn" type="submit">Cadastrar</button>
+      </form>
+      <div class="toolbar freight-rate-toolbar">
+        <label>Buscar por cidade
+          <input id="freight-rate-city-filter" type="search" placeholder="Nome da cidade" />
+        </label>
+        <button class="secondary-btn" id="clear-freight-rate-filter" type="button">Limpar busca</button>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Cidade</th>
+              <th>Tipo</th>
+              <th class="right">Valor</th>
+              <th class="right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="freight-rates-table"></tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="prazos" hidden>
+      <div class="panel-head">
+        <h2>Regra de prazos</h2>
+        <span class="tag" id="payment-rules-count">0 regras</span>
+      </div>
+      <form class="inline-form payment-rule-form" id="payment-rule-form">
+        <select id="payment-rule-type">
+          <option value="city">Cidade</option>
+          <option value="seller">Vendedor</option>
+        </select>
+      <select id="payment-rule-reference"></select>
+      <select id="payment-rule-method"></select>
+      <select id="payment-rule-term"></select>
+        <button class="primary-btn" type="submit">Salvar regra</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Tipo</th>
+            <th>Referencia</th>
+            <th>Forma</th>
+            <th>Prazo</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="payment-rules-table"></tbody>
+      </table>
+    </section>
+    <section class="panel config-tab-panel" data-config-tab-panel="pagamentos" hidden>
+      <div class="panel-head">
+        <h2>Cadastro de forma de pagamento</h2>
+        <span class="tag" id="payment-methods-count">0 formas</span>
+      </div>
+      <form class="inline-form" id="payment-method-form">
+        <input id="payment-method-name" placeholder="Nova forma de pagamento" />
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Forma</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="payment-methods-table"></tbody>
+      </table>
+      <div class="panel-head settings-subhead">
+        <h2>Cadastro de prazo</h2>
+        <span class="tag" id="payment-terms-count">0 prazos</span>
+      </div>
+      <form class="inline-form" id="payment-term-form">
+        <input id="payment-term-name" placeholder="Novo prazo. Ex.: 15 ou 21/28/35" />
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Prazo</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="payment-terms-table"></tbody>
+      </table>
+    </section>
+    <section class="panel" hidden>
+      <div class="panel-head">
+        <h2>Contas para baixa</h2>
+        <span class="tag" id="accounts-settings-count">0 contas</span>
+      </div>
+      <form class="inline-form" id="financial-account-form">
+        <input id="financial-account-name" placeholder="Nova conta financeira" />
+        <button class="primary-btn" type="submit">Adicionar</button>
+      </form>
+      <table>
+        <thead>
+          <tr>
+            <th>Conta</th>
+            <th class="right">Saldo</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="accounts-settings-table"></tbody>
+      </table>
+    </section>
+  </div>
+</section>
