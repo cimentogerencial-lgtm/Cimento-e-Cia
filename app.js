@@ -6,7 +6,7 @@ import {
   bindStockEvents,
   migrateLegacyEntryAllocations,
   normalizeDirectLoadDeliveries,
-  repairPendingOrderStockPostings
+  repairPendingOrderStockPostings,
 } from "./estoque/estoque.js";
 import { bindStockMovementEvents } from "./estoque/movimentacoes.js";
 import { bindFinanceEvents } from "./financeiro/financeiro.js";
@@ -15,7 +15,10 @@ import { initLogin } from "./login/login.js";
 import { bindLogisticsEvents } from "./logistica/logistica.js";
 import { bindInvoiceEvents } from "./notas/notas.js";
 import { bindOrderFormEvents } from "./pedidos/formulario.js";
-import { bindOrderEvents, initializeOrderDateFilters } from "./pedidos/pedidos.js";
+import {
+  bindOrderEvents,
+  initializeOrderDateFilters,
+} from "./pedidos/pedidos.js";
 import { bindProductEvents } from "./produtos/produtos.js";
 import { bindReportEvents } from "./relatorios/relatorios.js";
 import { qs, qsa, showToast } from "./shared/dom.js";
@@ -24,37 +27,46 @@ import {
   bindNavigationEvents,
   bindTopbarEvents,
   renderAll,
-  renderNavigation
+  renderNavigation,
 } from "./shared/navigation.js";
 import { bindPaymentEvents } from "./shared/payments.js";
 import { initializeLocalState } from "./shared/state.js";
 
 function showStartupError(error) {
   const message = qs("#login-error") || qs("#startup-message");
-  message.textContent = "Erro ao abrir o sistema. Atualize a página ou chame o suporte.";
+  message.textContent =
+    "Erro ao abrir o sistema. Atualize a página ou chame o suporte.";
   document.body.classList.add("login-active");
   console.error(error);
 }
 
 async function loadScreens() {
   const placeholders = qsa("template[data-screen]");
-  const screens = await Promise.all(placeholders.map(async (placeholder) => {
-    const name = placeholder.dataset.screen;
-    const url = new URL(`./${name}/${name}.html`, import.meta.url);
-    const response = await fetch(url);
-    if (!response.ok) {
-      throw new Error(`Não foi possível carregar a tela ${name} (HTTP ${response.status}).`);
-    }
+  const screens = await Promise.all(
+    placeholders.map(async (placeholder) => {
+      const name = placeholder.dataset.screen;
+      const url = new URL(`./${name}/${name}.html`, import.meta.url);
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(
+          `Não foi possível carregar a tela ${name} (HTTP ${response.status}).`,
+        );
+      }
 
-    const template = document.createElement("template");
-    template.innerHTML = await response.text();
-    const screen = template.content.firstElementChild;
-    const expectedId = name === "login" ? "login-screen" : name;
-    if (!screen || screen.id !== expectedId || template.content.childElementCount !== 1) {
-      throw new Error(`Arquivo inválido para a tela ${name}.`);
-    }
-    return { placeholder, screen };
-  }));
+      const template = document.createElement("template");
+      template.innerHTML = await response.text();
+      const screen = template.content.firstElementChild;
+      const expectedId = name === "login" ? "login-screen" : name;
+      if (
+        !screen ||
+        screen.id !== expectedId ||
+        template.content.childElementCount !== 1
+      ) {
+        throw new Error(`Arquivo inválido para a tela ${name}.`);
+      }
+      return { placeholder, screen };
+    }),
+  );
 
   screens.forEach(({ placeholder, screen }) => placeholder.replaceWith(screen));
 }
@@ -106,5 +118,7 @@ async function start() {
   }
 }
 
-window.addEventListener("error", (event) => showStartupError(event.error || event.message));
+window.addEventListener("error", (event) =>
+  showStartupError(event.error || event.message),
+);
 start().catch(showStartupError);

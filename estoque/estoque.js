@@ -3,19 +3,28 @@ import {
   renderStockEntries,
   reverseStockEntryAllocation,
   reverseStockEntryToAvailable,
-  updateInvoiceDistributionStatus
+  updateInvoiceDistributionStatus,
 } from "./distribuicao.js";
 import {
   renderStockLedger,
   reverseStockTransfer,
-  syncProductBalanceFromLedger
+  syncProductBalanceFromLedger,
 } from "./movimentacoes.js";
-import { applyLastPrice, renderSaleProductOptions } from "../pedidos/formulario.js";
+import {
+  applyLastPrice,
+  renderSaleProductOptions,
+} from "../pedidos/formulario.js";
 import { orderItems, orderStockDate } from "../pedidos/pedidos.js";
 import { forgetDeletedProduct, makeProductId } from "../produtos/produtos.js";
 import { qs, showToast } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/firebase.js";
-import { cleanDocument, formatDateBR, formatQty, normalizeSearch, today } from "../shared/format.js";
+import {
+  cleanDocument,
+  formatDateBR,
+  formatQty,
+  normalizeSearch,
+  today,
+} from "../shared/format.js";
 import { state } from "../shared/state.js";
 
 export let selectedStockProductId = "";
@@ -31,25 +40,40 @@ export function makeEmptyLocations() {
 
 export function normalizeLocation(value) {
   const normalized = normalizeSearch(value);
-  return stockLocations.find((location) => normalizeSearch(location) === normalized) || "Divinopolis";
+  return (
+    stockLocations.find(
+      (location) => normalizeSearch(location) === normalized,
+    ) || "Divinopolis"
+  );
 }
 
 export function normalizeStockLocationOrBlank(value) {
   const normalized = normalizeSearch(value);
-  return stockLocations.find((location) => normalizeSearch(location) === normalized) || "";
+  return (
+    stockLocations.find(
+      (location) => normalizeSearch(location) === normalized,
+    ) || ""
+  );
 }
 
 export function findStockLocationInText(value) {
   const normalized = normalizeSearch(value);
   if (!normalized) return "";
-  return stockLocations.find((location) => normalized.includes(normalizeSearch(location))) || "";
+  return (
+    stockLocations.find((location) =>
+      normalized.includes(normalizeSearch(location)),
+    ) || ""
+  );
 }
 
 function stripStockLocationSuffixFromProductName(value) {
   let productName = String(value || "").trim();
   stockLocations.forEach((location) => {
     const escapedLocation = location.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    productName = productName.replace(new RegExp(`\\s*-\\s*${escapedLocation}\\s*$`, "i"), "");
+    productName = productName.replace(
+      new RegExp(`\\s*-\\s*${escapedLocation}\\s*$`, "i"),
+      "",
+    );
   });
   return productName.trim();
 }
@@ -62,7 +86,9 @@ export function normalizeStockProductsAndEntries(targetState = state) {
   const byKey = new Map();
 
   stockList.forEach((product) => {
-    const cleanProductName = stripStockLocationSuffixFromProductName(product.product);
+    const cleanProductName = stripStockLocationSuffixFromProductName(
+      product.product,
+    );
     if (cleanProductName && product.product !== cleanProductName) {
       product.product = cleanProductName;
       changed = true;
@@ -80,13 +106,17 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       mergedStock.push(product);
       return;
     }
-    if (product.id && existing.id && product.id !== existing.id) idRedirects.set(product.id, existing.id);
+    if (product.id && existing.id && product.id !== existing.id)
+      idRedirects.set(product.id, existing.id);
     existing.locations = existing.locations || makeEmptyLocations();
     stockLocations.forEach((location) => {
-      existing.locations[location] = Number(existing.locations[location] || 0) + Number(product.locations[location] || 0);
+      existing.locations[location] =
+        Number(existing.locations[location] || 0) +
+        Number(product.locations[location] || 0);
     });
     if (!existing.batch && product.batch) existing.batch = product.batch;
-    if (!existing.factory && product.factory) existing.factory = product.factory;
+    if (!existing.factory && product.factory)
+      existing.factory = product.factory;
     syncProductTotal(existing);
     changed = true;
   });
@@ -101,7 +131,9 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       entry.productId = idRedirects.get(entry.productId);
       changed = true;
     }
-    const cleanEntryProduct = stripStockLocationSuffixFromProductName(entry.product);
+    const cleanEntryProduct = stripStockLocationSuffixFromProductName(
+      entry.product,
+    );
     if (cleanEntryProduct && entry.product !== cleanEntryProduct) {
       entry.product = cleanEntryProduct;
       changed = true;
@@ -113,7 +145,9 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       order.productId = idRedirects.get(order.productId);
       changed = true;
     }
-    const cleanOrderProduct = stripStockLocationSuffixFromProductName(order.product);
+    const cleanOrderProduct = stripStockLocationSuffixFromProductName(
+      order.product,
+    );
     if (cleanOrderProduct && order.product !== cleanOrderProduct) {
       order.product = cleanOrderProduct;
       changed = true;
@@ -123,7 +157,9 @@ export function normalizeStockProductsAndEntries(targetState = state) {
         item.productId = idRedirects.get(item.productId);
         changed = true;
       }
-      const cleanItemProduct = stripStockLocationSuffixFromProductName(item.product);
+      const cleanItemProduct = stripStockLocationSuffixFromProductName(
+        item.product,
+      );
       if (cleanItemProduct && item.product !== cleanItemProduct) {
         item.product = cleanItemProduct;
         changed = true;
@@ -136,7 +172,9 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       movement.productId = idRedirects.get(movement.productId);
       changed = true;
     }
-    const cleanMovementProduct = stripStockLocationSuffixFromProductName(movement.product);
+    const cleanMovementProduct = stripStockLocationSuffixFromProductName(
+      movement.product,
+    );
     if (cleanMovementProduct && movement.product !== cleanMovementProduct) {
       movement.product = cleanMovementProduct;
       changed = true;
@@ -155,30 +193,50 @@ export function manualStockEntryDeleteKey(entry) {
     normalizeLocation(entry.location || entry.unit || ""),
     normalizeSearch(entry.movementType || ""),
     Number(entry.quantity || 0),
-    normalizeSearch(entry.observation || "")
+    normalizeSearch(entry.observation || ""),
   ].join("|");
-  const uniqueMarker = String(entry.manualToken || entry.createdAt || "").trim();
+  const uniqueMarker = String(
+    entry.manualToken || entry.createdAt || "",
+  ).trim();
   return uniqueMarker ? `${baseKey}|${uniqueMarker}` : baseKey;
 }
 
-export function isDeletedManualStockEntry(entry, deletedKeys = state.deletedManualStockEntryIds) {
+export function isDeletedManualStockEntry(
+  entry,
+  deletedKeys = state.deletedManualStockEntryIds,
+) {
   if (!entry) return false;
   const deletedSet = new Set(Array.isArray(deletedKeys) ? deletedKeys : []);
-  return deletedSet.has(entry.id) || deletedSet.has(manualStockEntryDeleteKey(entry));
+  return (
+    deletedSet.has(entry.id) || deletedSet.has(manualStockEntryDeleteKey(entry))
+  );
 }
 
 export function syncProductTotal(product) {
   product.locations = product.locations || makeEmptyLocations();
   stockLocations.forEach((location) => {
-    const matchingKeys = Object.keys(product.locations).filter((key) => normalizeSearch(key) === normalizeSearch(location));
-    product.locations[location] = matchingKeys.reduce((sum, key) => sum + Number(product.locations[key] || 0), 0);
+    const matchingKeys = Object.keys(product.locations).filter(
+      (key) => normalizeSearch(key) === normalizeSearch(location),
+    );
+    product.locations[location] = matchingKeys.reduce(
+      (sum, key) => sum + Number(product.locations[key] || 0),
+      0,
+    );
   });
   Object.keys(product.locations).forEach((key) => {
-    if (!stockLocations.some((location) => normalizeSearch(location) === normalizeSearch(key))) return;
+    if (
+      !stockLocations.some(
+        (location) => normalizeSearch(location) === normalizeSearch(key),
+      )
+    )
+      return;
     const cleanLocation = normalizeLocation(key);
     if (key !== cleanLocation) delete product.locations[key];
   });
-  product.qty = stockLocations.reduce((sum, location) => sum + product.locations[location], 0);
+  product.qty = stockLocations.reduce(
+    (sum, location) => sum + product.locations[location],
+    0,
+  );
 }
 
 export function productAvailableQty(product, locationValue) {
@@ -190,7 +248,12 @@ export function productAvailableQty(product, locationValue) {
 export function repairPendingOrderStockPostings() {
   let repaired = false;
   state.orders.forEach((order) => {
-    if (order.directLoad || order.deliveryStatus === "Entregue" || !order.stockPosted) return;
+    if (
+      order.directLoad ||
+      order.deliveryStatus === "Entregue" ||
+      !order.stockPosted
+    )
+      return;
     changeOrderItemsStock(order, 1, "Reparo de baixa pendente");
     order.stockPosted = false;
     repaired = true;
@@ -216,12 +279,20 @@ export function migrateLegacyEntryAllocations() {
   state.stockEntries.forEach((entry) => {
     if (entryAllocations(entry).length) return;
     const orderId = entry.generatedOrderId || entry.linkedOrderId;
-    const order = orderId ? state.orders.find((item) => item.id === orderId) : null;
+    const order = orderId
+      ? state.orders.find((item) => item.id === orderId)
+      : null;
     if (!order?.directLoad) return;
-    const oldLocation = stockLocations.includes(entry.location) ? entry.location : "";
+    const oldLocation = stockLocations.includes(entry.location)
+      ? entry.location
+      : "";
     const product = findStockProductForEntry(entry);
     if (oldLocation && product) {
-      changeProductLocationQty(product, oldLocation, -Number(entry.quantity || 0));
+      changeProductLocationQty(
+        product,
+        oldLocation,
+        -Number(entry.quantity || 0),
+      );
     }
     entry.location = "";
     entry.distributionStarted = true;
@@ -229,7 +300,7 @@ export function migrateLegacyEntryAllocations() {
       id: `ALOC-LEGADO-${order.id}`,
       type: "order",
       orderId: order.id,
-      qty: Math.min(Number(order.qty || 0), Number(entry.quantity || 0))
+      qty: Math.min(Number(order.qty || 0), Number(entry.quantity || 0)),
     });
     updateInvoiceDistributionStatus(entry);
     changed = true;
@@ -240,7 +311,8 @@ export function migrateLegacyEntryAllocations() {
 export function changeProductLocationQty(product, locationValue, quantity) {
   const location = normalizeLocation(locationValue);
   product.locations = product.locations || makeEmptyLocations();
-  product.locations[location] = Number(product.locations[location] || 0) + quantity;
+  product.locations[location] =
+    Number(product.locations[location] || 0) + quantity;
   syncProductTotal(product);
   product.updatedAt = new Date().toISOString();
 }
@@ -251,9 +323,14 @@ export function isStockDateLocked(dateValue) {
   return Boolean(lockDate && date && date <= lockDate);
 }
 
-export function assertStockDateUnlocked(dateValue, actionText = "alterar o estoque") {
+export function assertStockDateUnlocked(
+  dateValue,
+  actionText = "alterar o estoque",
+) {
   if (!isStockDateLocked(dateValue)) return true;
-  showToast(`Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel ${actionText} nessa data.`);
+  showToast(
+    `Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel ${actionText} nessa data.`,
+  );
   return false;
 }
 
@@ -300,18 +377,23 @@ export function renderStock() {
   const stockHeader = stockBody.closest("table")?.querySelector("thead tr");
   const rows = state.stock.filter((item) => {
     const balance = syncProductBalanceFromLedger(item);
-    const matchesTerm = [item.product, item.factory, item.batch].some((field) => field.toLowerCase().includes(term));
-    const matchesLocation = !locationFilter || Number(balance[locationFilter] || 0) > 0;
+    const matchesTerm = [item.product, item.factory, item.batch].some((field) =>
+      field.toLowerCase().includes(term),
+    );
+    const matchesLocation =
+      !locationFilter || Number(balance[locationFilter] || 0) > 0;
     return matchesTerm && matchesLocation;
   });
 
   if (stockHeader) {
-    stockHeader.innerHTML = locationFilter ? `
+    stockHeader.innerHTML = locationFilter
+      ? `
       <th>Produto</th>
       <th>Fabrica</th>
       <th class="right">${locationFilter}</th>
       <th></th>
-    ` : `
+    `
+      : `
       <th>Produto</th>
       <th>Fabrica</th>
       <th class="right">Divinopolis</th>
@@ -321,11 +403,14 @@ export function renderStock() {
     `;
   }
 
-  stockBody.innerHTML = rows.map((item) => {
-    const balance = syncProductBalanceFromLedger(item);
-    const selectedQty = locationFilter ? Number(balance[locationFilter] || 0) : balance.total;
-    if (locationFilter) {
-      return `
+  stockBody.innerHTML = rows
+    .map((item) => {
+      const balance = syncProductBalanceFromLedger(item);
+      const selectedQty = locationFilter
+        ? Number(balance[locationFilter] || 0)
+        : balance.total;
+      if (locationFilter) {
+        return `
         <tr>
           <td><strong>${item.product}</strong></td>
           <td>${item.factory}</td>
@@ -333,9 +418,9 @@ export function renderStock() {
           <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${item.id}">Detalhar</button></td>
         </tr>
       `;
-    }
+      }
 
-    return `
+      return `
       <tr>
         <td><strong>${item.product}</strong></td>
         <td>${item.factory}</td>
@@ -345,7 +430,8 @@ export function renderStock() {
         <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${item.id}">Detalhar</button></td>
       </tr>
     `;
-  }).join("");
+    })
+    .join("");
 
   if (!selectedStockProductId && state.stock.length) {
     selectedStockProductId = state.stock[0].id;
@@ -358,14 +444,18 @@ export function renderStock() {
 }
 
 function findStockProductForOrderItem(item) {
-  return state.stock.find((product) => product.id === item.productId)
-    || findStockProductByName(item.product);
+  return (
+    state.stock.find((product) => product.id === item.productId) ||
+    findStockProductByName(item.product)
+  );
 }
 
 export function findStockProductForEntry(entry) {
   if (!entry) return null;
-  return state.stock.find((product) => product.id === entry.productId)
-    || findStockProductByName(entry.product);
+  return (
+    state.stock.find((product) => product.id === entry.productId) ||
+    findStockProductByName(entry.product)
+  );
 }
 
 export function hasStockForOrderItems(items, location) {
@@ -373,10 +463,18 @@ export function hasStockForOrderItems(items, location) {
   items.forEach((item) => {
     const product = findStockProductForOrderItem(item);
     if (!product) {
-      requestedByProduct.set(`missing:${item.product}`, { product, qty: Number(item.qty || 0), name: item.product || "produto" });
+      requestedByProduct.set(`missing:${item.product}`, {
+        product,
+        qty: Number(item.qty || 0),
+        name: item.product || "produto",
+      });
       return;
     }
-    const current = requestedByProduct.get(product.id) || { product, qty: 0, name: product.product };
+    const current = requestedByProduct.get(product.id) || {
+      product,
+      qty: 0,
+      name: product.product,
+    };
     current.qty += Number(item.qty || 0);
     requestedByProduct.set(product.id, current);
   });
@@ -400,12 +498,16 @@ export function changeOrderItemsStock(order, multiplier, movementLabel) {
       date: orderStockDate(order),
       op: `${movementLabel} ${location}`,
       product: product.product,
-      qty: quantity
+      qty: quantity,
     });
   });
 }
 
-export function ensureStockProduct(productName, factory = "Fornecedor importado", batch = "") {
+export function ensureStockProduct(
+  productName,
+  factory = "Fornecedor importado",
+  batch = "",
+) {
   forgetDeletedProduct({ product: productName, factory });
   let product = findStockProductByName(productName);
   if (!product) {
@@ -416,7 +518,7 @@ export function ensureStockProduct(productName, factory = "Fornecedor importado"
       batch,
       qty: 0,
       locations: makeEmptyLocations(),
-      min: 100
+      min: 100,
     };
     state.stock.push(product);
   } else {
@@ -429,7 +531,13 @@ export function ensureStockProduct(productName, factory = "Fornecedor importado"
 }
 
 function importedStockDuplicateKey(entry) {
-  if (!entry || entry.movementType || entry.generatedOrderId || entry.linkedOrderId) return "";
+  if (
+    !entry ||
+    entry.movementType ||
+    entry.generatedOrderId ||
+    entry.linkedOrderId
+  )
+    return "";
   if (entryAllocations(entry).length) return "";
   return [
     cleanDocument(entry.invoice || entry.number || ""),
@@ -439,12 +547,13 @@ function importedStockDuplicateKey(entry) {
     entry.date || "",
     normalizeLocation(entry.location || ""),
     normalizeSearch(entry.factoryOrder || ""),
-    normalizeSearch(entry.loadedBy || "")
+    normalizeSearch(entry.loadedBy || ""),
   ].join("|");
 }
 
 export function cleanupDuplicateImportedStockEntries() {
-  if (!Array.isArray(state.stockEntries) || !state.stockEntries.length) return false;
+  if (!Array.isArray(state.stockEntries) || !state.stockEntries.length)
+    return false;
   const seen = new Set();
   let changed = false;
   const cleanedEntries = [];
@@ -460,7 +569,11 @@ export function cleanupDuplicateImportedStockEntries() {
     const product = findStockProductForEntry(entry);
     const quantity = Number(entry.quantity || 0);
     if (product && quantity > 0) {
-      changeProductLocationQty(product, normalizeLocation(entry.location), -quantity);
+      changeProductLocationQty(
+        product,
+        normalizeLocation(entry.location),
+        -quantity,
+      );
     }
     changed = true;
   });
@@ -491,8 +604,17 @@ export function sameProductName(first, second) {
 
 export function findStockProductByName(productName) {
   const cleanProductName = stripStockLocationSuffixFromProductName(productName);
-  return state.stock.find((product) => sameProductName(product.product, cleanProductName))
-    || state.stock.find((product) => normalizeSearch(stripStockLocationSuffixFromProductName(product.product)) === normalizeSearch(cleanProductName));
+  return (
+    state.stock.find((product) =>
+      sameProductName(product.product, cleanProductName),
+    ) ||
+    state.stock.find(
+      (product) =>
+        normalizeSearch(
+          stripStockLocationSuffixFromProductName(product.product),
+        ) === normalizeSearch(cleanProductName),
+    )
+  );
 }
 
 export function bindStockEvents() {
@@ -501,9 +623,13 @@ export function bindStockEvents() {
   qs("#save-stock-lock-btn")?.addEventListener("click", saveStockLockDate);
   qs("#clear-stock-lock-btn")?.addEventListener("click", clearStockLockDate);
   qs("#stock-location-filter").addEventListener("change", renderStock);
-  ["#stock-ledger-start-date-filter", "#stock-ledger-end-date-filter"].forEach((selector) => {
-    qs(selector).addEventListener("input", () => renderStockLedger(selectedStockProductId));
-  });
+  ["#stock-ledger-start-date-filter", "#stock-ledger-end-date-filter"].forEach(
+    (selector) => {
+      qs(selector).addEventListener("input", () =>
+        renderStockLedger(selectedStockProductId),
+      );
+    },
+  );
   qs("#clear-stock-ledger-filter").addEventListener("click", () => {
     qs("#stock-ledger-start-date-filter").value = today;
     qs("#stock-ledger-end-date-filter").value = today;
@@ -515,7 +641,7 @@ export function bindStockEvents() {
     "#stock-entry-invoice-filter",
     "#stock-entry-order-filter",
     "#stock-entry-link-filter",
-    "#stock-entry-general-filter"
+    "#stock-entry-general-filter",
   ].forEach((selector) => {
     qs(selector).addEventListener("input", renderStockEntries);
     qs(selector).addEventListener("change", renderStockEntries);
@@ -527,7 +653,7 @@ export function bindStockEvents() {
       "#stock-entry-invoice-filter",
       "#stock-entry-order-filter",
       "#stock-entry-link-filter",
-      "#stock-entry-general-filter"
+      "#stock-entry-general-filter",
     ].forEach((selector) => {
       qs(selector).value = "";
     });
@@ -541,7 +667,9 @@ export function bindStockEvents() {
     renderStockLedger(selectedStockProductId);
   });
   qs("#stock-ledger-table").addEventListener("click", (event) => {
-    const button = event.target.closest("[data-stock-ledger-reversal], [data-stock-ledger-entry-reversal], [data-stock-ledger-transfer-reversal]");
+    const button = event.target.closest(
+      "[data-stock-ledger-reversal], [data-stock-ledger-entry-reversal], [data-stock-ledger-transfer-reversal]",
+    );
     if (!button) return;
     event.stopPropagation();
     if (button.dataset.stockLedgerTransferReversal) {
@@ -552,7 +680,8 @@ export function bindStockEvents() {
       reverseStockEntryToAvailable(button.dataset.stockLedgerEntryReversal);
       return;
     }
-    const [entryId, allocationId] = button.dataset.stockLedgerReversal.split(":");
+    const [entryId, allocationId] =
+      button.dataset.stockLedgerReversal.split(":");
     reverseStockEntryAllocation(entryId, allocationId);
   });
 }

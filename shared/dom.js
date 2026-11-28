@@ -21,14 +21,32 @@ export function showToast(message) {
   toast.textContent = message;
   toast.classList.add("show");
   const messageText = String(message || "").toLowerCase();
-  const isImportant = ["firebase", "erro", "falha", "não confirm", "nao confirm"].some((term) => messageText.includes(term));
+  const isImportant = [
+    "firebase",
+    "erro",
+    "falha",
+    "não confirm",
+    "nao confirm",
+  ].some((term) => messageText.includes(term));
   const delay = isImportant ? 20000 : 7000;
   window.clearTimeout(toastHideTimer);
-  toastHideTimer = window.setTimeout(() => toast.classList.remove("show"), delay);
+  toastHideTimer = window.setTimeout(
+    () => toast.classList.remove("show"),
+    delay,
+  );
 }
 
 export function statusClass(status) {
-  if (["Recebido", "Importada", "Importada vinculada", "Normal", "Entregue"].includes(status)) return "ok";
+  if (
+    [
+      "Recebido",
+      "Importada",
+      "Importada vinculada",
+      "Normal",
+      "Entregue",
+    ].includes(status)
+  )
+    return "ok";
   if (["Baixo", "Aberto", "Pedido", "Parcial"].includes(status)) return "warn";
   return "danger";
 }

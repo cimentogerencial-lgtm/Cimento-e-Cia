@@ -8,6 +8,8 @@
 
 .report-filter-grid {
   align-items: end;
-  grid-template-columns: minmax(220px, 1.2fr) minmax(160px, 0.7fr) minmax(160px, 0.7fr) auto;
+  grid-template-columns:
+    minmax(220px, 1.2fr) minmax(160px, 0.7fr) minmax(160px, 0.7fr)
+    auto;
   margin-bottom: 18px;
 }

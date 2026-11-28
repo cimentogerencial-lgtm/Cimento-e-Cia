@@ -13,30 +13,40 @@ import {
   sameProductName,
   selectedStockProductId,
   stockLocations,
-  syncProductTotal
+  syncProductTotal,
 } from "./estoque.js";
 import { getLoggedUser } from "../login/login.js";
 import { orderItems, orderStockDate } from "../pedidos/pedidos.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/firebase.js";
+import {
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/firebase.js";
 import {
   escapeAttr,
   escapeHtml,
   formatDateBR,
   formatQty,
   normalizeSearch,
-  today
+  today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
 
 export function renderStockAdjustmentOptions() {
-  const adjustmentOptions = state.stock.length ? state.stock.map((item) => {
-    syncProductTotal(item);
-    return `<option value="${item.id}">${item.product} - Total: ${formatQty(item.qty)}</option>`;
-  }).join("") : `<option value="">Nenhum produto cadastrado</option>`;
+  const adjustmentOptions = state.stock.length
+    ? state.stock
+        .map((item) => {
+          syncProductTotal(item);
+          return `<option value="${item.id}">${item.product} - Total: ${formatQty(item.qty)}</option>`;
+        })
+        .join("")
+    : `<option value="">Nenhum produto cadastrado</option>`;
   const manualOptions = state.stock.length
-    ? state.stock.map((item) => `<option value="${item.id}">${item.product}</option>`).join("")
+    ? state.stock
+        .map((item) => `<option value="${item.id}">${item.product}</option>`)
+        .join("")
     : `<option value="">Nenhum produto cadastrado</option>`;
   const adjustmentSelect = qs("#adjust-stock-product");
   const manualSelect = qs("#manual-stock-product");
@@ -44,25 +54,45 @@ export function renderStockAdjustmentOptions() {
   if (manualSelect) manualSelect.innerHTML = manualOptions;
   const originSelect = qs("#adjust-stock-origin");
   const destinationSelect = qs("#adjust-stock-destination");
-  if (originSelect && destinationSelect && originSelect.value === destinationSelect.value) {
-    destinationSelect.value = originSelect.value === "Divinopolis" ? "Arcos" : "Divinopolis";
+  if (
+    originSelect &&
+    destinationSelect &&
+    originSelect.value === destinationSelect.value
+  ) {
+    destinationSelect.value =
+      originSelect.value === "Divinopolis" ? "Arcos" : "Divinopolis";
   }
 }
 
 export function renderManualStockSettings() {
   const entries = state.stockEntries
     .filter((entry) => entry.movementType)
-    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")) || String(b.id || "").localeCompare(String(a.id || "")));
+    .sort(
+      (a, b) =>
+        String(b.date || "").localeCompare(String(a.date || "")) ||
+        String(b.id || "").localeCompare(String(a.id || "")),
+    );
   const count = qs("#manual-stock-count");
   const table = qs("#manual-stock-settings-table");
   if (count) count.textContent = `${entries.length} lançamentos`;
   if (!table) return;
-  table.innerHTML = entries.length ? entries.map((entry) => {
-    const typeLabel = entry.movementType === "entrada" ? "Entrada" : entry.movementType === "saida" ? "Saida" : "Ajuste de saldo";
-    const displayedQuantity = entry.movementType === "ajuste"
-      ? Number(entry.requestedQuantity ?? Math.abs(Number(entry.quantity || 0)))
-      : Math.abs(Number(entry.quantity || 0));
-    return `
+  table.innerHTML = entries.length
+    ? entries
+        .map((entry) => {
+          const typeLabel =
+            entry.movementType === "entrada"
+              ? "Entrada"
+              : entry.movementType === "saida"
+                ? "Saida"
+                : "Ajuste de saldo";
+          const displayedQuantity =
+            entry.movementType === "ajuste"
+              ? Number(
+                  entry.requestedQuantity ??
+                    Math.abs(Number(entry.quantity || 0)),
+                )
+              : Math.abs(Number(entry.quantity || 0));
+          return `
       <tr>
         <td>${formatDateBR(entry.date)}</td>
         <td><strong>${entry.product || "-"}</strong></td>
@@ -73,22 +103,29 @@ export function renderManualStockSettings() {
         <td class="right"><button class="danger-btn" type="button" data-delete-manual-stock="${entry.id}">Excluir</button></td>
       </tr>
     `;
-  }).join("") : `
+        })
+        .join("")
+    : `
     <tr><td colspan="7" class="center muted">Nenhum lançamento manual cadastrado.</td></tr>
   `;
 }
 
 function buildStockLedger(productId, locationOverride) {
   const product = state.stock.find((item) => item.id === productId);
-  if (!product) return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
-  const selectedLocation = locationOverride !== undefined
-    ? locationOverride
-    : qs("#stock-location-filter")?.value || "";
+  if (!product)
+    return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
+  const selectedLocation =
+    locationOverride !== undefined
+      ? locationOverride
+      : qs("#stock-location-filter")?.value || "";
 
   const entries = state.stockEntries
     .filter((entry) => {
       const sameProductId = entry.productId && entry.productId === product.id;
-      const sameProductNameMatch = sameProductName(entry.product, product.product);
+      const sameProductNameMatch = sameProductName(
+        entry.product,
+        product.product,
+      );
       return sameProductId || sameProductNameMatch;
     })
     .flatMap((entry) => {
@@ -96,11 +133,18 @@ function buildStockLedger(productId, locationOverride) {
         return entryAllocations(entry)
           .filter((allocation) => {
             if (allocation.type !== "stock") return false;
-            const allocationLocation = normalizeStockLocationOrBlank(allocation.location);
-            return allocationLocation && (!selectedLocation || allocationLocation === selectedLocation);
+            const allocationLocation = normalizeStockLocationOrBlank(
+              allocation.location,
+            );
+            return (
+              allocationLocation &&
+              (!selectedLocation || allocationLocation === selectedLocation)
+            );
           })
           .map((allocation) => {
-            const allocationLocation = normalizeStockLocationOrBlank(allocation.location);
+            const allocationLocation = normalizeStockLocationOrBlank(
+              allocation.location,
+            );
             return {
               date: entry.date,
               type: "Entrada distribuida",
@@ -113,7 +157,7 @@ function buildStockLedger(productId, locationOverride) {
               manualEntryId: "",
               isManualMovement: false,
               entry: Number(allocation.qty || 0),
-              exit: 0
+              exit: 0,
             };
           });
       }
@@ -121,51 +165,82 @@ function buildStockLedger(productId, locationOverride) {
       const location = normalizeStockLocationOrBlank(entry.location);
       if (!location) return [];
       if (selectedLocation && location !== selectedLocation) return [];
-      const isTransferEntry = String(entry.invoice || "").startsWith("TR-")
-        && (normalizeSearch(entry.supplier).includes("origem")
-          || normalizeSearch(entry.supplier).includes("destino"));
-      return [{
-        date: entry.date,
-        type: entry.movementType === "entrada"
-          ? "Entrada manual"
-          : entry.movementType === "saida"
-            ? "Saida manual"
-            : entry.movementType === "ajuste"
-              ? "Ajuste manual"
-              : isTransferEntry
-                ? (quantity < 0 ? "Transferencia saida" : "Transferencia entrada")
-                : quantity < 0 ? "Ajuste de saida" : "Entrada",
-        document: entry.invoice,
-        party: `${entry.supplier || entry.loadedBy || "-"} / ${location}`,
-        location,
-        sourceEntryId: entry.id,
-        canReverseStockEntry: isInvoiceStockEntry(entry) && quantity > 0 && stockLocations.includes(normalizeStockLocationOrBlank(entry.location)),
-        canReverseStockTransfer: isTransferEntry,
-        transferDocument: entry.invoice,
-        manualEntryId: entry.movementType ? entry.id : "",
-        isManualMovement: Boolean(entry.movementType),
-        entry: quantity > 0 ? quantity : 0,
-        exit: quantity < 0 ? Math.abs(quantity) : 0
-      }];
+      const isTransferEntry =
+        String(entry.invoice || "").startsWith("TR-") &&
+        (normalizeSearch(entry.supplier).includes("origem") ||
+          normalizeSearch(entry.supplier).includes("destino"));
+      return [
+        {
+          date: entry.date,
+          type:
+            entry.movementType === "entrada"
+              ? "Entrada manual"
+              : entry.movementType === "saida"
+                ? "Saida manual"
+                : entry.movementType === "ajuste"
+                  ? "Ajuste manual"
+                  : isTransferEntry
+                    ? quantity < 0
+                      ? "Transferencia saida"
+                      : "Transferencia entrada"
+                    : quantity < 0
+                      ? "Ajuste de saida"
+                      : "Entrada",
+          document: entry.invoice,
+          party: `${entry.supplier || entry.loadedBy || "-"} / ${location}`,
+          location,
+          sourceEntryId: entry.id,
+          canReverseStockEntry:
+            isInvoiceStockEntry(entry) &&
+            quantity > 0 &&
+            stockLocations.includes(
+              normalizeStockLocationOrBlank(entry.location),
+            ),
+          canReverseStockTransfer: isTransferEntry,
+          transferDocument: entry.invoice,
+          manualEntryId: entry.movementType ? entry.id : "",
+          isManualMovement: Boolean(entry.movementType),
+          entry: quantity > 0 ? quantity : 0,
+          exit: quantity < 0 ? Math.abs(quantity) : 0,
+        },
+      ];
     });
 
   const exits = state.orders
-    .filter((order) => order.deliveryStatus === "Entregue" && order.stockPosted && !order.directLoad)
-    .flatMap((order) => orderItems(order)
-      .filter((item) => item.productId === productId || sameProductName(item.product, product.product))
-      .filter((item) => !selectedLocation || normalizeLocation(item.stockLocation || order.stockLocation) === selectedLocation)
-      .map((item) => {
-        const location = normalizeLocation(item.stockLocation || order.stockLocation);
-        return {
-          date: orderStockDate(order),
-          type: "Pedido entregue",
-          document: order.id,
-          party: `${order.customer} / ${location}`,
-          location,
-          entry: 0,
-          exit: Number(item.qty || 0)
-        };
-      }));
+    .filter(
+      (order) =>
+        order.deliveryStatus === "Entregue" &&
+        order.stockPosted &&
+        !order.directLoad,
+    )
+    .flatMap((order) =>
+      orderItems(order)
+        .filter(
+          (item) =>
+            item.productId === productId ||
+            sameProductName(item.product, product.product),
+        )
+        .filter(
+          (item) =>
+            !selectedLocation ||
+            normalizeLocation(item.stockLocation || order.stockLocation) ===
+              selectedLocation,
+        )
+        .map((item) => {
+          const location = normalizeLocation(
+            item.stockLocation || order.stockLocation,
+          );
+          return {
+            date: orderStockDate(order),
+            type: "Pedido entregue",
+            document: order.id,
+            party: `${order.customer} / ${location}`,
+            location,
+            entry: 0,
+            exit: Number(item.qty || 0),
+          };
+        }),
+    );
 
   const rows = [...entries, ...exits].sort((a, b) => {
     const dateCompare = a.date.localeCompare(b.date);
@@ -185,7 +260,7 @@ function buildStockLedger(productId, locationOverride) {
     entries: entries.reduce((sum, row) => sum + row.entry, 0),
     exits: exits.reduce((sum, row) => sum + row.exit, 0),
     balance,
-    selectedLocation
+    selectedLocation,
   };
 }
 
@@ -199,11 +274,14 @@ export function syncProductBalanceFromLedger(product) {
   stockLocations.forEach((location) => {
     product.locations[location] = balances[location];
   });
-  product.qty = stockLocations.reduce((sum, location) => sum + Number(product.locations[location] || 0), 0);
+  product.qty = stockLocations.reduce(
+    (sum, location) => sum + Number(product.locations[location] || 0),
+    0,
+  );
   return {
     Divinopolis: Number(product.locations.Divinopolis || 0),
     Arcos: Number(product.locations.Arcos || 0),
-    total: Number(product.qty || 0)
+    total: Number(product.qty || 0),
   };
 }
 
@@ -217,43 +295,57 @@ export function renderStockLedger(productId) {
   }
 
   const locationLabel = ledger.selectedLocation || "Todas as unidades";
-  qs("#stock-ledger-title").textContent = `Composicao do saldo - ${ledger.product.product} - ${locationLabel}`;
+  qs("#stock-ledger-title").textContent =
+    `Composicao do saldo - ${ledger.product.product} - ${locationLabel}`;
   const ledgerStartDateInput = qs("#stock-ledger-start-date-filter");
   const ledgerEndDateInput = qs("#stock-ledger-end-date-filter");
-  if (ledgerStartDateInput && !ledgerStartDateInput.value) ledgerStartDateInput.value = today;
-  if (ledgerEndDateInput && !ledgerEndDateInput.value) ledgerEndDateInput.value = today;
+  if (ledgerStartDateInput && !ledgerStartDateInput.value)
+    ledgerStartDateInput.value = today;
+  if (ledgerEndDateInput && !ledgerEndDateInput.value)
+    ledgerEndDateInput.value = today;
   const startDate = ledgerStartDateInput?.value || today;
   const endDate = ledgerEndDateInput?.value || today;
-  const periodStart = startDate && endDate && startDate > endDate ? endDate : startDate;
-  const periodEnd = startDate && endDate && startDate > endDate ? startDate : endDate;
-  const rows = ledger.rows.filter((row) => (!periodStart || row.date >= periodStart) && (!periodEnd || row.date <= periodEnd));
+  const periodStart =
+    startDate && endDate && startDate > endDate ? endDate : startDate;
+  const periodEnd =
+    startDate && endDate && startDate > endDate ? startDate : endDate;
+  const rows = ledger.rows.filter(
+    (row) =>
+      (!periodStart || row.date >= periodStart) &&
+      (!periodEnd || row.date <= periodEnd),
+  );
   const previousBalance = ledger.rows
     .filter((row) => !periodStart || row.date < periodStart)
     .reduce((sum, row) => sum + row.entry - row.exit, 0);
-  const finalBalance = previousBalance + rows.reduce((sum, row) => sum + row.entry - row.exit, 0);
+  const finalBalance =
+    previousBalance + rows.reduce((sum, row) => sum + row.entry - row.exit, 0);
   const displayRows = [
     {
-      date: periodStart || (rows[0]?.date || today),
+      date: periodStart || rows[0]?.date || today,
       type: "Saldo anterior",
       document: "-",
       party: "-",
       entry: 0,
       exit: 0,
-      balance: previousBalance
+      balance: previousBalance,
     },
     ...rows,
     {
-      date: periodEnd || (rows[rows.length - 1]?.date || today),
+      date: periodEnd || rows[rows.length - 1]?.date || today,
       type: "Saldo final",
       document: "-",
       party: "-",
       entry: 0,
       exit: 0,
-      balance: finalBalance
-    }
+      balance: finalBalance,
+    },
   ];
-  qs("#stock-ledger-balance").textContent = `Saldo anterior ${formatQty(previousBalance)} | Saldo final ${formatQty(finalBalance)} | ${rows.length} movimentações`;
-  qs("#stock-ledger-table").innerHTML = displayRows.length ? displayRows.map((row) => `
+  qs("#stock-ledger-balance").textContent =
+    `Saldo anterior ${formatQty(previousBalance)} | Saldo final ${formatQty(finalBalance)} | ${rows.length} movimentações`;
+  qs("#stock-ledger-table").innerHTML = displayRows.length
+    ? displayRows
+        .map(
+          (row) => `
     <tr class="${row.isManualMovement ? "manual-adjustment-row" : ""}">
       <td>${row.date.split("-").reverse().join("/")}</td>
       <td>${row.type}</td>
@@ -263,7 +355,10 @@ export function renderStockLedger(productId) {
       <td class="right">${row.exit ? formatQty(row.exit) : "-"}</td>
       <td class="right">${formatQty(row.balance)}</td>
     </tr>
-  `).join("") : `
+  `,
+        )
+        .join("")
+    : `
     <tr>
       <td colspan="7">Nenhuma movimentação encontrada para este produto neste período.</td>
     </tr>
@@ -288,7 +383,11 @@ function stockLedgerDocumentCell(row) {
       </button>
     `;
   }
-  if (!row.canReverseStockAllocation || !row.sourceEntryId || !row.allocationId) {
+  if (
+    !row.canReverseStockAllocation ||
+    !row.sourceEntryId ||
+    !row.allocationId
+  ) {
     return `<strong>${documentLabel}</strong>`;
   }
   return `
@@ -313,8 +412,14 @@ function formatManualStockDocument(number) {
 }
 
 function syncManualStockSequence() {
-  const maxNumber = manualStockEntries().reduce((max, entry) => Math.max(max, manualStockNumber(entry.invoice)), 0);
-  state.manualStockSequence = Math.max(Number(state.manualStockSequence || 0), maxNumber);
+  const maxNumber = manualStockEntries().reduce(
+    (max, entry) => Math.max(max, manualStockNumber(entry.invoice)),
+    0,
+  );
+  state.manualStockSequence = Math.max(
+    Number(state.manualStockSequence || 0),
+    maxNumber,
+  );
 }
 
 export function applyManualStockNumberMigration() {
@@ -325,8 +430,11 @@ export function applyManualStockNumberMigration() {
   }
   const entries = manualStockEntries()
     .slice()
-    .sort((a, b) => String(a.date || "").localeCompare(String(b.date || ""))
-      || String(a.id || "").localeCompare(String(b.id || "")));
+    .sort(
+      (a, b) =>
+        String(a.date || "").localeCompare(String(b.date || "")) ||
+        String(a.id || "").localeCompare(String(b.id || "")),
+    );
   entries.forEach((entry, index) => {
     entry.invoice = formatManualStockDocument(index + 1);
   });
@@ -344,7 +452,9 @@ function nextManualStockDocument() {
 function handleManualStockMovement(event) {
   event.preventDefault();
   const date = qs("#manual-stock-date").value || today;
-  const product = state.stock.find((item) => item.id === qs("#manual-stock-product").value);
+  const product = state.stock.find(
+    (item) => item.id === qs("#manual-stock-product").value,
+  );
   const location = normalizeLocation(qs("#manual-stock-location").value);
   const type = qs("#manual-stock-type").value;
   const quantity = Number(qs("#manual-stock-quantity").value);
@@ -368,7 +478,9 @@ function handleManualStockMovement(event) {
   const signedQuantity = type === "entrada" ? quantity : -quantity;
 
   if (type === "saida" && currentQuantity < quantity) {
-    showToast(`Saldo insuficiente em ${location}. Disponivel: ${formatQty(currentQuantity)}.`);
+    showToast(
+      `Saldo insuficiente em ${location}. Disponivel: ${formatQty(currentQuantity)}.`,
+    );
     return;
   }
 
@@ -391,14 +503,14 @@ function handleManualStockMovement(event) {
     brand: product.factory || "Lançamento manual",
     loadedBy: getLoggedUser()?.name || "Operador do sistema",
     supplier: reason,
-    location
+    location,
   });
   state.movements.unshift({
     sourceId: entryId,
     date,
     op: `${movementLabel} ${location}`,
     product: product.product,
-    qty: signedQuantity
+    qty: signedQuantity,
   });
 
   qs("#manual-stock-form").reset();
@@ -411,7 +523,9 @@ function handleManualStockMovement(event) {
 }
 
 function deleteManualStockMovement(entryId) {
-  const entry = state.stockEntries.find((item) => item.id === entryId && item.movementType);
+  const entry = state.stockEntries.find(
+    (item) => item.id === entryId && item.movementType,
+  );
   if (!entry) return;
   const product = findStockProductForEntry(entry);
   if (!product) {
@@ -429,17 +543,33 @@ function deleteManualStockMovement(entryId) {
   if (!window.confirm(`Excluir o lançamento ${entry.invoice}?`)) return;
 
   changeProductLocationQty(product, location, -quantity);
-  state.deletedManualStockEntryIds = Array.isArray(state.deletedManualStockEntryIds) ? state.deletedManualStockEntryIds : [];
+  state.deletedManualStockEntryIds = Array.isArray(
+    state.deletedManualStockEntryIds,
+  )
+    ? state.deletedManualStockEntryIds
+    : [];
   const deletedManualKey = manualStockEntryDeleteKey(entry);
-  if (!state.deletedManualStockEntryIds.includes(entryId)) state.deletedManualStockEntryIds.push(entryId);
-  if (deletedManualKey && !state.deletedManualStockEntryIds.includes(deletedManualKey)) state.deletedManualStockEntryIds.push(deletedManualKey);
-  state.stockEntries = state.stockEntries.filter((item) => item.id !== entryId && manualStockEntryDeleteKey(item) !== deletedManualKey);
-    const movementIndex = state.movements.findIndex((movement) => movement.sourceId === entryId
-    || (!movement.sourceId
-      && movement.date === entry.date
-      && sameProductName(movement.product, entry.product)
-      && Number(movement.qty || 0) === quantity
-      && normalizeSearch(movement.op).includes("manual")));
+  if (!state.deletedManualStockEntryIds.includes(entryId))
+    state.deletedManualStockEntryIds.push(entryId);
+  if (
+    deletedManualKey &&
+    !state.deletedManualStockEntryIds.includes(deletedManualKey)
+  )
+    state.deletedManualStockEntryIds.push(deletedManualKey);
+  state.stockEntries = state.stockEntries.filter(
+    (item) =>
+      item.id !== entryId &&
+      manualStockEntryDeleteKey(item) !== deletedManualKey,
+  );
+  const movementIndex = state.movements.findIndex(
+    (movement) =>
+      movement.sourceId === entryId ||
+      (!movement.sourceId &&
+        movement.date === entry.date &&
+        sameProductName(movement.product, entry.product) &&
+        Number(movement.qty || 0) === quantity &&
+        normalizeSearch(movement.op).includes("manual")),
+  );
   if (movementIndex >= 0) state.movements.splice(movementIndex, 1);
   saveState();
   saveStateToCloudNow();
@@ -448,7 +578,11 @@ function deleteManualStockMovement(entryId) {
 }
 
 export function stockMovementSyncKey(item) {
-  return item?.id || item?.sourceId || `${item?.sourceInvoice || ""}-${item?.allocationId || ""}-${item?.date || ""}-${normalizeSearch(item?.op)}-${normalizeSearch(item?.product)}-${item?.qty || ""}`;
+  return (
+    item?.id ||
+    item?.sourceId ||
+    `${item?.sourceInvoice || ""}-${item?.allocationId || ""}-${item?.date || ""}-${normalizeSearch(item?.op)}-${normalizeSearch(item?.product)}-${item?.qty || ""}`
+  );
 }
 
 async function handleStockAdjustment(event) {
@@ -464,7 +598,8 @@ async function handleStockAdjustment(event) {
   const destination = normalizeLocation(qs("#adjust-stock-destination").value);
   const quantity = Number(qs("#adjust-stock-quantity").value || 0);
   const transferDate = qs("#adjust-stock-date").value || today;
-  const reason = qs("#adjust-stock-reason").value.trim() || "Transferencia entre unidades";
+  const reason =
+    qs("#adjust-stock-reason").value.trim() || "Transferencia entre unidades";
   if (quantity <= 0) {
     showToast("Informe uma quantidade maior que zero.");
     return;
@@ -473,10 +608,13 @@ async function handleStockAdjustment(event) {
     showToast("A origem e o destino precisam ser diferentes.");
     return;
   }
-  if (!assertStockDateUnlocked(transferDate, "salvar transferencia de estoque")) return;
+  if (!assertStockDateUnlocked(transferDate, "salvar transferencia de estoque"))
+    return;
 
   if (Number(product.locations?.[origin] || 0) < quantity) {
-    showToast("Saldo insuficiente na unidade de origem para fazer a transferencia.");
+    showToast(
+      "Saldo insuficiente na unidade de origem para fazer a transferencia.",
+    );
     return;
   }
 
@@ -495,7 +633,7 @@ async function handleStockAdjustment(event) {
       brand: product.factory || "Transferencia",
       loadedBy: operator,
       supplier: `${reason} / Origem ${origin}`,
-      location: destination
+      location: destination,
     },
     {
       id: `ENT-${document}-ORIG-${Math.random().toString(16).slice(2, 6)}`,
@@ -507,15 +645,15 @@ async function handleStockAdjustment(event) {
       brand: product.factory || "Transferencia",
       loadedBy: operator,
       supplier: `${reason} / Destino ${destination}`,
-      location: origin
-    }
+      location: origin,
+    },
   );
   state.movements.unshift({
     date: transferDate,
     sourceInvoice: document,
     op: `Transferencia ${origin} para ${destination}`,
     product: product.product,
-    qty: quantity
+    qty: quantity,
   });
 
   qs("#stock-adjustment-form").reset();
@@ -525,21 +663,29 @@ async function handleStockAdjustment(event) {
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
   if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-    showCloudError("A transferencia foi registrada localmente, mas ainda nao foi confirmada pelo Firebase.");
+    showCloudError(
+      "A transferencia foi registrada localmente, mas ainda nao foi confirmada pelo Firebase.",
+    );
     return;
   }
   showToast("Transferencia de estoque salva.");
 }
 
 export async function reverseStockTransfer(documentNumber) {
-  const transferEntries = state.stockEntries.filter((entry) => entry.invoice === documentNumber);
+  const transferEntries = state.stockEntries.filter(
+    (entry) => entry.invoice === documentNumber,
+  );
   if (transferEntries.length < 2) {
     showToast("Transferencia nao encontrada para estorno.");
     return;
   }
 
-  const destinationEntry = transferEntries.find((entry) => Number(entry.quantity || 0) > 0);
-  const originEntry = transferEntries.find((entry) => Number(entry.quantity || 0) < 0);
+  const destinationEntry = transferEntries.find(
+    (entry) => Number(entry.quantity || 0) > 0,
+  );
+  const originEntry = transferEntries.find(
+    (entry) => Number(entry.quantity || 0) < 0,
+  );
   if (!destinationEntry || !originEntry) {
     showToast("Transferencia incompleta para estorno.");
     return;
@@ -552,46 +698,76 @@ export async function reverseStockTransfer(documentNumber) {
     showToast("Transferencia invalida para estorno.");
     return;
   }
-  if (!assertStockDateUnlocked(destinationEntry.date, "estornar esta transferencia")) return;
+  if (
+    !assertStockDateUnlocked(
+      destinationEntry.date,
+      "estornar esta transferencia",
+    )
+  )
+    return;
 
-  const product = findStockProductForEntry(destinationEntry)
-    || findStockProductByName(destinationEntry.product);
+  const product =
+    findStockProductForEntry(destinationEntry) ||
+    findStockProductByName(destinationEntry.product);
   if (product && productAvailableQty(product, destination) < quantity) {
-    showToast("Saldo insuficiente no destino para estornar esta transferencia.");
+    showToast(
+      "Saldo insuficiente no destino para estornar esta transferencia.",
+    );
     return;
   }
-  if (!window.confirm(`Estornar a transferencia ${documentNumber} de ${formatQty(quantity)}?`)) return;
+  if (
+    !window.confirm(
+      `Estornar a transferencia ${documentNumber} de ${formatQty(quantity)}?`,
+    )
+  )
+    return;
 
   if (product) {
     changeProductLocationQty(product, destination, -quantity);
     changeProductLocationQty(product, origin, quantity);
   }
-  state.deletedManualStockEntryIds = Array.isArray(state.deletedManualStockEntryIds) ? state.deletedManualStockEntryIds : [];
+  state.deletedManualStockEntryIds = Array.isArray(
+    state.deletedManualStockEntryIds,
+  )
+    ? state.deletedManualStockEntryIds
+    : [];
   transferEntries.forEach((entry) => {
-    if (entry.id && !state.deletedManualStockEntryIds.includes(entry.id)) state.deletedManualStockEntryIds.push(entry.id);
+    if (entry.id && !state.deletedManualStockEntryIds.includes(entry.id))
+      state.deletedManualStockEntryIds.push(entry.id);
   });
-  state.stockEntries = state.stockEntries.filter((entry) => entry.invoice !== documentNumber);
-  const transferMovements = state.movements.filter((movement) => (
-    normalizeSearch(movement.op).includes("transferencia")
-    && normalizeSearch(movement.op).includes(normalizeSearch(origin))
-    && normalizeSearch(movement.op).includes(normalizeSearch(destination))
-    && normalizeSearch(movement.product) === normalizeSearch(destinationEntry.product)
-    && Number(movement.qty || 0) === quantity
-  ));
-  state.deletedStockMovementKeys = Array.isArray(state.deletedStockMovementKeys) ? state.deletedStockMovementKeys : [];
+  state.stockEntries = state.stockEntries.filter(
+    (entry) => entry.invoice !== documentNumber,
+  );
+  const transferMovements = state.movements.filter(
+    (movement) =>
+      normalizeSearch(movement.op).includes("transferencia") &&
+      normalizeSearch(movement.op).includes(normalizeSearch(origin)) &&
+      normalizeSearch(movement.op).includes(normalizeSearch(destination)) &&
+      normalizeSearch(movement.product) ===
+        normalizeSearch(destinationEntry.product) &&
+      Number(movement.qty || 0) === quantity,
+  );
+  state.deletedStockMovementKeys = Array.isArray(state.deletedStockMovementKeys)
+    ? state.deletedStockMovementKeys
+    : [];
   transferMovements.forEach((movement) => {
     const key = stockMovementSyncKey(movement);
-    if (key && !state.deletedStockMovementKeys.includes(key)) state.deletedStockMovementKeys.push(key);
+    if (key && !state.deletedStockMovementKeys.includes(key))
+      state.deletedStockMovementKeys.push(key);
   });
   const deletedMovementKeys = new Set(state.deletedStockMovementKeys);
-  state.movements = state.movements.filter((movement) => !deletedMovementKeys.has(stockMovementSyncKey(movement)));
+  state.movements = state.movements.filter(
+    (movement) => !deletedMovementKeys.has(stockMovementSyncKey(movement)),
+  );
 
   saveState();
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
   if (selectedStockProductId) renderStockLedger(selectedStockProductId);
   if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-    showCloudError(`A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Firebase.`);
+    showCloudError(
+      `A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Firebase.`,
+    );
     return;
   }
   showToast(`Transferencia ${documentNumber} estornada.`);
@@ -606,19 +782,25 @@ export function bindStockMovementEvents() {
     renderStockAdjustmentOptions();
     qs("#adjust-stock-date").value = qs("#adjust-stock-date").value || today;
     qs("#manual-stock-panel").hidden = true;
-    qs("#stock-adjustment-panel").hidden = !qs("#stock-adjustment-panel").hidden;
+    qs("#stock-adjustment-panel").hidden = !qs("#stock-adjustment-panel")
+      .hidden;
   });
   qs("#adjust-stock-origin").addEventListener("change", () => {
     const origin = qs("#adjust-stock-origin").value;
     const destination = qs("#adjust-stock-destination");
-    if (destination.value === origin) destination.value = origin === "Divinopolis" ? "Arcos" : "Divinopolis";
+    if (destination.value === origin)
+      destination.value = origin === "Divinopolis" ? "Arcos" : "Divinopolis";
   });
   qs("#adjust-stock-destination").addEventListener("change", () => {
     const destination = qs("#adjust-stock-destination").value;
     const origin = qs("#adjust-stock-origin");
-    if (origin.value === destination) origin.value = destination === "Divinopolis" ? "Arcos" : "Divinopolis";
+    if (origin.value === destination)
+      origin.value = destination === "Divinopolis" ? "Arcos" : "Divinopolis";
   });
-  qs("#stock-adjustment-form").addEventListener("submit", handleStockAdjustment);
+  qs("#stock-adjustment-form").addEventListener(
+    "submit",
+    handleStockAdjustment,
+  );
   qs("#cancel-stock-adjustment").addEventListener("click", () => {
     qs("#stock-adjustment-form").reset();
     qs("#adjust-stock-date").value = today;
@@ -629,9 +811,13 @@ export function bindStockMovementEvents() {
     qs("#stock-adjustment-panel").hidden = true;
     const panel = qs("#manual-stock-panel");
     panel.hidden = !panel.hidden;
-    if (!panel.hidden) qs("#manual-stock-date").value = qs("#manual-stock-date").value || today;
+    if (!panel.hidden)
+      qs("#manual-stock-date").value = qs("#manual-stock-date").value || today;
   });
-  qs("#manual-stock-form").addEventListener("submit", handleManualStockMovement);
+  qs("#manual-stock-form").addEventListener(
+    "submit",
+    handleManualStockMovement,
+  );
   qs("#cancel-manual-stock").addEventListener("click", () => {
     qs("#manual-stock-form").reset();
     qs("#manual-stock-date").value = today;

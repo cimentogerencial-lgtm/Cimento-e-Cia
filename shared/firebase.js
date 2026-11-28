@@ -1,13 +1,13 @@
 import {
   canonicalPaymentMethod,
   cleanDriverName,
-  normalizeSalespersonName
+  normalizeSalespersonName,
 } from "../configuracoes/configuracoes.js";
 import {
   cleanupDuplicateImportedStockEntries,
   isDeletedManualStockEntry,
   normalizeLocation,
-  normalizeStockProductsAndEntries
+  normalizeStockProductsAndEntries,
 } from "../estoque/estoque.js";
 import { stockMovementSyncKey } from "../estoque/movimentacoes.js";
 import { normalizeFreightRatesList } from "../fretes/fretes.js";
@@ -20,7 +20,7 @@ import { renderAll } from "./navigation.js";
 import {
   normalizeDeletedPaymentRuleKeys,
   normalizePaymentRulesList,
-  paymentRuleKey
+  paymentRuleKey,
 } from "./payments.js";
 import { defaultPaymentMethods, emptyStateTemplate, state } from "./state.js";
 import { applyUsersConfig, syncUsersConfigToState } from "./users.js";
@@ -58,11 +58,17 @@ export function persistStateLocally() {
     localStorage.setItem("cimentoGestorState", JSON.stringify(state));
     return true;
   } catch (error) {
-    console.warn("Cache local nao foi atualizado; o Firebase continua sendo a base oficial.", error);
+    console.warn(
+      "Cache local nao foi atualizado; o Firebase continua sendo a base oficial.",
+      error,
+    );
     if (!localStateStorageWarningShown) {
       localStateStorageWarningShown = true;
       window.setTimeout(() => {
-        if (qs("#toast")) showToast("Armazenamento local cheio. Os dados continuam sendo enviados ao Firebase.");
+        if (qs("#toast"))
+          showToast(
+            "Armazenamento local cheio. Os dados continuam sendo enviados ao Firebase.",
+          );
       }, 0);
     }
     return false;
@@ -77,17 +83,26 @@ export function saveState() {
 }
 
 function saveStateToCloud() {
-  if (!hasFirebaseUserSession() || !cloudReady || !cloudStore || cloudLoading || applyingCloudState) return;
+  if (
+    !hasFirebaseUserSession() ||
+    !cloudReady ||
+    !cloudStore ||
+    cloudLoading ||
+    applyingCloudState
+  )
+    return;
   window.clearTimeout(cloudSaveTimer);
   cloudSaveTimer = window.setTimeout(saveStateToCloudNow, 1500);
 }
 
 function cloudSafeState() {
-  return JSON.parse(JSON.stringify(state, (_key, value) => {
-    if (value === undefined) return null;
-    if (typeof value === "number" && !Number.isFinite(value)) return 0;
-    return value;
-  }));
+  return JSON.parse(
+    JSON.stringify(state, (_key, value) => {
+      if (value === undefined) return null;
+      if (typeof value === "number" && !Number.isFinite(value)) return 0;
+      return value;
+    }),
+  );
 }
 
 function hasFirebaseUserSession() {
@@ -98,15 +113,24 @@ function hasFirebaseUserSession() {
 function shouldIgnoreCloudErrorBeforeLogin(error) {
   const code = String(error?.code || "");
   const message = String(error?.message || "").toLowerCase();
-  const isPermissionError = code === "permission-denied" || message.includes("permission-denied");
-  return isPermissionError && window.CIMENTO_FIREBASE?.enabled && !hasFirebaseUserSession();
+  const isPermissionError =
+    code === "permission-denied" || message.includes("permission-denied");
+  return (
+    isPermissionError &&
+    window.CIMENTO_FIREBASE?.enabled &&
+    !hasFirebaseUserSession()
+  );
 }
 
 function cloneStateSnapshot(value) {
   return JSON.parse(JSON.stringify(value || {}));
 }
 
-function mergePrimitiveArray(remoteItems, localItems, cleanFn = (value) => value) {
+function mergePrimitiveArray(
+  remoteItems,
+  localItems,
+  cleanFn = (value) => value,
+) {
   const merged = [];
   const seen = new Set();
   [...(remoteItems || []), ...(localItems || [])].forEach((item) => {
@@ -152,7 +176,8 @@ function mergeLatestUpdatedObjectArray(remoteItems, localItems, keyFn) {
 }
 
 function mergeLatestCustomerArray(remoteItems, localItems) {
-  const customerKey = (item) => cleanDocument(item?.document) || normalizeSearch(item?.name);
+  const customerKey = (item) =>
+    cleanDocument(item?.document) || normalizeSearch(item?.name);
   const sources = new Map();
   [...(remoteItems || []), ...(localItems || [])].forEach((customer) => {
     if (!customer) return;
@@ -161,21 +186,29 @@ function mergeLatestCustomerArray(remoteItems, localItems) {
     if (!sources.has(key)) sources.set(key, []);
     sources.get(key).push(customer);
   });
-  return mergeLatestUpdatedObjectArray(remoteItems, localItems, customerKey).map((customer) => {
+  return mergeLatestUpdatedObjectArray(
+    remoteItems,
+    localItems,
+    customerKey,
+  ).map((customer) => {
     const candidates = (sources.get(customerKey(customer)) || [])
       .slice()
-      .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+      .sort((a, b) =>
+        String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")),
+      );
     const preservedValue = (field) => {
       const current = plainCustomerText(customer[field] || "");
       if (current) return current;
-      const previous = candidates.find((item) => plainCustomerText(item[field] || ""));
+      const previous = candidates.find((item) =>
+        plainCustomerText(item[field] || ""),
+      );
       return previous ? plainCustomerText(previous[field]) : "";
     };
     return {
       ...customer,
       salesperson: preservedValue("salesperson"),
       payment: preservedValue("payment"),
-      paymentTerm: preservedValue("paymentTerm")
+      paymentTerm: preservedValue("paymentTerm"),
     };
   });
 }
@@ -188,61 +221,207 @@ function mergeCloudAndLocalState(remoteState, localState) {
   const merged = Object.assign(
     cloneStateSnapshot(emptyStateTemplate),
     cloneStateSnapshot(remoteState),
-    cloneStateSnapshot(localState)
+    cloneStateSnapshot(localState),
   );
-  merged.stock = mergeLatestUpdatedObjectArray(remoteState?.stock, localState?.stock, (item) => item.id || normalizeSearch(item.product));
-  merged.orders = mergeLatestUpdatedObjectArray(remoteState?.orders, localState?.orders, (item) => item.id);
-  merged.deletedOrders = mergeObjectArray(remoteState?.deletedOrders, localState?.deletedOrders, (item) => item.orderId || item.id);
-  const deletedOrderIds = new Set((merged.deletedOrders || []).map((item) => item.orderId || item.id).filter(Boolean));
-  merged.orders = (merged.orders || []).filter((order) => !deletedOrderIds.has(order.id));
-  merged.deletedProductKeys = mergePrimitiveArray(remoteState?.deletedProductKeys, localState?.deletedProductKeys, (value) => String(value || "").trim());
-  merged.deletedManualStockEntryIds = mergePrimitiveArray(remoteState?.deletedManualStockEntryIds, localState?.deletedManualStockEntryIds, (value) => String(value || "").trim());
-  merged.deletedStockMovementKeys = mergePrimitiveArray(remoteState?.deletedStockMovementKeys, localState?.deletedStockMovementKeys, (value) => String(value || "").trim());
-  merged.stock = (merged.stock || []).filter((product) => !isDeletedProduct(product, merged.deletedProductKeys));
-  merged.deletedCustomerKeys = mergePrimitiveArray(remoteState?.deletedCustomerKeys, localState?.deletedCustomerKeys, (value) => cleanDocument(value) || normalizeSearch(value));
+  merged.stock = mergeLatestUpdatedObjectArray(
+    remoteState?.stock,
+    localState?.stock,
+    (item) => item.id || normalizeSearch(item.product),
+  );
+  merged.orders = mergeLatestUpdatedObjectArray(
+    remoteState?.orders,
+    localState?.orders,
+    (item) => item.id,
+  );
+  merged.deletedOrders = mergeObjectArray(
+    remoteState?.deletedOrders,
+    localState?.deletedOrders,
+    (item) => item.orderId || item.id,
+  );
+  const deletedOrderIds = new Set(
+    (merged.deletedOrders || [])
+      .map((item) => item.orderId || item.id)
+      .filter(Boolean),
+  );
+  merged.orders = (merged.orders || []).filter(
+    (order) => !deletedOrderIds.has(order.id),
+  );
+  merged.deletedProductKeys = mergePrimitiveArray(
+    remoteState?.deletedProductKeys,
+    localState?.deletedProductKeys,
+    (value) => String(value || "").trim(),
+  );
+  merged.deletedManualStockEntryIds = mergePrimitiveArray(
+    remoteState?.deletedManualStockEntryIds,
+    localState?.deletedManualStockEntryIds,
+    (value) => String(value || "").trim(),
+  );
+  merged.deletedStockMovementKeys = mergePrimitiveArray(
+    remoteState?.deletedStockMovementKeys,
+    localState?.deletedStockMovementKeys,
+    (value) => String(value || "").trim(),
+  );
+  merged.stock = (merged.stock || []).filter(
+    (product) => !isDeletedProduct(product, merged.deletedProductKeys),
+  );
+  merged.deletedCustomerKeys = mergePrimitiveArray(
+    remoteState?.deletedCustomerKeys,
+    localState?.deletedCustomerKeys,
+    (value) => cleanDocument(value) || normalizeSearch(value),
+  );
   const deletedCustomerKeys = new Set(merged.deletedCustomerKeys || []);
-  merged.customers = mergeLatestCustomerArray(remoteState?.customers, localState?.customers)
-    .filter((customer) => !deletedCustomerKeys.has(cleanDocument(customer.document) || normalizeSearch(customer.name)));
-  merged.receivables = mergeLatestUpdatedObjectArray(remoteState?.receivables, localState?.receivables, (item) => item.id || `${item.origin || ""}-${item.installment || ""}-${item.dueDate || ""}`);
-  const activeOrderIds = new Set((merged.orders || []).map((order) => order.id).filter(Boolean));
-  const localOrderIds = new Set((localState?.orders || []).map((order) => order.id).filter(Boolean));
-  const localReceivableIds = new Set((localState?.receivables || []).map((item) => item.id).filter(Boolean));
+  merged.customers = mergeLatestCustomerArray(
+    remoteState?.customers,
+    localState?.customers,
+  ).filter(
+    (customer) =>
+      !deletedCustomerKeys.has(
+        cleanDocument(customer.document) || normalizeSearch(customer.name),
+      ),
+  );
+  merged.receivables = mergeLatestUpdatedObjectArray(
+    remoteState?.receivables,
+    localState?.receivables,
+    (item) =>
+      item.id ||
+      `${item.origin || ""}-${item.installment || ""}-${item.dueDate || ""}`,
+  );
+  const activeOrderIds = new Set(
+    (merged.orders || []).map((order) => order.id).filter(Boolean),
+  );
+  const localOrderIds = new Set(
+    (localState?.orders || []).map((order) => order.id).filter(Boolean),
+  );
+  const localReceivableIds = new Set(
+    (localState?.receivables || []).map((item) => item.id).filter(Boolean),
+  );
   merged.receivables = (merged.receivables || []).filter((item) => {
     if (!activeOrderIds.has(item.origin)) return false;
     return !localOrderIds.has(item.origin) || localReceivableIds.has(item.id);
   });
-  merged.usersConfig = mergeLatestUpdatedObjectArray(remoteState?.usersConfig, localState?.usersConfig, (item) => item.user || normalizeSearch(item.name));
-  merged.deletedSellerCityKeys = mergePrimitiveArray(remoteState?.deletedSellerCityKeys, localState?.deletedSellerCityKeys, (value) => String(value || "").trim());
+  merged.usersConfig = mergeLatestUpdatedObjectArray(
+    remoteState?.usersConfig,
+    localState?.usersConfig,
+    (item) => item.user || normalizeSearch(item.name),
+  );
+  merged.deletedSellerCityKeys = mergePrimitiveArray(
+    remoteState?.deletedSellerCityKeys,
+    localState?.deletedSellerCityKeys,
+    (value) => String(value || "").trim(),
+  );
   const deletedSellerCityKeys = new Set(merged.deletedSellerCityKeys || []);
-  merged.sellerCities = mergeObjectArray(remoteState?.sellerCities, localState?.sellerCities, sellerCityKey)
-    .filter((rule) => !deletedSellerCityKeys.has(sellerCityKey(rule)));
+  merged.sellerCities = mergeObjectArray(
+    remoteState?.sellerCities,
+    localState?.sellerCities,
+    sellerCityKey,
+  ).filter((rule) => !deletedSellerCityKeys.has(sellerCityKey(rule)));
   merged.deletedPaymentRuleKeys = normalizeDeletedPaymentRuleKeys([
-    ...(Array.isArray(remoteState?.deletedPaymentRuleKeys) ? remoteState.deletedPaymentRuleKeys : []),
-    ...(Array.isArray(localState?.deletedPaymentRuleKeys) ? localState.deletedPaymentRuleKeys : [])
+    ...(Array.isArray(remoteState?.deletedPaymentRuleKeys)
+      ? remoteState.deletedPaymentRuleKeys
+      : []),
+    ...(Array.isArray(localState?.deletedPaymentRuleKeys)
+      ? localState.deletedPaymentRuleKeys
+      : []),
   ]);
   merged.paymentRules = normalizePaymentRulesList(
-    mergeObjectArray(remoteState?.paymentRules, localState?.paymentRules, (item) => paymentRuleKey(item) || item.id || `${item.type || ""}-${normalizeSearch(item.reference)}-${normalizeSearch(item.payment || item.method)}-${normalizeSearch(item.term)}`),
-    merged.deletedPaymentRuleKeys
+    mergeObjectArray(
+      remoteState?.paymentRules,
+      localState?.paymentRules,
+      (item) =>
+        paymentRuleKey(item) ||
+        item.id ||
+        `${item.type || ""}-${normalizeSearch(item.reference)}-${normalizeSearch(item.payment || item.method)}-${normalizeSearch(item.term)}`,
+    ),
+    merged.deletedPaymentRuleKeys,
   );
-  merged.freightRates = normalizeFreightRatesList(mergeObjectArray(remoteState?.freightRates, localState?.freightRates, (item) => item.id || `${item.type || ""}-${normalizeSearch(item.city)}`));
-  merged.financialAccounts = mergeLatestUpdatedObjectArray(remoteState?.financialAccounts, localState?.financialAccounts, (item) => item.id || normalizeSearch(item.name));
-  merged.notes = mergeLatestUpdatedObjectArray(remoteState?.notes, localState?.notes, (item) => item.id || `${item.number || item.invoice || item.key || ""}-${normalizeSearch(item.supplier)}`);
-  merged.stockEntries = mergeLatestUpdatedObjectArray(remoteState?.stockEntries, localState?.stockEntries, (item) => item.id || `${item.invoice || ""}-${normalizeSearch(item.product)}-${normalizeLocation(item.location)}-${item.quantity || ""}-${item.date || ""}`);
-  merged.stockEntries = (merged.stockEntries || []).filter((entry) => !isDeletedManualStockEntry(entry, merged.deletedManualStockEntryIds));
-  merged.movements = mergeObjectArray(remoteState?.movements, localState?.movements, (item) => item.id || item.sourceId || `${item.sourceInvoice || ""}-${item.allocationId || ""}-${item.date || ""}-${normalizeSearch(item.op)}-${normalizeSearch(item.product)}-${item.qty || ""}`);
-  const deletedStockMovementKeys = new Set(merged.deletedStockMovementKeys || []);
-  merged.movements = (merged.movements || []).filter((item) => !deletedStockMovementKeys.has(stockMovementSyncKey(item)));
-  merged.salespeople = mergePrimitiveArray(remoteState?.salespeople, localState?.salespeople, (value) => normalizeSearch(value));
-  merged.drivers = mergePrimitiveArray(remoteState?.drivers, localState?.drivers, (value) => cleanDriverName(value));
-  merged.paymentMethods = mergePrimitiveArray(remoteState?.paymentMethods, localState?.paymentMethods, (value) => {
-    const method = String(value || "").trim();
-    return defaultPaymentMethods.find((item) => normalizeSearch(item) === normalizeSearch(method)) || method;
-  });
-  merged.paymentTerms = mergePrimitiveArray(remoteState?.paymentTerms, localState?.paymentTerms, (value) => String(value || "").trim());
-  merged.freightTypes = { ...(remoteState?.freightTypes || {}), ...(localState?.freightTypes || {}) };
-  merged.dashboardLockOverrides = { ...(remoteState?.dashboardLockOverrides || {}), ...(localState?.dashboardLockOverrides || {}) };
-  merged.manualStockSequence = Math.max(Number(remoteState?.manualStockSequence || 0), Number(localState?.manualStockSequence || 0));
-  merged.reusableOrderIds = mergePrimitiveArray(remoteState?.reusableOrderIds, localState?.reusableOrderIds, (value) => String(value || "").trim());
+  merged.freightRates = normalizeFreightRatesList(
+    mergeObjectArray(
+      remoteState?.freightRates,
+      localState?.freightRates,
+      (item) => item.id || `${item.type || ""}-${normalizeSearch(item.city)}`,
+    ),
+  );
+  merged.financialAccounts = mergeLatestUpdatedObjectArray(
+    remoteState?.financialAccounts,
+    localState?.financialAccounts,
+    (item) => item.id || normalizeSearch(item.name),
+  );
+  merged.notes = mergeLatestUpdatedObjectArray(
+    remoteState?.notes,
+    localState?.notes,
+    (item) =>
+      item.id ||
+      `${item.number || item.invoice || item.key || ""}-${normalizeSearch(item.supplier)}`,
+  );
+  merged.stockEntries = mergeLatestUpdatedObjectArray(
+    remoteState?.stockEntries,
+    localState?.stockEntries,
+    (item) =>
+      item.id ||
+      `${item.invoice || ""}-${normalizeSearch(item.product)}-${normalizeLocation(item.location)}-${item.quantity || ""}-${item.date || ""}`,
+  );
+  merged.stockEntries = (merged.stockEntries || []).filter(
+    (entry) =>
+      !isDeletedManualStockEntry(entry, merged.deletedManualStockEntryIds),
+  );
+  merged.movements = mergeObjectArray(
+    remoteState?.movements,
+    localState?.movements,
+    (item) =>
+      item.id ||
+      item.sourceId ||
+      `${item.sourceInvoice || ""}-${item.allocationId || ""}-${item.date || ""}-${normalizeSearch(item.op)}-${normalizeSearch(item.product)}-${item.qty || ""}`,
+  );
+  const deletedStockMovementKeys = new Set(
+    merged.deletedStockMovementKeys || [],
+  );
+  merged.movements = (merged.movements || []).filter(
+    (item) => !deletedStockMovementKeys.has(stockMovementSyncKey(item)),
+  );
+  merged.salespeople = mergePrimitiveArray(
+    remoteState?.salespeople,
+    localState?.salespeople,
+    (value) => normalizeSearch(value),
+  );
+  merged.drivers = mergePrimitiveArray(
+    remoteState?.drivers,
+    localState?.drivers,
+    (value) => cleanDriverName(value),
+  );
+  merged.paymentMethods = mergePrimitiveArray(
+    remoteState?.paymentMethods,
+    localState?.paymentMethods,
+    (value) => {
+      const method = String(value || "").trim();
+      return (
+        defaultPaymentMethods.find(
+          (item) => normalizeSearch(item) === normalizeSearch(method),
+        ) || method
+      );
+    },
+  );
+  merged.paymentTerms = mergePrimitiveArray(
+    remoteState?.paymentTerms,
+    localState?.paymentTerms,
+    (value) => String(value || "").trim(),
+  );
+  merged.freightTypes = {
+    ...(remoteState?.freightTypes || {}),
+    ...(localState?.freightTypes || {}),
+  };
+  merged.dashboardLockOverrides = {
+    ...(remoteState?.dashboardLockOverrides || {}),
+    ...(localState?.dashboardLockOverrides || {}),
+  };
+  merged.manualStockSequence = Math.max(
+    Number(remoteState?.manualStockSequence || 0),
+    Number(localState?.manualStockSequence || 0),
+  );
+  merged.reusableOrderIds = mergePrimitiveArray(
+    remoteState?.reusableOrderIds,
+    localState?.reusableOrderIds,
+    (value) => String(value || "").trim(),
+  );
   normalizeStockProductsAndEntries(merged);
   return merged;
 }
@@ -252,7 +431,10 @@ function replaceStateContents(nextState) {
   Object.assign(state, cloneStateSnapshot(emptyStateTemplate), nextState || {});
 }
 
-function applyMergedCloudState(cloudState, shouldKeepLocalPendingChanges = false) {
+function applyMergedCloudState(
+  cloudState,
+  shouldKeepLocalPendingChanges = false,
+) {
   const localSnapshot = cloneStateSnapshot(state);
   const nextState = shouldKeepLocalPendingChanges
     ? mergeCloudAndLocalState(cloudState || {}, localSnapshot)
@@ -261,24 +443,35 @@ function applyMergedCloudState(cloudState, shouldKeepLocalPendingChanges = false
   state.customers = Array.isArray(state.customers) ? state.customers : [];
   state.customers.forEach((customer) => {
     const savedSalesperson = plainCustomerText(customer.salesperson || "");
-    customer.salesperson = normalizeSalespersonName(savedSalesperson) || savedSalesperson;
+    customer.salesperson =
+      normalizeSalespersonName(savedSalesperson) || savedSalesperson;
     const savedPayment = plainCustomerText(customer.payment || "");
     customer.payment = canonicalPaymentMethod(savedPayment) || savedPayment;
     customer.paymentTerm = plainCustomerText(customer.paymentTerm || "");
   });
-  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys) ? state.deletedCustomerKeys : [];
+  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys)
+    ? state.deletedCustomerKeys
+    : [];
   const customerCountBeforeCleanup = (state.customers || []).length;
   state.customers = (state.customers || []).filter((customer) => {
-    const customerKey = cleanDocument(customer.document) || normalizeSearch(customer.name);
+    const customerKey =
+      cleanDocument(customer.document) || normalizeSearch(customer.name);
     return !state.deletedCustomerKeys.includes(customerKey);
   });
-  const cleanedDeletedCustomers = state.customers.length !== customerCountBeforeCleanup;
-  state.deletedSellerCityKeys = Array.isArray(state.deletedSellerCityKeys) ? state.deletedSellerCityKeys : [];
+  const cleanedDeletedCustomers =
+    state.customers.length !== customerCountBeforeCleanup;
+  state.deletedSellerCityKeys = Array.isArray(state.deletedSellerCityKeys)
+    ? state.deletedSellerCityKeys
+    : [];
   const sellerCityCountBeforeCleanup = (state.sellerCities || []).length;
   const deletedSellerCityKeys = new Set(state.deletedSellerCityKeys);
-  state.sellerCities = mergeObjectArray([], state.sellerCities || [], sellerCityKey)
-    .filter((rule) => !deletedSellerCityKeys.has(sellerCityKey(rule)));
-  const cleanedSellerCities = state.sellerCities.length !== sellerCityCountBeforeCleanup;
+  state.sellerCities = mergeObjectArray(
+    [],
+    state.sellerCities || [],
+    sellerCityKey,
+  ).filter((rule) => !deletedSellerCityKeys.has(sellerCityKey(rule)));
+  const cleanedSellerCities =
+    state.sellerCities.length !== sellerCityCountBeforeCleanup;
   if (Array.isArray(state.usersConfig) && state.usersConfig.length) {
     applyUsersConfig(state.usersConfig);
     syncUsersConfigToState();
@@ -288,7 +481,12 @@ function applyMergedCloudState(cloudState, shouldKeepLocalPendingChanges = false
   syncCurrentSessionPermissions();
   const cleanedDuplicateEntries = cleanupDuplicateImportedStockEntries();
   const normalizedStockProducts = normalizeStockProductsAndEntries();
-  return cleanedDuplicateEntries || normalizedStockProducts || cleanedDeletedCustomers || cleanedSellerCities;
+  return (
+    cleanedDuplicateEntries ||
+    normalizedStockProducts ||
+    cleanedDeletedCustomers ||
+    cleanedSellerCities
+  );
 }
 
 async function mergeLatestCloudStateBeforeSave() {
@@ -296,7 +494,9 @@ async function mergeLatestCloudStateBeforeSave() {
   const localSnapshot = cloudSafeState();
   const latestCloud = await cloudStore.read();
   if (!latestCloud.exists || !latestCloud.state) return;
-  replaceStateContents(mergeCloudAndLocalState(latestCloud.state, localSnapshot));
+  replaceStateContents(
+    mergeCloudAndLocalState(latestCloud.state, localSnapshot),
+  );
   persistStateLocally();
 }
 
@@ -318,7 +518,14 @@ export async function saveStateToCloudNow() {
     }
     return saved && cloudSavedMutationVersion >= cloudLocalMutationVersion;
   }
-  if (!hasFirebaseUserSession() || !cloudReady || !cloudStore || cloudLoading || applyingCloudState) return false;
+  if (
+    !hasFirebaseUserSession() ||
+    !cloudReady ||
+    !cloudStore ||
+    cloudLoading ||
+    applyingCloudState
+  )
+    return false;
   const targetMutationVersion = cloudLocalMutationVersion;
   window.clearTimeout(cloudSaveTimer);
   cloudSaveTimer = null;
@@ -327,8 +534,12 @@ export async function saveStateToCloudNow() {
     try {
       await mergeLatestCloudStateBeforeSave();
       await cloudStore.write(cloudSafeState());
-      cloudSavedMutationVersion = Math.max(cloudSavedMutationVersion, targetMutationVersion);
-      cloudPendingLocalChanges = cloudSavedMutationVersion < cloudLocalMutationVersion;
+      cloudSavedMutationVersion = Math.max(
+        cloudSavedMutationVersion,
+        targetMutationVersion,
+      );
+      cloudPendingLocalChanges =
+        cloudSavedMutationVersion < cloudLocalMutationVersion;
       clearCloudError();
       return true;
     } catch (error) {
@@ -342,7 +553,11 @@ export async function saveStateToCloudNow() {
   })();
   const saved = await cloudSavePromise;
   cloudSavePromise = null;
-  if (cloudSavedMutationVersion < cloudLocalMutationVersion && hasFirebaseUserSession() && cloudReady) {
+  if (
+    cloudSavedMutationVersion < cloudLocalMutationVersion &&
+    hasFirebaseUserSession() &&
+    cloudReady
+  ) {
     window.clearTimeout(cloudSaveTimer);
     cloudSaveTimer = window.setTimeout(saveStateToCloudNow, 100);
   }
@@ -352,9 +567,15 @@ export async function saveStateToCloudNow() {
 export async function initFirebaseSync() {
   const settings = window.CIMENTO_FIREBASE;
   if (!settings?.enabled) return;
-  if (!window.firebase?.initializeApp || !window.firebase?.firestore || !window.firebase?.auth) {
+  if (
+    !window.firebase?.initializeApp ||
+    !window.firebase?.firestore ||
+    !window.firebase?.auth
+  ) {
     lastCloudError = "SDK do Firebase nao carregou";
-    showCloudError("Firebase nao carregou. Verifique a internet ou publique a versao atualizada.");
+    showCloudError(
+      "Firebase nao carregou. Verifique a internet ou publique a versao atualizada.",
+    );
     return;
   }
 
@@ -370,7 +591,10 @@ export async function initFirebaseSync() {
       clearCloudError();
       return;
     }
-    cloudStore = createFirestoreStore(window.firebase, settings.documentPath || undefined);
+    cloudStore = createFirestoreStore(
+      window.firebase,
+      settings.documentPath || undefined,
+    );
     cloudReady = true;
 
     if (settings.syncEnabled === false) {
@@ -382,14 +606,18 @@ export async function initFirebaseSync() {
     const cloudStateResult = await cloudStore.read();
     if (cloudStateResult.exists && cloudStateResult.state) {
       applyingCloudState = true;
-      const cleanedCloudState = applyCloudStateWithLocalBackup(cloudStateResult.state);
+      const cleanedCloudState = applyCloudStateWithLocalBackup(
+        cloudStateResult.state,
+      );
       persistStateLocally();
       renderAll();
       applyingCloudState = false;
       if (cleanedCloudState) persistCleanedCloudState();
       showToast("Dados online carregados.");
     } else {
-      await cloudStore.write(cloudSafeState(), { createdAt: new Date().toISOString() });
+      await cloudStore.write(cloudSafeState(), {
+        createdAt: new Date().toISOString(),
+      });
       showToast("Firebase conectado. Base inicial criada.");
     }
     if (cloudUnsubscribe) cloudUnsubscribe();
@@ -408,7 +636,7 @@ export async function initFirebaseSync() {
         console.error("Erro ao sincronizar Firebase:", error);
         lastCloudError = error?.code || error?.message || "erro em tempo real";
         showCloudError(`Firebase em tempo real falhou: ${lastCloudError}`);
-      }
+      },
     });
   } catch (error) {
     if (shouldIgnoreCloudErrorBeforeLogin(error)) return;
@@ -433,7 +661,8 @@ export async function initFirebaseAppOnly() {
 }
 
 export function showCloudError(message) {
-  const finalMessage = message || "Firebase nao conectou. Confira dominio, regras e internet.";
+  const finalMessage =
+    message || "Firebase nao conectou. Confira dominio, regras e internet.";
   showToast(finalMessage);
   const loginError = qs("#login-error");
   if (loginError) loginError.textContent = finalMessage;
@@ -452,7 +681,7 @@ export function showCloudError(message) {
       "padding:14px 16px",
       "border-radius:8px",
       "font-weight:800",
-      "box-shadow:0 12px 30px rgba(0,0,0,.25)"
+      "box-shadow:0 12px 30px rgba(0,0,0,.25)",
     ].join(";");
     document.body.appendChild(banner);
   }

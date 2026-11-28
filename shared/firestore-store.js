@@ -1,7 +1,10 @@
 const chunkSize = 120000;
 const serverSource = { source: "server" };
 
-export function createFirestoreStore(firebase, documentPath = "empresas/cimento-e-cia") {
+export function createFirestoreStore(
+  firebase,
+  documentPath = "empresas/cimento-e-cia",
+) {
   const db = firebase.firestore();
   try {
     db.settings({ ignoreUndefinedProperties: true });
@@ -46,22 +49,31 @@ export function createFirestoreStore(firebase, documentPath = "empresas/cimento-
     const expectedChunkPrefix = String(data.chunkPrefix || "");
     const chunkReads = [];
     for (let index = 0; index < count; index += 1) {
-      chunkReads.push(chunkDocument(index, expectedChunkPrefix).get(serverSource));
+      chunkReads.push(
+        chunkDocument(index, expectedChunkPrefix).get(serverSource),
+      );
     }
     const chunkSnapshots = await Promise.all(chunkReads);
     const chunksAreComplete = chunkSnapshots.every((chunkSnapshot, index) => {
       const chunkData = chunkSnapshot.data() || {};
-      return chunkSnapshot.exists
-        && Number(chunkData.index) === index
-        && String(chunkData.revision || "") === expectedRevision
-        && typeof chunkData.text === "string";
+      return (
+        chunkSnapshot.exists &&
+        Number(chunkData.index) === index &&
+        String(chunkData.revision || "") === expectedRevision &&
+        typeof chunkData.text === "string"
+      );
     });
-    const stateJson = chunkSnapshots.map((chunkSnapshot) => chunkSnapshot.data()?.text || "").join("");
-    const sizeMatches = !Number(data.stateSize) || stateJson.length === Number(data.stateSize);
+    const stateJson = chunkSnapshots
+      .map((chunkSnapshot) => chunkSnapshot.data()?.text || "")
+      .join("");
+    const sizeMatches =
+      !Number(data.stateSize) || stateJson.length === Number(data.stateSize);
 
     try {
       if (!chunksAreComplete || !sizeMatches) {
-        throw new Error("Blocos do Firebase pertencem a versoes diferentes. Tente novamente.");
+        throw new Error(
+          "Blocos do Firebase pertencem a versoes diferentes. Tente novamente.",
+        );
       }
       const state = stateJson ? JSON.parse(stateJson) : null;
       chunkCount = count;
@@ -93,23 +105,27 @@ export function createFirestoreStore(firebase, documentPath = "empresas/cimento-
         index,
         text,
         revision: nextRevision,
-        updatedAt: new Date().toISOString()
+        updatedAt: new Date().toISOString(),
       });
     });
     for (let index = 0; index < chunkCount; index += 1) {
       batch.delete(chunkDocument(index, chunkPrefix));
     }
     const deleteOldInlineState = firebase.firestore.FieldValue?.delete;
-    batch.set(manifest, {
-      ...extra,
-      updatedAt: new Date().toISOString(),
-      stateFormat: "chunks-v1",
-      chunkCount: chunks.length,
-      chunkPrefix: nextChunkPrefix,
-      stateSize: stateJson.length,
-      revision: nextRevision,
-      ...(deleteOldInlineState ? { state: deleteOldInlineState() } : {})
-    }, { merge: true });
+    batch.set(
+      manifest,
+      {
+        ...extra,
+        updatedAt: new Date().toISOString(),
+        stateFormat: "chunks-v1",
+        chunkCount: chunks.length,
+        chunkPrefix: nextChunkPrefix,
+        stateSize: stateJson.length,
+        revision: nextRevision,
+        ...(deleteOldInlineState ? { state: deleteOldInlineState() } : {}),
+      },
+      { merge: true },
+    );
     await batch.commit();
     chunkCount = chunks.length;
     chunkPrefix = nextChunkPrefix;

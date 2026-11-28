@@ -1,18 +1,39 @@
 <section class="view" id="relatorios">
   <div class="config-tabs report-tabs">
-    <button class="config-tab active" type="button" data-report-tab-button="vendas">Relatorio de vendas</button>
-    <button class="config-tab" type="button" data-report-tab-button="vendedores">Vendas por vendedor</button>
-    <button class="config-tab" type="button" data-report-tab-button="media-ponderada">Media ponderada</button>
+    <button
+      class="config-tab active"
+      type="button"
+      data-report-tab-button="vendas"
+    >
+      Relatorio de vendas
+    </button>
+    <button
+      class="config-tab"
+      type="button"
+      data-report-tab-button="vendedores"
+    >
+      Vendas por vendedor
+    </button>
+    <button
+      class="config-tab"
+      type="button"
+      data-report-tab-button="media-ponderada"
+    >
+      Media ponderada
+    </button>
   </div>
   <section class="panel config-tab-panel" data-report-tab-panel="vendas">
     <div class="panel-head">
       <h2>Relatorio de vendas</h2>
       <div class="inline-actions">
-        <button class="secondary-btn" id="export-sales-report" type="button">Exportar Excel</button>
+        <button class="secondary-btn" id="export-sales-report" type="button">
+          Exportar Excel
+        </button>
       </div>
     </div>
-    <div class="orders-filter report-filter-grid" style="margin-bottom:16px;">
-      <label>Produto
+    <div class="orders-filter report-filter-grid" style="margin-bottom: 16px">
+      <label
+        >Produto
         <select id="sales-report-product-filter">
           <option value="">Todos os produtos</option>
         </select>
@@ -30,42 +51,79 @@
       </thead>
       <tbody id="sales-report-table"></tbody>
     </table>
-    <section class="panel" id="sales-composition-panel" hidden style="margin-top: 18px;">
+    <section
+      class="panel"
+      id="sales-composition-panel"
+      hidden
+      style="margin-top: 18px"
+    >
       <div class="panel-head">
         <div>
           <h3 id="sales-composition-title">Composição do indicador</h3>
-        <small id="sales-composition-subtitle"></small>
+          <small id="sales-composition-subtitle"></small>
         </div>
         <div class="inline-actions">
           <span class="tag" id="sales-composition-count">0 registros</span>
-          <button class="secondary-btn" id="export-sales-composition" type="button">Exportar composição</button>
-          <button class="secondary-btn" id="close-sales-composition" type="button">Fechar</button>
+          <button
+            class="secondary-btn"
+            id="export-sales-composition"
+            type="button"
+          >
+            Exportar composição
+          </button>
+          <button
+            class="secondary-btn"
+            id="close-sales-composition"
+            type="button"
+          >
+            Fechar
+          </button>
         </div>
       </div>
-      <div class="orders-filter" style="margin: 12px 0 16px;">
-        <label>De
+      <div class="orders-filter" style="margin: 12px 0 16px">
+        <label
+          >De
           <input id="sales-composition-start-filter" type="date" />
         </label>
-        <label>Até
+        <label
+          >Até
           <input id="sales-composition-end-filter" type="date" />
         </label>
-        <label>Pedido
-          <input id="sales-composition-order-filter" type="search" placeholder="Número do pedido" />
+        <label
+          >Pedido
+          <input
+            id="sales-composition-order-filter"
+            type="search"
+            placeholder="Número do pedido"
+          />
         </label>
-        <label>Cliente
-          <input id="sales-composition-customer-filter" type="search" placeholder="Nome do cliente" />
+        <label
+          >Cliente
+          <input
+            id="sales-composition-customer-filter"
+            type="search"
+            placeholder="Nome do cliente"
+          />
         </label>
-        <label>Produto
+        <label
+          >Produto
           <select id="sales-composition-product-filter">
             <option value="">Todos os produtos</option>
           </select>
         </label>
-        <label>Vendedor
+        <label
+          >Vendedor
           <select id="sales-composition-seller-filter">
             <option value="">Todos os vendedores</option>
           </select>
         </label>
-        <button class="secondary-btn" id="clear-sales-composition-filter" type="button">Limpar filtros</button>
+        <button
+          class="secondary-btn"
+          id="clear-sales-composition-filter"
+          type="button"
+        >
+          Limpar filtros
+        </button>
       </div>
       <div class="table-scroll">
         <table class="report-table nowrap-table">
@@ -82,68 +140,144 @@
           <tbody id="sales-composition-table"></tbody>
           <tfoot>
             <tr>
-            <td colspan="4" class="right"><strong>Total</strong></td>
-            <td class="right"><strong id="sales-composition-qty-total">0</strong></td>
-            <td class="right"><strong id="sales-composition-value-total">R$ 0,00</strong></td>
+              <td colspan="4" class="right"><strong>Total</strong></td>
+              <td class="right">
+                <strong id="sales-composition-qty-total">0</strong>
+              </td>
+              <td class="right">
+                <strong id="sales-composition-value-total">R$ 0,00</strong>
+              </td>
             </tr>
           </tfoot>
         </table>
       </div>
     </section>
   </section>
-  <section class="panel config-tab-panel sales-by-seller-panel" data-report-tab-panel="vendedores" hidden>
+  <section
+    class="panel config-tab-panel sales-by-seller-panel"
+    data-report-tab-panel="vendedores"
+    hidden
+  >
     <div class="panel-head">
       <h2>Vendas por vendedor</h2>
       <div class="inline-actions">
-        <button class="secondary-btn" id="export-seller-report" type="button">Exportar Excel</button>
+        <button class="secondary-btn" id="export-seller-report" type="button">
+          Exportar Excel
+        </button>
         <span class="tag" id="seller-sales-count">0 vendedores</span>
       </div>
     </div>
-    <div class="orders-filter report-filter-grid" style="margin-bottom:16px;">
-      <label>Data inicial
+    <div class="orders-filter report-filter-grid" style="margin-bottom: 16px">
+      <label
+        >Data inicial
         <input id="seller-report-start-filter" type="date" />
       </label>
-      <label>Data final
+      <label
+        >Data final
         <input id="seller-report-end-filter" type="date" />
       </label>
-      <label>Produto
+      <label
+        >Produto
         <select id="seller-report-product-filter">
           <option value="">Todos os produtos</option>
         </select>
       </label>
-      <button class="secondary-btn" type="button" data-seller-report-period="3">Últimos 3 meses</button>
-      <button class="secondary-btn" type="button" data-seller-report-period="6">Últimos 6 meses</button>
-      <button class="secondary-btn" type="button" data-seller-report-period="year">Ano atual</button>
+      <button class="secondary-btn" type="button" data-seller-report-period="3">
+        Últimos 3 meses
+      </button>
+      <button class="secondary-btn" type="button" data-seller-report-period="6">
+        Últimos 6 meses
+      </button>
+      <button
+        class="secondary-btn"
+        type="button"
+        data-seller-report-period="year"
+      >
+        Ano atual
+      </button>
     </div>
-  <div id="seller-monthly-report"></div>
+    <div id="seller-monthly-report"></div>
   </section>
-  <section class="panel config-tab-panel" data-report-tab-panel="media-ponderada" hidden>
+  <section
+    class="panel config-tab-panel"
+    data-report-tab-panel="media-ponderada"
+    hidden
+  >
     <div class="panel-head">
       <h2>Media ponderada</h2>
       <div class="inline-actions">
-        <button class="secondary-btn" id="export-weighted-report" type="button">Exportar Excel</button>
+        <button class="secondary-btn" id="export-weighted-report" type="button">
+          Exportar Excel
+        </button>
         <span class="tag" id="weighted-average-count">0 cidades</span>
       </div>
     </div>
     <div class="orders-filter report-filter-grid">
-      <label>Cidade
-        <input id="weighted-city-filter" list="weighted-city-options" placeholder="Cidade" />
-      <datalist id="weighted-city-options"></datalist>
+      <label
+        >Cidade
+        <input
+          id="weighted-city-filter"
+          list="weighted-city-options"
+          placeholder="Cidade"
+        />
+        <datalist id="weighted-city-options"></datalist>
       </label>
-      <label>Produto
-        <span style="position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 42px; width: 100%;">
-          <input id="weighted-product-filter" placeholder="Produto ou produtos separados por virgula" autocomplete="off" style="width: 100%; border-radius: 8px 0 0 8px;" />
-          <button class="secondary-btn" id="toggle-weighted-product-options" type="button" aria-label="Abrir lista de produtos" style="min-width: 42px; padding: 0; border-radius: 0 8px 8px 0;">▼</button>
-        <span id="weighted-product-options" hidden style="position: absolute; top: calc(100% + 5px); left: 0; right: 0; z-index: 30; max-height: 280px; overflow-y: auto; padding: 6px; border: 1px solid #d5ddd6; border-radius: 10px; background: #fff; box-shadow: 0 12px 28px rgba(0,0,0,.16);"></span>
+      <label
+        >Produto
+        <span
+          style="
+            position: relative;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 42px;
+            width: 100%;
+          "
+        >
+          <input
+            id="weighted-product-filter"
+            placeholder="Produto ou produtos separados por virgula"
+            autocomplete="off"
+            style="width: 100%; border-radius: 8px 0 0 8px"
+          />
+          <button
+            class="secondary-btn"
+            id="toggle-weighted-product-options"
+            type="button"
+            aria-label="Abrir lista de produtos"
+            style="min-width: 42px; padding: 0; border-radius: 0 8px 8px 0"
+          >
+            ▼
+          </button>
+          <span
+            id="weighted-product-options"
+            hidden
+            style="
+              position: absolute;
+              top: calc(100% + 5px);
+              left: 0;
+              right: 0;
+              z-index: 30;
+              max-height: 280px;
+              overflow-y: auto;
+              padding: 6px;
+              border: 1px solid #d5ddd6;
+              border-radius: 10px;
+              background: #fff;
+              box-shadow: 0 12px 28px rgba(0, 0, 0, 0.16);
+            "
+          ></span>
         </span>
       </label>
-      <label>De
+      <label
+        >De
         <input id="weighted-start-filter" type="date" />
       </label>
-      <label>Ate
+      <label
+        >Ate
         <input id="weighted-end-filter" type="date" />
       </label>
-      <button class="secondary-btn" id="clear-weighted-filter" type="button">Limpar</button>
+      <button class="secondary-btn" id="clear-weighted-filter" type="button">
+        Limpar
+      </button>
     </div>
     <table class="report-table">
       <thead>

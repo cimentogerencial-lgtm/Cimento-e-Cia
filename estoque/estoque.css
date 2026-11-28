@@ -89,7 +89,10 @@
 
 .manual-stock-form {
   display: grid;
-  grid-template-columns: 150px minmax(220px, 1.5fr) 150px 150px 180px minmax(220px, 1fr);
+  grid-template-columns: 150px minmax(220px, 1.5fr) 150px 150px 180px minmax(
+      220px,
+      1fr
+    );
   gap: 12px;
   align-items: end;
 }
@@ -117,7 +120,9 @@
 
 .stock-adjustment-form {
   display: grid;
-  grid-template-columns: minmax(220px, 2fr) minmax(140px, 1fr) minmax(150px, 1fr) minmax(120px, 1fr) minmax(220px, 2fr);
+  grid-template-columns:
+    minmax(220px, 2fr) minmax(140px, 1fr) minmax(150px, 1fr)
+    minmax(120px, 1fr) minmax(220px, 2fr);
   gap: 12px;
   align-items: end;
 }

@@ -1,0 +1,18 @@
+# ==============================================================================
+# ATENÇÃO: NÃO REMOVA ESTE ARQUIVO DO REPOSITÓRIO
+# ==============================================================================
+# Este arquivo evita que o Prettier trave ou modifique arquivos pesados e de
+# sistema (como o lote imported-customers-batch.js e a pasta .git) durante a
+# formatação automática do projeto Cimento-e-Cia.
+#
+# COMO USAR:
+# 1. No terminal (raiz do projeto), formate todo o código com:
+#    npx prettier --write "**/*.{html,css,js,cjs}"
+# 2. No VS Code, ao usar a extensão Prettier (Shift + Alt + F ou Format on Save),
+#    os arquivos listados abaixo serão ignorados automaticamente.
+# ==============================================================================
+
+.git
+imported-customers-batch.js
+*.jpeg
+*.cmd

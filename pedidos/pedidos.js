@@ -2,12 +2,22 @@ import { customerCityText, destinationCity } from "../clientes/clientes.js";
 import { cleanDriverName } from "../configuracoes/configuracoes.js";
 import {
   renderInvoiceDestinationsSummary,
-  updateInvoiceDistributionStatus
+  updateInvoiceDistributionStatus,
 } from "../estoque/distribuicao.js";
-import { changeOrderItemsStock, normalizeLocation } from "../estoque/estoque.js";
-import { orderFinancialStatus, orderHasFinancialPayment } from "../financeiro/financeiro.js";
+import {
+  changeOrderItemsStock,
+  normalizeLocation,
+} from "../estoque/estoque.js";
+import {
+  orderFinancialStatus,
+  orderHasFinancialPayment,
+} from "../financeiro/financeiro.js";
 import { getLoggedUser } from "../login/login.js";
-import { saleExtraItemDrafts, startEditOrder, syncSaleExtraItemDrafts } from "./formulario.js";
+import {
+  saleExtraItemDrafts,
+  startEditOrder,
+  syncSaleExtraItemDrafts,
+} from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/firebase.js";
 import {
@@ -20,14 +30,14 @@ import {
   money,
   normalizeSearch,
   refreshToday,
-  today
+  today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
 
 export const invoiceOrderFilter = {
   orderIds: [],
-  entryId: ""
+  entryId: "",
 };
 
 export function orderItems(order) {
@@ -39,34 +49,46 @@ export function orderItems(order) {
       qty: Number(item.qty || 0),
       price: Number(item.price || 0),
       value: Number(item.value || 0),
-      stockLocation: order.stockLocation || ""
+      stockLocation: order.stockLocation || "",
     }));
   }
-  return [{
-    productId: order?.productId || "",
-    product: order?.product || "",
-    qty: Number(order?.qty || 0),
-    price: Number(order?.price || 0),
-    value: Number(order?.value || 0),
-    stockLocation: order?.stockLocation || ""
-  }];
+  return [
+    {
+      productId: order?.productId || "",
+      product: order?.product || "",
+      qty: Number(order?.qty || 0),
+      price: Number(order?.price || 0),
+      value: Number(order?.value || 0),
+      stockLocation: order?.stockLocation || "",
+    },
+  ];
 }
 
 export function orderItemsHtml(order) {
   return orderItems(order)
-    .map((item) => `${escapeHtml(item.product || "-")} <small>${formatQty(item.qty)}</small>`)
+    .map(
+      (item) =>
+        `${escapeHtml(item.product || "-")} <small>${formatQty(item.qty)}</small>`,
+    )
     .join("<br>");
 }
 
-export function buildStandardOrderItems(mainProduct, mainQty, mainPrice, stockLocation) {
+export function buildStandardOrderItems(
+  mainProduct,
+  mainQty,
+  mainPrice,
+  stockLocation,
+) {
   syncSaleExtraItemDrafts();
-  const items = [{
-    productId: mainProduct.id,
-    product: mainProduct.product,
-    qty: Number(mainQty || 0),
-    price: Number(mainPrice || 0),
-    stockLocation
-  }];
+  const items = [
+    {
+      productId: mainProduct.id,
+      product: mainProduct.product,
+      qty: Number(mainQty || 0),
+      price: Number(mainPrice || 0),
+      stockLocation,
+    },
+  ];
   saleExtraItemDrafts.forEach((draft) => {
     const product = state.stock.find((item) => item.id === draft.productId);
     if (!product) return;
@@ -75,12 +97,12 @@ export function buildStandardOrderItems(mainProduct, mainQty, mainPrice, stockLo
       product: product.product,
       qty: Number(draft.qty || 0),
       price: Number(draft.price || 0),
-      stockLocation
+      stockLocation,
     });
   });
   return items.map((item) => ({
     ...item,
-    value: Number(item.qty || 0) * Number(item.price || 0)
+    value: Number(item.qty || 0) * Number(item.price || 0),
   }));
 }
 
@@ -88,22 +110,43 @@ export function renderOrders() {
   renderInvoiceDestinationsSummary();
   const filterStartDate = qs("#orders-date-start-filter")?.value || "";
   const filterEndDate = qs("#orders-date-end-filter")?.value || "";
-  const filterCustomer = normalizeSearch(qs("#orders-customer-filter")?.value || "");
-  const filterCustomerDoc = cleanDocument(qs("#orders-customer-filter")?.value || "");
+  const filterCustomer = normalizeSearch(
+    qs("#orders-customer-filter")?.value || "",
+  );
+  const filterCustomerDoc = cleanDocument(
+    qs("#orders-customer-filter")?.value || "",
+  );
   const filterFinance = qs("#orders-finance-filter")?.value || "";
   const orders = state.orders.filter((order) => {
-    const dateMatches = (!filterStartDate || order.date >= filterStartDate) && (!filterEndDate || order.date <= filterEndDate);
-    const customerText = normalizeSearch([order.customer, order.customerDoc, formatDocument(order.customerDoc)].join(" "));
-    const customerMatches = !filterCustomer
-      || customerText.includes(filterCustomer)
-      || (filterCustomerDoc && cleanDocument(order.customerDoc).includes(filterCustomerDoc));
-    const financeMatches = !filterFinance || orderFinancialStatus(order) === filterFinance;
-    const invoiceMatches = !invoiceOrderFilter.entryId || invoiceOrderFilter.orderIds.includes(order.id);
+    const dateMatches =
+      (!filterStartDate || order.date >= filterStartDate) &&
+      (!filterEndDate || order.date <= filterEndDate);
+    const customerText = normalizeSearch(
+      [
+        order.customer,
+        order.customerDoc,
+        formatDocument(order.customerDoc),
+      ].join(" "),
+    );
+    const customerMatches =
+      !filterCustomer ||
+      customerText.includes(filterCustomer) ||
+      (filterCustomerDoc &&
+        cleanDocument(order.customerDoc).includes(filterCustomerDoc));
+    const financeMatches =
+      !filterFinance || orderFinancialStatus(order) === filterFinance;
+    const invoiceMatches =
+      !invoiceOrderFilter.entryId ||
+      invoiceOrderFilter.orderIds.includes(order.id);
     return dateMatches && customerMatches && financeMatches && invoiceMatches;
   });
   qs("#orders-count").textContent = `${orders.length} pedidos`;
-  qs("#orders-value-total").textContent = money.format(orders.reduce((sum, order) => sum + Number(order.value || 0), 0));
-  qs("#orders-table").innerHTML = orders.map((order) => `
+  qs("#orders-value-total").textContent = money.format(
+    orders.reduce((sum, order) => sum + Number(order.value || 0), 0),
+  );
+  qs("#orders-table").innerHTML = orders
+    .map(
+      (order) => `
     <tr>
       <td><strong>${order.id}</strong></td>
       <td>${order.date.split("-").reverse().join("/")}</td>
@@ -115,19 +158,25 @@ export function renderOrders() {
       <td><span class="status ${statusClass(orderFinancialStatus(order))}">${orderFinancialStatus(order)}</span></td>
       <td class="right">
         <div class="order-actions">
-          ${orderHasFinancialPayment(order.id)
-            ? `<button class="print-btn" type="button" disabled title="Pedido bloqueado porque possui baixa financeira">Bloqueado</button>`
-            : `<button class="print-btn" type="button" data-edit-order="${order.id}">Editar</button>`}
+          ${
+            orderHasFinancialPayment(order.id)
+              ? `<button class="print-btn" type="button" disabled title="Pedido bloqueado porque possui baixa financeira">Bloqueado</button>`
+              : `<button class="print-btn" type="button" data-edit-order="${order.id}">Editar</button>`
+          }
           <button class="print-btn" type="button" data-print-order="${order.id}">Imprimir</button>
         </div>
       </td>
     </tr>
-  `).join("");
+  `,
+    )
+    .join("");
 }
 
 function formatOrderPrintDateTime(order) {
   const date = formatDateBR(order?.date || today);
-  const time = formatTimeBR(order?.issuedAt || order?.createdAt || order?.updatedAt || "");
+  const time = formatTimeBR(
+    order?.issuedAt || order?.createdAt || order?.updatedAt || "",
+  );
   return time ? `${date} ${time}` : date;
 }
 
@@ -138,11 +187,17 @@ export function orderStockDate(order) {
 function customerFromOrder(order) {
   const cleanDoc = cleanDocument(order.customerDoc || order.document || "");
   if (cleanDoc) {
-    const byDocument = state.customers.find((customer) => cleanDocument(customer.document) === cleanDoc);
+    const byDocument = state.customers.find(
+      (customer) => cleanDocument(customer.document) === cleanDoc,
+    );
     if (byDocument) return byDocument;
   }
   const orderName = normalizeSearch(order.customer || "");
-  return state.customers.find((customer) => normalizeSearch(customer.name || "") === orderName) || null;
+  return (
+    state.customers.find(
+      (customer) => normalizeSearch(customer.name || "") === orderName,
+    ) || null
+  );
 }
 
 export function cityFromOrder(order) {
@@ -150,7 +205,9 @@ export function cityFromOrder(order) {
   const customerCity = customer ? customerCityText(customer) : "";
   if (customerCity) return customerCity;
   const city = destinationCity(customer, order.address || "");
-  return city && city !== "-" ? city.replace(/\s*\/\s*[A-Z]{2}$/i, "") : "NAO INFORMADO";
+  return city && city !== "-"
+    ? city.replace(/\s*\/\s*[A-Z]{2}$/i, "")
+    : "NAO INFORMADO";
 }
 
 export function nextOrderId(prefix = "PV") {
@@ -159,10 +216,17 @@ export function nextOrderId(prefix = "PV") {
     .map((record) => record.orderId || record.id)
     .filter(Boolean);
   const reusableId = (state.reusableOrderIds || [])
-    .filter((id) => String(id || "").toUpperCase().startsWith(`${prefix.toUpperCase()}-`))
+    .filter((id) =>
+      String(id || "")
+        .toUpperCase()
+        .startsWith(`${prefix.toUpperCase()}-`),
+    )
     .filter((id) => !usedOrderIds.includes(id))
     .filter((id) => !deletedOrderIds.includes(id))
-    .sort((a, b) => Number(String(a).split("-").pop()) - Number(String(b).split("-").pop()))[0];
+    .sort(
+      (a, b) =>
+        Number(String(a).split("-").pop()) - Number(String(b).split("-").pop()),
+    )[0];
   if (reusableId) return reusableId;
   const orderIdsForSequence = [...usedOrderIds, ...deletedOrderIds];
   const maxNumber = orderIdsForSequence.reduce((max, orderId) => {
@@ -183,7 +247,10 @@ export function deleteOrder(orderId, reasonValue = "") {
   const orderIndex = state.orders.findIndex((item) => item.id === orderId);
   if (orderIndex < 0) return;
   const order = state.orders[orderIndex];
-  if (!window.confirm(`Excluir o pedido ${orderId}? Esta acao ficara registrada.`)) return;
+  if (
+    !window.confirm(`Excluir o pedido ${orderId}? Esta acao ficara registrada.`)
+  )
+    return;
 
   if (order.stockPosted && !order.directLoad) {
     changeOrderItemsStock(order, 1, "Exclusao de pedido");
@@ -199,16 +266,25 @@ export function deleteOrder(orderId, reasonValue = "") {
     reason,
     deletedAt: new Date().toISOString(),
     deletedBy: getLoggedUser()?.name || "Operador do sistema",
-    order: { ...order }
+    order: { ...order },
   });
   state.orders.splice(orderIndex, 1);
   state.stockEntries.forEach((entry) => {
     if (Array.isArray(entry.allocations)) {
-      entry.allocations = entry.allocations.filter((allocation) => allocation.orderId !== orderId);
-      const firstOrderAllocation = entry.allocations.find((allocation) => allocation.type === "order");
-      if (entry.generatedOrderId === orderId) entry.generatedOrderId = firstOrderAllocation?.orderId || "";
-      if (entry.linkedOrderId === orderId) entry.linkedOrderId = firstOrderAllocation?.orderId || "";
-      if (entry.sourceEntryId === order.sourceEntryId || entry.id === order.sourceEntryId) {
+      entry.allocations = entry.allocations.filter(
+        (allocation) => allocation.orderId !== orderId,
+      );
+      const firstOrderAllocation = entry.allocations.find(
+        (allocation) => allocation.type === "order",
+      );
+      if (entry.generatedOrderId === orderId)
+        entry.generatedOrderId = firstOrderAllocation?.orderId || "";
+      if (entry.linkedOrderId === orderId)
+        entry.linkedOrderId = firstOrderAllocation?.orderId || "";
+      if (
+        entry.sourceEntryId === order.sourceEntryId ||
+        entry.id === order.sourceEntryId
+      ) {
         updateInvoiceDistributionStatus(entry);
       }
     }
@@ -223,7 +299,9 @@ export function deleteOrder(orderId, reasonValue = "") {
       note.linkedOrderId = note.linkedOrderIds?.[0] || "";
     }
   });
-  state.receivables = state.receivables.filter((item) => item.origin !== orderId);
+  state.receivables = state.receivables.filter(
+    (item) => item.origin !== orderId,
+  );
   saveState();
   saveStateToCloudNow();
   renderAll();
@@ -234,14 +312,18 @@ function orderPrintHtml(order) {
   const date = formatOrderPrintDateTime(order);
   const logoSrc = new URL("./logo-nova.jpeg", window.location.href).href;
   const printItems = orderItems(order);
-  const itemsRows = printItems.map((item) => `
+  const itemsRows = printItems
+    .map(
+      (item) => `
     <tr>
       <td>${escapeHtml(item.product || "-")}</td>
       <td class="right">${formatQty(item.qty)}</td>
       <td class="right">${money.format(Number(item.price || 0))}</td>
       <td class="right">${money.format(Number(item.value || 0))}</td>
     </tr>
-  `).join("");
+  `,
+    )
+    .join("");
   return `
     <!doctype html>
     <html lang="pt-BR">
@@ -350,7 +432,6 @@ export function bindOrderEvents() {
     renderOrders();
   });
   qs("#orders-table").addEventListener("click", (event) => {
-
     const button = event.target.closest("[data-print-order]");
     if (button) {
       printOrder(button.dataset.printOrder);

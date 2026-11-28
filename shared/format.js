@@ -1,4 +1,7 @@
-export const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+export const money = new Intl.NumberFormat("pt-BR", {
+  style: "currency",
+  currency: "BRL",
+});
 
 function localToday() {
   const date = new Date();
@@ -16,7 +19,9 @@ export function refreshToday() {
 }
 
 export function makeId(value) {
-  const base = normalizeSearch(value || "item").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const base = normalizeSearch(value || "item")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
   return `${base || "item"}-${Date.now().toString().slice(-5)}`;
 }
 
@@ -31,7 +36,10 @@ export function formatDateBR(dateValue) {
 export function formatTimeBR(dateValue) {
   const date = dateValue ? new Date(dateValue) : new Date();
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  return date.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 export function parseMoneyInput(value) {

@@ -16,7 +16,8 @@ function loadApplication() {
     if (source.type === "module") {
       script.type = "module";
       script.addEventListener("error", () => {
-        message.textContent = "Erro ao carregar o sistema. Atualize a página ou chame o suporte.";
+        message.textContent =
+          "Erro ao carregar o sistema. Atualize a página ou chame o suporte.";
       });
     }
 

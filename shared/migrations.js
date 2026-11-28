@@ -68,8 +68,8 @@ export function applyDefaultSellerCitiesIfNeeded() {
         "Sao Roque de Minas",
         "Sao Sebastiao do Paraiso",
         "Sao Tomas de Aquino",
-        "Vargem Bonita"
-      ]
+        "Vargem Bonita",
+      ],
     },
     {
       salesperson: "Edson",
@@ -106,18 +106,25 @@ export function applyDefaultSellerCitiesIfNeeded() {
         "Piracema",
         "Rio Manso",
         "Santo Antonio do Monte",
-        "Sao Francisco de Paula"
-      ]
-    }
+        "Sao Francisco de Paula",
+      ],
+    },
   ];
 
   rules.forEach((group) => {
-    const salesperson = state.salespeople.find((seller) => normalizeSearch(seller) === normalizeSearch(group.salesperson)) || group.salesperson;
+    const salesperson =
+      state.salespeople.find(
+        (seller) =>
+          normalizeSearch(seller) === normalizeSearch(group.salesperson),
+      ) || group.salesperson;
     group.cities.forEach((city) => {
       const cleanCity = plainCustomerText(city);
-      const existing = state.sellerCities.find((rule) => normalizeSearch(rule.city) === normalizeSearch(cleanCity) && normalizeSearch(rule.uf || "MG") === "mg");
+      const existing = state.sellerCities.find(
+        (rule) =>
+          normalizeSearch(rule.city) === normalizeSearch(cleanCity) &&
+          normalizeSearch(rule.uf || "MG") === "mg",
+      );
       if (existing) {
-
         existing.city = cleanCity;
         existing.uf = "MG";
         existing.salesperson = salesperson;
@@ -127,7 +134,7 @@ export function applyDefaultSellerCitiesIfNeeded() {
         id: `cidade-${Date.now()}-${state.sellerCities.length}`,
         city: cleanCity,
         uf: "MG",
-        salesperson
+        salesperson,
       });
     });
   });
@@ -140,24 +147,28 @@ export function applyDefaultSellerCitiesIfNeeded() {
 export function restoreDouglasSellerCitiesFromCustomers() {
   const version = "seller-cities-douglas-from-customers-2026-07-01-v1";
   if (state.douglasSellerCitiesVersion === version) return false;
-  const douglas = state.salespeople.find((seller) => normalizeSearch(seller) === "douglas");
+  const douglas = state.salespeople.find(
+    (seller) => normalizeSearch(seller) === "douglas",
+  );
   if (!douglas) return false;
   let added = 0;
   state.customers.forEach((customer) => {
     if (normalizeSearch(customer.salesperson) !== "douglas") return;
     const cleanCity = plainCustomerText(customerCityText(customer));
     if (!cleanCity || cleanCity === "-") return;
-    const cleanUf = plainCustomerText(customer.uf || "MG").toUpperCase() || "MG";
-    const exists = state.sellerCities.some((rule) => (
-      normalizeSearch(rule.city) === normalizeSearch(cleanCity)
-      && normalizeSearch(rule.uf || "MG") === normalizeSearch(cleanUf)
-    ));
+    const cleanUf =
+      plainCustomerText(customer.uf || "MG").toUpperCase() || "MG";
+    const exists = state.sellerCities.some(
+      (rule) =>
+        normalizeSearch(rule.city) === normalizeSearch(cleanCity) &&
+        normalizeSearch(rule.uf || "MG") === normalizeSearch(cleanUf),
+    );
     if (exists) return;
     state.sellerCities.push({
       id: `cidade-douglas-${Date.now()}-${state.sellerCities.length}`,
       city: cleanCity,
       uf: cleanUf,
-      salesperson: douglas
+      salesperson: douglas,
     });
     added += 1;
   });

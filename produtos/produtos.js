@@ -2,11 +2,15 @@ import {
   changeProductLocationQty,
   makeEmptyLocations,
   sameProductName,
-  syncProductTotal
+  syncProductTotal,
 } from "../estoque/estoque.js";
 import { orderItems } from "../pedidos/pedidos.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/firebase.js";
+import {
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/firebase.js";
 import { formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
@@ -15,7 +19,9 @@ let editingProductId = "";
 
 export function renderProducts() {
   qs("#products-count").textContent = `${state.stock.length} produtos`;
-  qs("#products-table").innerHTML = state.stock.map((item) => `
+  qs("#products-table").innerHTML = state.stock
+    .map(
+      (item) => `
     <tr>
       <td><strong>${item.product}</strong></td>
       <td>${item.factory}</td>
@@ -27,11 +33,16 @@ export function renderProducts() {
         <button class="danger-btn" type="button" data-delete-product="${item.id}">Excluir</button>
       </td>
     </tr>
-  `).join("");
+  `,
+    )
+    .join("");
 }
 
 export function makeProductId(productName, factory) {
-  const base = `${productName}-${factory}`.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const base = `${productName}-${factory}`
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
   let id = base.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
   let suffix = 2;
   while (state.stock.some((item) => item.id === id)) {
@@ -45,7 +56,7 @@ function productDeleteKeys(product) {
   if (!product) return [];
   return [
     product.id,
-    `${normalizeSearch(product.product)}|${normalizeSearch(product.factory)}`
+    `${normalizeSearch(product.product)}|${normalizeSearch(product.factory)}`,
   ].filter(Boolean);
 }
 
@@ -55,7 +66,9 @@ export function isDeletedProduct(product, keys = state.deletedProductKeys) {
 }
 
 function rememberDeletedProduct(product) {
-  state.deletedProductKeys = Array.isArray(state.deletedProductKeys) ? state.deletedProductKeys : [];
+  state.deletedProductKeys = Array.isArray(state.deletedProductKeys)
+    ? state.deletedProductKeys
+    : [];
   const keys = new Set(state.deletedProductKeys);
   productDeleteKeys(product).forEach((key) => keys.add(key));
   state.deletedProductKeys = [...keys];
@@ -64,7 +77,9 @@ function rememberDeletedProduct(product) {
 export function forgetDeletedProduct(product) {
   if (!Array.isArray(state.deletedProductKeys)) return;
   const keys = new Set(productDeleteKeys(product));
-  state.deletedProductKeys = state.deletedProductKeys.filter((key) => !keys.has(key));
+  state.deletedProductKeys = state.deletedProductKeys.filter(
+    (key) => !keys.has(key),
+  );
 }
 
 function resetProductForm() {
@@ -97,15 +112,25 @@ function startEditProduct(productId) {
 function deleteProduct(productId) {
   const product = state.stock.find((item) => item.id === productId);
   if (!product) return;
-  const usedInOrder = state.orders.some((order) => orderItems(order).some((item) => item.productId === productId || sameProductName(item.product, product.product)));
+  const usedInOrder = state.orders.some((order) =>
+    orderItems(order).some(
+      (item) =>
+        item.productId === productId ||
+        sameProductName(item.product, product.product),
+    ),
+  );
   if (usedInOrder) {
     showToast("Nao e possivel excluir: produto ja usado em pedido.");
     return;
   }
   rememberDeletedProduct(product);
   state.stock = state.stock.filter((item) => item.id !== productId);
-  state.stockEntries = state.stockEntries.filter((entry) => !sameProductName(entry.product, product.product));
-  state.movements = state.movements.filter((movement) => !sameProductName(movement.product, product.product));
+  state.stockEntries = state.stockEntries.filter(
+    (entry) => !sameProductName(entry.product, product.product),
+  );
+  state.movements = state.movements.filter(
+    (movement) => !sameProductName(movement.product, product.product),
+  );
   if (editingProductId === productId) resetProductForm();
   saveState();
   saveStateToCloudNow();
@@ -118,7 +143,9 @@ async function handleProductForm(event) {
   const data = new FormData(event.currentTarget);
   const productName = String(data.get("product")).trim();
   const factory = String(data.get("factory")).trim();
-  const batch = String(data.get("batch")).trim() || `CAD-${Date.now().toString().slice(-4)}`;
+  const batch =
+    String(data.get("batch")).trim() ||
+    `CAD-${Date.now().toString().slice(-4)}`;
   const qty = Number(data.get("qty"));
   const min = Number(data.get("min"));
 
@@ -131,9 +158,11 @@ async function handleProductForm(event) {
     }
 
     const duplicate = state.stock.find((item) => {
-      return item.id !== editingProductId
-        && item.product.toLowerCase() === productName.toLowerCase()
-        && item.factory.toLowerCase() === factory.toLowerCase();
+      return (
+        item.id !== editingProductId &&
+        item.product.toLowerCase() === productName.toLowerCase() &&
+        item.factory.toLowerCase() === factory.toLowerCase()
+      );
     });
 
     if (duplicate) {
@@ -147,7 +176,9 @@ async function handleProductForm(event) {
     product.product = productName;
     product.factory = factory;
     product.batch = batch;
-    if (qty !== Number(event.currentTarget.elements.qty.dataset.editInitialQty)) {
+    if (
+      qty !== Number(event.currentTarget.elements.qty.dataset.editInitialQty)
+    ) {
       product.locations = { ...makeEmptyLocations(), Divinopolis: qty };
       syncProductTotal(product);
     }
@@ -181,7 +212,9 @@ async function handleProductForm(event) {
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
     if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-      showCloudError("Alteração do produto ainda não confirmada pelo Firebase.");
+      showCloudError(
+        "Alteração do produto ainda não confirmada pelo Firebase.",
+      );
       return;
     }
     showToast("Produto atualizado.");
@@ -189,7 +222,10 @@ async function handleProductForm(event) {
   }
 
   const existing = state.stock.find((item) => {
-    return item.product.toLowerCase() === productName.toLowerCase() && item.factory.toLowerCase() === factory.toLowerCase();
+    return (
+      item.product.toLowerCase() === productName.toLowerCase() &&
+      item.factory.toLowerCase() === factory.toLowerCase()
+    );
   });
 
   if (existing) {
@@ -208,7 +244,7 @@ async function handleProductForm(event) {
       batch,
       qty,
       locations,
-      min
+      min,
     });
   }
 
@@ -222,7 +258,7 @@ async function handleProductForm(event) {
       brand: factory,
       loadedBy: "Cadastro de produto",
       supplier: factory,
-      location: "Divinopolis"
+      location: "Divinopolis",
     });
   }
 

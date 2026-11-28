@@ -7,7 +7,7 @@ export const users = [
   { user: "tiago", name: "Tiago", role: "Estoque" },
   { user: "laiz", name: "Laiz", role: "Financeiro" },
   { user: "juliana", name: "Juliana", role: "Logistica" },
-  { user: "anderson", name: "Anderson", role: "Usuario" }
+  { user: "anderson", name: "Anderson", role: "Usuario" },
 ];
 
 export const permissionModules = [
@@ -21,7 +21,7 @@ export const permissionModules = [
   { id: "financeiro", label: "Financeiro" },
   { id: "relatorios", label: "Relatorios" },
   { id: "notas", label: "Notas fiscais" },
-  { id: "configuracoes", label: "Configurações" }
+  { id: "configuracoes", label: "Configurações" },
 ];
 
 export function defaultPermissions() {
@@ -42,20 +42,28 @@ export function isAdministratorUser(user) {
   const userKey = normalizeSearch(user?.user || "");
   const name = normalizeSearch(user?.name || "");
   const role = normalizeSearch(user?.role || "");
-  const email = String(user?.email || "").trim().toLowerCase();
-  return userKey === "ana"
-    || userKey === "fiscal"
-    || email === "fiscal@cimentocompanhia.com.br"
-    || name === "ana luisa"
-    || ["gestao", "gerencia", "administrador", "admin"].includes(role);
+  const email = String(user?.email || "")
+    .trim()
+    .toLowerCase();
+  return (
+    userKey === "ana" ||
+    userKey === "fiscal" ||
+    email === "fiscal@cimentocompanhia.com.br" ||
+    name === "ana luisa" ||
+    ["gestao", "gerencia", "administrador", "admin"].includes(role)
+  );
 }
 
 export function permissionsForUser(user, savedPermissions = user?.permissions) {
   if (isAdministratorUser(user)) return fullPermissions();
   const base = defaultPermissions();
-  const saved = savedPermissions && typeof savedPermissions === "object" ? savedPermissions : {};
+  const saved =
+    savedPermissions && typeof savedPermissions === "object"
+      ? savedPermissions
+      : {};
   permissionModules.forEach((module) => {
-    if (typeof saved[module.id] === "boolean") base[module.id] = saved[module.id];
+    if (typeof saved[module.id] === "boolean")
+      base[module.id] = saved[module.id];
   });
   return base;
 }
@@ -67,7 +75,7 @@ function serializeUsersConfig() {
     name: item.name,
     role: item.role || "Usuario",
     permissions: permissionsForUser(item),
-    updatedAt: item.updatedAt || ""
+    updatedAt: item.updatedAt || "",
   }));
 }
 
@@ -81,7 +89,7 @@ export function applyUsersConfig(savedUsers) {
       name: saved.name || saved.user,
       role: saved.role || "Usuario",
       permissions: permissionsForUser(saved, saved.permissions),
-      updatedAt: saved.updatedAt || ""
+      updatedAt: saved.updatedAt || "",
     });
   });
   users.forEach((user) => {
@@ -111,7 +119,10 @@ export function safeLocalJson(key, fallback = null) {
       localStorage.setItem(backupKey, localStorage.getItem(key) || "");
       localStorage.removeItem(key);
     } catch (backupError) {
-      console.error("Nao foi possivel criar backup do dado invalido:", backupError);
+      console.error(
+        "Nao foi possivel criar backup do dado invalido:",
+        backupError,
+      );
     }
     return fallback;
   }

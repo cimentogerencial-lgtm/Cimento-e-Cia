@@ -8,11 +8,15 @@ import {
   findStockProductForEntry,
   isStockDateLocked,
   normalizeLocation,
-  stockLocations
+  stockLocations,
 } from "../estoque/estoque.js";
 import { detectBrand } from "../produtos/produtos.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/firebase.js";
+import {
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/firebase.js";
 import {
   cleanDocument,
   daysBetweenDates,
@@ -20,7 +24,7 @@ import {
   normalizeDateForCompare,
   normalizeSearch,
   refreshToday,
-  today
+  today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
@@ -55,7 +59,7 @@ const sefazSampleXmls = [
         <infAdic><infCpl>Numero OVs: 4500777788; Motorista: PEDRO ALVES</infCpl></infAdic>
       </infNFe>
     </NFe>
-  </nfeProc>`
+  </nfeProc>`,
 ];
 
 function buildRecentImportedNotes(daysBack = 4) {
@@ -64,7 +68,15 @@ function buildRecentImportedNotes(daysBack = 4) {
   const addNote = (note, noteIndex = -1) => {
     const noteNumber = note?.number || note?.invoice || note?.nf || note?.nota;
     if (!noteNumber) return;
-    const issue = normalizeDateForCompare(note.issue || note.date || note.emissionDate || note.issueDateTime || note.importedAt || note.createdAt) || today;
+    const issue =
+      normalizeDateForCompare(
+        note.issue ||
+          note.date ||
+          note.emissionDate ||
+          note.issueDateTime ||
+          note.importedAt ||
+          note.createdAt,
+      ) || today;
     const age = daysBetweenDates(issue, today);
     if (age < 0 || age > daysBack) return;
     const key = `${noteNumber}|${normalizeSearch(note.supplier)}`;
@@ -83,58 +95,100 @@ function buildRecentImportedNotes(daysBack = 4) {
             : current?.destination || "Distribuicao pendente",
       items: Number(note.items || current?.items || 1),
       status: note.status || current?.status || "Importada",
-      noteIndex
+      noteIndex,
     });
   };
 
   (state.notes || []).forEach((note, index) => addNote(note, index));
-  (state.stockEntries || []).filter((entry) => entry?.invoice && isInvoiceStockEntry(entry)).forEach((entry) => {
-    if (!entry.invoice) return;
-    const key = `${entry.invoice}|${normalizeSearch(entry.supplier)}`;
-    const current = notesByKey.get(key);
-    const allocations = entryAllocations(entry);
-    const linkedOrders = [
-      entry.linkedOrderId,
-      entry.generatedOrderId,
-      ...allocations.filter((allocation) => allocation.type === "order").map((allocation) => allocation.orderId)
-    ].filter(Boolean);
-    const stockDestinations = [
-      entry.location,
-      ...allocations.filter((allocation) => allocation.type === "stock").map((allocation) => allocation.location)
-    ].filter((location) => stockLocations.includes(location));
-    addNote({
-      number: entry.invoice,
-      supplier: entry.supplier || "-",
-      issue: entry.date || entry.issue || entry.emissionDate || entry.importedAt || entry.createdAt || today,
-      ovNumber: entry.ovNumber || entry.factoryOrder || "-",
-      destination: linkedOrders.length
-        ? `Pedidos ${[...new Set(linkedOrders)].join(", ")}`
-        : stockDestinations.length
-          ? `Estoque ${[...new Set(stockDestinations)].join(", ")}`
-          : "Distribuicao pendente",
-      items: (current?.items || 0) + (current ? 0 : state.stockEntries.filter((item) => item.invoice === entry.invoice && normalizeSearch(item.supplier) === normalizeSearch(entry.supplier)).length),
-      status: entry.distributionStarted || linkedOrders.length || stockDestinations.length ? "Importada vinculada" : "Importada"
-    }, current?.noteIndex ?? -1);
-  });
+  (state.stockEntries || [])
+    .filter((entry) => entry?.invoice && isInvoiceStockEntry(entry))
+    .forEach((entry) => {
+      if (!entry.invoice) return;
+      const key = `${entry.invoice}|${normalizeSearch(entry.supplier)}`;
+      const current = notesByKey.get(key);
+      const allocations = entryAllocations(entry);
+      const linkedOrders = [
+        entry.linkedOrderId,
+        entry.generatedOrderId,
+        ...allocations
+          .filter((allocation) => allocation.type === "order")
+          .map((allocation) => allocation.orderId),
+      ].filter(Boolean);
+      const stockDestinations = [
+        entry.location,
+        ...allocations
+          .filter((allocation) => allocation.type === "stock")
+          .map((allocation) => allocation.location),
+      ].filter((location) => stockLocations.includes(location));
+      addNote(
+        {
+          number: entry.invoice,
+          supplier: entry.supplier || "-",
+          issue:
+            entry.date ||
+            entry.issue ||
+            entry.emissionDate ||
+            entry.importedAt ||
+            entry.createdAt ||
+            today,
+          ovNumber: entry.ovNumber || entry.factoryOrder || "-",
+          destination: linkedOrders.length
+            ? `Pedidos ${[...new Set(linkedOrders)].join(", ")}`
+            : stockDestinations.length
+              ? `Estoque ${[...new Set(stockDestinations)].join(", ")}`
+              : "Distribuicao pendente",
+          items:
+            (current?.items || 0) +
+            (current
+              ? 0
+              : state.stockEntries.filter(
+                  (item) =>
+                    item.invoice === entry.invoice &&
+                    normalizeSearch(item.supplier) ===
+                      normalizeSearch(entry.supplier),
+                ).length),
+          status:
+            entry.distributionStarted ||
+            linkedOrders.length ||
+            stockDestinations.length
+              ? "Importada vinculada"
+              : "Importada",
+        },
+        current?.noteIndex ?? -1,
+      );
+    });
 
-  return [...notesByKey.values()].sort((a, b) => String(b.issue).localeCompare(String(a.issue)) || String(b.number).localeCompare(String(a.number)));
+  return [...notesByKey.values()].sort(
+    (a, b) =>
+      String(b.issue).localeCompare(String(a.issue)) ||
+      String(b.number).localeCompare(String(a.number)),
+  );
 }
 
 export function renderNotes() {
   const recentNotes = buildRecentImportedNotes(4);
   qs("#notes-count").textContent = `${recentNotes.length} notas`;
-  qs("#notes-table").innerHTML = recentNotes.length ? recentNotes.map((note) => `
+  qs("#notes-table").innerHTML = recentNotes.length
+    ? recentNotes
+        .map(
+          (note) => `
     <tr>
       <td><strong>${note.number}</strong></td>
       <td>${note.supplier}</td>
-      <td>${String(note.issue || "").split("-").reverse().join("/")}</td>
+      <td>${String(note.issue || "")
+        .split("-")
+        .reverse()
+        .join("/")}</td>
       <td>${note.ovNumber || "-"}</td>
       <td>${note.destination}</td>
       <td class="right">${note.items}</td>
       <td><span class="status ${statusClass(note.status)}">${note.status}</span></td>
       <td class="right"><button class="danger-btn" type="button" data-delete-note="${note.noteIndex}" data-delete-note-number="${note.number}" data-delete-note-supplier="${note.supplier}">Excluir</button></td>
     </tr>
-  `).join("") : `
+  `,
+        )
+        .join("")
+    : `
     <tr>
       <td colspan="8">Nenhuma nota importada.</td>
     </tr>
@@ -147,7 +201,7 @@ function uniqueImportedNoteItems(items) {
     const key = [
       normalizeSearch(item.product || ""),
       normalizeSearch(item.brand || ""),
-      Number(item.quantity || 0)
+      Number(item.quantity || 0),
     ].join("|");
     if (seen.has(key)) return false;
     seen.add(key);
@@ -161,8 +215,12 @@ export function cleanOvNumber(value) {
 }
 
 export function extractDriverName(value) {
-  const text = String(value || "").replace(/\s+/g, " ").trim();
-  const match = text.match(/(?:nome\s+do\s+motorista|motorista|condutor)\s*[:\-]?\s+(.+?)(?=\s+ref\.?\s*cliente|\s+cliente|\s+cpf|\s+cnpj|\s+placa|\s+incide|\s+regulamento|\s+decreto|\s*$)/i);
+  const text = String(value || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const match = text.match(
+    /(?:nome\s+do\s+motorista|motorista|condutor)\s*[:\-]?\s+(.+?)(?=\s+ref\.?\s*cliente|\s+cliente|\s+cpf|\s+cnpj|\s+placa|\s+incide|\s+regulamento|\s+decreto|\s*$)/i,
+  );
   return cleanDriverName(match?.[1] || "");
 }
 
@@ -179,21 +237,34 @@ function pickObservationValue(text, labels) {
 function extractNoteMetadata(observationText) {
   const text = String(observationText || "");
   const ovNumberRaw =
-    pickObservationValue(text, ["numero ovs", "numero ovs", "numero ov", "numero ov", "ovs", "ov"])
-    || text.match(/\bOVS?[-\s:]?([A-Z0-9./-]+)/i)?.[1]
-    || "";
+    pickObservationValue(text, [
+      "numero ovs",
+      "numero ovs",
+      "numero ov",
+      "numero ov",
+      "ovs",
+      "ov",
+    ]) ||
+    text.match(/\bOVS?[-\s:]?([A-Z0-9./-]+)/i)?.[1] ||
+    "";
   const loadedBy = extractDriverName(text);
 
   return {
     observation: text,
     ovNumber: cleanOvNumber(ovNumberRaw),
-    loadedBy: cleanDriverName(loadedBy)
+    loadedBy: cleanDriverName(loadedBy),
   };
 }
 
 function importedItemQuantityInBags(det) {
-  const rawQuantity = Number(det.querySelector("qCom")?.textContent?.replace(",", ".") || 0);
-  const unit = normalizeSearch(det.querySelector("uCom")?.textContent || det.querySelector("uTrib")?.textContent || "");
+  const rawQuantity = Number(
+    det.querySelector("qCom")?.textContent?.replace(",", ".") || 0,
+  );
+  const unit = normalizeSearch(
+    det.querySelector("uCom")?.textContent ||
+      det.querySelector("uTrib")?.textContent ||
+      "",
+  );
   const productName = det.querySelector("xProd")?.textContent?.trim() || "";
   if (!Number.isFinite(rawQuantity) || rawQuantity <= 0) return 0;
 
@@ -203,7 +274,16 @@ function importedItemQuantityInBags(det) {
   const kgPerBag = kgMatch ? Number(kgMatch[1]) : 50;
   const bagsPerTon = 1000 / kgPerBag;
   const isTon = ["ton", "tonelada", "toneladas", "t"].includes(unit);
-  const isBag = ["sc", "saco", "sacos", "un", "und", "unid", "unidade", "unidades"].includes(unit);
+  const isBag = [
+    "sc",
+    "saco",
+    "sacos",
+    "un",
+    "und",
+    "unid",
+    "unidade",
+    "unidades",
+  ].includes(unit);
 
   if (isTon) return rawQuantity * bagsPerTon;
   if (isBag) return rawQuantity;
@@ -215,35 +295,55 @@ function parseNfeXml(xmlText) {
   const parserError = doc.querySelector("parsererror");
   if (parserError) throw new Error("XML invalido.");
 
-  const getText = (selector, fallback = "") => doc.querySelector(selector)?.textContent?.trim() || fallback;
-  const items = Array.from(doc.querySelectorAll("det")).map((det) => ({
-    product: det.querySelector("xProd")?.textContent?.trim() || "Produto sem descricao",
-    quantity: importedItemQuantityInBags(det),
-    invoiceQuantity: Number(det.querySelector("qCom")?.textContent?.replace(",", ".") || 0),
-    invoiceUnit: det.querySelector("uCom")?.textContent?.trim() || det.querySelector("uTrib")?.textContent?.trim() || "",
-    brand: detectBrand(det.querySelector("xProd")?.textContent?.trim() || "", getText("emit xNome", ""))
-  })).filter((item) => item.quantity > 0);
+  const getText = (selector, fallback = "") =>
+    doc.querySelector(selector)?.textContent?.trim() || fallback;
+  const items = Array.from(doc.querySelectorAll("det"))
+    .map((det) => ({
+      product:
+        det.querySelector("xProd")?.textContent?.trim() ||
+        "Produto sem descricao",
+      quantity: importedItemQuantityInBags(det),
+      invoiceQuantity: Number(
+        det.querySelector("qCom")?.textContent?.replace(",", ".") || 0,
+      ),
+      invoiceUnit:
+        det.querySelector("uCom")?.textContent?.trim() ||
+        det.querySelector("uTrib")?.textContent?.trim() ||
+        "",
+      brand: detectBrand(
+        det.querySelector("xProd")?.textContent?.trim() || "",
+        getText("emit xNome", ""),
+      ),
+    }))
+    .filter((item) => item.quantity > 0);
   const observation = [
     getText("infAdic infCpl", ""),
-    getText("infAdic infAdFisco", "")
-  ].filter(Boolean).join(" ");
+    getText("infAdic infAdFisco", ""),
+  ]
+    .filter(Boolean)
+    .join(" ");
   const metadata = extractNoteMetadata(observation);
 
   return {
     number: getText("nNF", `NF-${Date.now().toString().slice(-4)}`),
     supplier: getText("emit xNome", "Fornecedor nao identificado"),
-    recipientDocument: cleanDocument(getText("dest CNPJ", "") || getText("dest CPF", "")),
+    recipientDocument: cleanDocument(
+      getText("dest CNPJ", "") || getText("dest CPF", ""),
+    ),
     issueDateTime: getText("dhEmi", getText("dEmi", today)),
     issue: getText("dhEmi", today).slice(0, 10),
     items,
-    ...metadata
+    ...metadata,
   };
 }
 
 function importNote(xmlText, details = {}) {
   const note = parseNfeXml(xmlText);
   if (note.recipientDocument !== acceptedRecipientDocument) {
-    if (!details.silent) showToast("XML recusado: destinatario diferente do CNPJ 04.152.053/0001-89.");
+    if (!details.silent)
+      showToast(
+        "XML recusado: destinatario diferente do CNPJ 04.152.053/0001-89.",
+      );
     return { ok: false, reason: "destinatario" };
   }
   note.items = uniqueImportedNoteItems(note.items);
@@ -252,11 +352,19 @@ function importNote(xmlText, details = {}) {
     return { ok: false, reason: "sem_itens" };
   }
 
-  const alreadyImported = state.notes.some((item) => {
-    return item.number === note.number && normalizeSearch(item.supplier) === normalizeSearch(note.supplier);
-  }) || state.stockEntries.some((entry) => {
-    return entry.invoice === note.number && normalizeSearch(entry.supplier) === normalizeSearch(note.supplier);
-  });
+  const alreadyImported =
+    state.notes.some((item) => {
+      return (
+        item.number === note.number &&
+        normalizeSearch(item.supplier) === normalizeSearch(note.supplier)
+      );
+    }) ||
+    state.stockEntries.some((entry) => {
+      return (
+        entry.invoice === note.number &&
+        normalizeSearch(entry.supplier) === normalizeSearch(note.supplier)
+      );
+    });
   if (alreadyImported) {
     if (!details.silent) showToast(`NF-e ${note.number} ja foi importada.`);
     return { ok: false, reason: "duplicada", number: note.number };
@@ -264,7 +372,10 @@ function importNote(xmlText, details = {}) {
 
   const ovNumber = note.ovNumber || "";
   const factoryOrder = ovNumber || details.factoryOrder || "Nao informado";
-  const loadedBy = cleanDriverName(note.loadedBy) || cleanDriverName(details.loadedBy) || "Nao informado";
+  const loadedBy =
+    cleanDriverName(note.loadedBy) ||
+    cleanDriverName(details.loadedBy) ||
+    "Nao informado";
   const entryDate = note.issue;
   const location = "";
 
@@ -272,7 +383,7 @@ function importNote(xmlText, details = {}) {
     const stockProduct = ensureStockProduct(
       item.product,
       note.supplier || item.brand || "Fornecedor importado",
-      note.number
+      note.number,
     );
     state.stockEntries.unshift({
       id: `ENT-${note.number}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
@@ -293,7 +404,7 @@ function importNote(xmlText, details = {}) {
       loadedBy,
       supplier: note.supplier,
       observation: note.observation || "",
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     });
   });
   cleanupDuplicateImportedStockEntries();
@@ -310,33 +421,47 @@ function importNote(xmlText, details = {}) {
     factoryOrder,
     loadedBy,
     location,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   });
   if (!details.silent) {
     saveState();
     saveStateToCloudNow();
     renderAll();
-    showToast(`NF-e ${note.number} importada. Crie pedido ou defina o destino.`);
+    showToast(
+      `NF-e ${note.number} importada. Crie pedido ou defina o destino.`,
+    );
   }
   return { ok: true, note };
 }
 
-function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") {
+function deleteImportedNote(
+  noteIndex,
+  noteNumber = "",
+  noteSupplierValue = "",
+) {
   let realNoteIndex = Number(noteIndex);
   let note = state.notes[realNoteIndex];
   if (!note && noteNumber) {
     const supplierKey = normalizeSearch(noteSupplierValue);
-    realNoteIndex = state.notes.findIndex((item) => item.number === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey));
+    realNoteIndex = state.notes.findIndex(
+      (item) =>
+        item.number === noteNumber &&
+        (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+    );
     note = state.notes[realNoteIndex];
   }
   if (!note && noteNumber) {
     const supplierKey = normalizeSearch(noteSupplierValue);
-    const entry = state.stockEntries.find((item) => item.invoice === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey));
+    const entry = state.stockEntries.find(
+      (item) =>
+        item.invoice === noteNumber &&
+        (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+    );
     if (entry) {
       note = {
         number: entry.invoice,
         supplier: entry.supplier,
-        linkedOrderId: entry.linkedOrderId || entry.generatedOrderId || ""
+        linkedOrderId: entry.linkedOrderId || entry.generatedOrderId || "",
       };
       realNoteIndex = -1;
     }
@@ -344,17 +469,25 @@ function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") 
   if (!note) return;
   const noteSupplier = normalizeSearch(note.supplier);
   const entries = state.stockEntries.filter((entry) => {
-    return entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier;
+    return (
+      entry.invoice === note.number &&
+      normalizeSearch(entry.supplier) === noteSupplier
+    );
   });
-  const hasLinkedUse = entries.some((entry) => entry.generatedOrderId
-    || entry.linkedOrderId
-    || entryAllocations(entry).length);
+  const hasLinkedUse = entries.some(
+    (entry) =>
+      entry.generatedOrderId ||
+      entry.linkedOrderId ||
+      entryAllocations(entry).length,
+  );
   if (hasLinkedUse || note.linkedOrderId) {
     showToast("Nao e possivel excluir: esta nota esta vinculada a pedido.");
     return;
   }
   if (entries.some((entry) => isStockDateLocked(entry.date))) {
-    showToast(`Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel excluir nota dessa data.`);
+    showToast(
+      `Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel excluir nota dessa data.`,
+    );
     return;
   }
 
@@ -367,13 +500,16 @@ function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") 
         date: today,
         op: `Exclusao NF ${note.number} ${normalizeLocation(entry.location)}`,
         product: entry.product,
-        qty: -quantity
+        qty: -quantity,
       });
     }
   });
 
   state.stockEntries = state.stockEntries.filter((entry) => {
-    return !(entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier);
+    return !(
+      entry.invoice === note.number &&
+      normalizeSearch(entry.supplier) === noteSupplier
+    );
   });
   if (realNoteIndex >= 0) state.notes.splice(realNoteIndex, 1);
   saveState();
@@ -395,7 +531,7 @@ async function importXmlFiles(files) {
       const result = importNote(await file.text(), {
         loadedBy: qs("#note-loader").value,
         factoryOrder: qs("#factory-order").value,
-        silent: true
+        silent: true,
       });
       if (result?.ok) imported += 1;
       else if (result?.reason === "duplicada") duplicated += 1;
@@ -409,11 +545,17 @@ async function importXmlFiles(files) {
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
   if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-    showCloudError("Notas e entradas mantidas neste computador e aguardando confirmação do Firebase. Não feche esta página.");
-    showToast(`${imported} XML processados, mas o Firebase ainda não confirmou o salvamento.`);
+    showCloudError(
+      "Notas e entradas mantidas neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+    );
+    showToast(
+      `${imported} XML processados, mas o Firebase ainda não confirmou o salvamento.`,
+    );
     return;
   }
-  showToast(`${imported} XML importados. ${duplicated} duplicados, ${refused} recusados, ${failed} com erro.`);
+  showToast(
+    `${imported} XML importados. ${duplicated} duplicados, ${refused} recusados, ${failed} com erro.`,
+  );
 }
 
 function importSefazNotes() {
@@ -436,7 +578,10 @@ function importSefazNotes() {
 
   sefazSampleXmls.forEach((xmlText) => {
     const note = parseNfeXml(xmlText);
-    if (normalizeSearch(note.supplier) !== normalizeSearch(certificateSupplierFilter)) {
+    if (
+      normalizeSearch(note.supplier) !==
+      normalizeSearch(certificateSupplierFilter)
+    ) {
       ignored += 1;
       return;
     }
@@ -444,12 +589,15 @@ function importSefazNotes() {
     imported += 1;
     importNote(xmlText, {
       loadedBy: qs("#sefaz-loader").value,
-      factoryOrder: ""
+      factoryOrder: "",
     });
   });
 
-  qs("#sefaz-import-status").textContent = `${imported} importadas / ${ignored} ignoradas`;
-  showToast(`Consulta concluida. Importadas somente notas da ${certificateSupplierFilter}.`);
+  qs("#sefaz-import-status").textContent =
+    `${imported} importadas / ${ignored} ignoradas`;
+  showToast(
+    `Consulta concluida. Importadas somente notas da ${certificateSupplierFilter}.`,
+  );
 }
 
 export function bindInvoiceEvents() {
@@ -461,6 +609,10 @@ export function bindInvoiceEvents() {
   qs("#notes-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-delete-note]");
     if (!button) return;
-    deleteImportedNote(button.dataset.deleteNote, button.dataset.deleteNoteNumber, button.dataset.deleteNoteSupplier);
+    deleteImportedNote(
+      button.dataset.deleteNote,
+      button.dataset.deleteNoteNumber,
+      button.dataset.deleteNoteSupplier,
+    );
   });
 }

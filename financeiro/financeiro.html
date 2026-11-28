@@ -30,7 +30,10 @@
       <span class="tag" id="finance-payment-methods-count">0 formas</span>
     </div>
     <form class="inline-form" id="finance-payment-method-form">
-      <input id="finance-payment-method-name" placeholder="Nova forma de pagamento" />
+      <input
+        id="finance-payment-method-name"
+        placeholder="Nova forma de pagamento"
+      />
       <button class="primary-btn" type="submit">Adicionar</button>
     </form>
     <table>
@@ -47,7 +50,10 @@
       <span class="tag" id="finance-payment-terms-count">0 prazos</span>
     </div>
     <form class="inline-form" id="finance-payment-term-form">
-      <input id="finance-payment-term-name" placeholder="Novo prazo. Ex.: 15 ou 21/28/35" />
+      <input
+        id="finance-payment-term-name"
+        placeholder="Novo prazo. Ex.: 15 ou 21/28/35"
+      />
       <button class="primary-btn" type="submit">Adicionar</button>
     </form>
     <table>
@@ -64,30 +70,45 @@
     <div class="panel-head">
       <div>
         <h2>Contas a receber</h2>
-        <p class="panel-subtitle">Busque por cliente, vencimento, valor, pedido, vendedor, forma ou status.</p>
+        <p class="panel-subtitle">
+          Busque por cliente, vencimento, valor, pedido, vendedor, forma ou
+          status.
+        </p>
       </div>
       <span class="tag" id="receivables-count">0 recebimentos</span>
     </div>
     <div class="finance-filter-grid">
-      <label>Cliente
+      <label
+        >Cliente
         <input id="finance-filter-client" placeholder="Nome do cliente" />
       </label>
-      <label>Pedido
+      <label
+        >Pedido
         <input id="finance-filter-order" placeholder="PV-01" />
       </label>
-      <label>Vencimento
+      <label
+        >Vencimento
         <input id="finance-filter-due" type="date" />
       </label>
-      <label>Valor
-        <input id="finance-filter-value" type="text" inputmode="decimal" placeholder="0,00" />
+      <label
+        >Valor
+        <input
+          id="finance-filter-value"
+          type="text"
+          inputmode="decimal"
+          placeholder="0,00"
+        />
       </label>
-      <label>Vendedor
+      <label
+        >Vendedor
         <input id="finance-filter-seller" placeholder="Nome do vendedor" />
       </label>
-      <label>Forma
+      <label
+        >Forma
         <input id="finance-filter-payment" placeholder="Boleto, Pix..." />
       </label>
-      <label>Status
+      <label
+        >Status
         <select id="finance-filter-status">
           <option value="">Todos</option>
           <option value="Aberto">Aberto</option>
@@ -95,7 +116,9 @@
           <option value="Recebido">Recebido</option>
         </select>
       </label>
-      <button class="secondary-btn" id="clear-finance-filter" type="button">Limpar filtros</button>
+      <button class="secondary-btn" id="clear-finance-filter" type="button">
+        Limpar filtros
+      </button>
     </div>
     <div class="finance-receivables-wrap">
       <table class="nowrap-table finance-receivables-table">
@@ -118,14 +141,20 @@
       <div class="finance-table-footer">
         <span id="finance-page-info">0 recebimentos</span>
         <div class="finance-total-strip">
-        <strong>Valor: <span id="finance-value-total">R$ 0,00</span></strong>
-        <strong>Pago: <span id="finance-paid-total">R$ 0,00</span></strong>
-        <strong>Saldo: <span id="finance-balance-total">R$ 0,00</span></strong>
+          <strong>Valor: <span id="finance-value-total">R$ 0,00</span></strong>
+          <strong>Pago: <span id="finance-paid-total">R$ 0,00</span></strong>
+          <strong
+            >Saldo: <span id="finance-balance-total">R$ 0,00</span></strong
+          >
         </div>
         <div class="finance-pagination">
-          <button class="secondary-btn" id="finance-prev-page" type="button">Anterior</button>
+          <button class="secondary-btn" id="finance-prev-page" type="button">
+            Anterior
+          </button>
           <span id="finance-page-label">Pagina 1 de 1</span>
-          <button class="secondary-btn" id="finance-next-page" type="button">Proxima</button>
+          <button class="secondary-btn" id="finance-next-page" type="button">
+            Proxima
+          </button>
         </div>
       </div>
     </div>
