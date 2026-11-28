@@ -17,6 +17,16 @@
     <link rel="stylesheet" href="./configuracoes/configuracoes.css" />
   </head>
   <body class="login-active">
+    <section class="login-screen" id="startup-screen" aria-live="polite">
+      <div class="login-card">
+        <strong>Cimento &amp; Cia</strong>
+        <p id="startup-message">Carregando o sistema…</p>
+        <div id="local-instructions" hidden>
+          <p>No Windows, dê um duplo clique em <strong>Abrir Cimento e Cia.cmd</strong> na pasta do projeto.</p>
+          <p>Se o servidor local já estiver aberto, <a href="http://127.0.0.1:8780/">acesse o sistema</a>.</p>
+        </div>
+      </div>
+    </section>
     <template data-screen="login"></template>
 
     <aside class="sidebar">
@@ -67,11 +77,14 @@
     </main>
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
-    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
-    <script src="./firebase-config.js"></script>
-    <script src="./imported-customers-batch.js"></script>
-    <script type="module" src="./app.js"></script>
+    <template id="app-scripts">
+      <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+      <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+      <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+      <script src="./firebase-config.js"></script>
+      <script src="./imported-customers-batch.js"></script>
+      <script type="module" src="./app.js"></script>
+    </template>
+    <script src="./startup.js"></script>
   </body>
 </html>

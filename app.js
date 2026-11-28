@@ -30,11 +30,7 @@ import { bindPaymentEvents } from "./shared/payments.js";
 import { initializeLocalState } from "./shared/state.js";
 
 function showStartupError(error) {
-  const message = qs("#login-error") || document.createElement("p");
-  if (!message.isConnected) {
-    message.setAttribute("role", "alert");
-    document.body.prepend(message);
-  }
+  const message = qs("#login-error") || qs("#startup-message");
   message.textContent = "Erro ao abrir o sistema. Atualize a página ou chame o suporte.";
   document.body.classList.add("login-active");
   console.error(error);
@@ -71,6 +67,7 @@ async function bootSystem() {
 
 async function start() {
   await loadScreens();
+  qs("#startup-screen").remove();
   initializeLocalState();
   bindNavigationEvents();
   bootSystem().catch(showStartupError);
