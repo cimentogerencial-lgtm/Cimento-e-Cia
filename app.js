@@ -2997,6 +2997,10 @@ function renderSaleExtraItems() {
 }
 
 function calculateSaleFormTotal() {
+  const order = editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  if (order && qs("[data-direct-edit-price]")) {
+    return directLoadPriceEdits(order).reduce((sum, item) => sum + (item.value || 0), 0);
+  }
   const quantity = Number(qs('[name="quantity"]')?.value || 0);
   const price = parseMoneyInput(qs('[name="price"]')?.value || "");
   let total = quantity * price;
@@ -7649,7 +7653,23 @@ function directLoadGroupedItems() {
     .filter((item) => item.qty > 0.009);
 }
 
+function directLoadPriceEdits(order) {
+  return orderItems(order).map((item, index) => {
+    const price = Number(qs(`[data-direct-edit-price="${index}"]`)?.value);
+    const value = Math.round(Number(item.qty) * price * 100) / 100;
+    return { ...item, price, value };
+  });
+}
+
 function updateDirectLoadItemTotals() {
+  const order = editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  if (order && qs("[data-direct-edit-price]")) {
+    directLoadPriceEdits(order).forEach((item, index) => {
+      qs(`[data-direct-edit-total="${index}"]`).textContent = money.format(item.value || 0);
+    });
+    updateSaleTotalPreview();
+    return;
+  }
   const items = directLoadGroupedItems();
   items.forEach((item) => {
     const cell = qs(`[data-direct-item-total="${CSS.escape(item.sourceEntryId)}"]`);
@@ -7689,6 +7709,8 @@ function setSalePickupOrder(marked = false) {
 }
 
 function resetSaleForm() {
+  qs('[name="quantity"]').readOnly = false;
+  qs('[name="price"]').readOnly = false;
   editingOrderId = "";
   sourceEntryForOrderId = "";
   sourceEntryDistributionEnabled = false;
@@ -7733,6 +7755,9 @@ function startEditOrder(orderId) {
     return;
   }
   editingOrderId = orderId;
+  renderDirectLoadItems();
+  qs('[name="quantity"]').readOnly = false;
+  qs('[name="price"]').readOnly = false;
   sourceEntryForOrderId = "";
   sourceEntryDistributionEnabled = false;
   sourceEntryGroupForOrderIds = [];
@@ -7779,6 +7804,26 @@ function startEditOrder(orderId) {
     order.sourceFactoryOrder || sourceEntry?.factoryOrder || "",
     sourceEntry || null
   );
+  const directItems = order.directLoad || order.sourceEntryId ? orderItems(order) : [];
+  if (directItems.length > 1) {
+    const entryIds = new Set([order.sourceEntryId, ...(order.sourceEntryIds || []),
+      ...(order.directLoadItems || []).map((item) => item.sourceEntryId)].filter(Boolean));
+    const invoiceEntries = state.stockEntries.filter((entry) => entryIds.has(entry.id)
+      || entryAllocations(entry).some((allocation) => allocation.type === "order" && allocation.orderId === order.id));
+    if (invoiceEntries.length) renderDirectLoadDistributionLedger(invoiceEntries);
+    qs("#enable-load-distribution").hidden = true;
+    qs("#direct-load-distribution-status").textContent = "Altere o preço unitário de cada produto. As quantidades continuam vinculadas à nota."; 
+    qs('[name="quantity"]').readOnly = true;
+    qs('[name="price"]').readOnly = true;
+    qs("#direct-load-info").hidden = false;
+    qs("#direct-load-items-panel").hidden = false;
+    qs("#direct-load-items-table").innerHTML = directItems.map((item, index) => `
+      <tr><td>${escapeHtml(item.product)}</td><td>${formatQty(item.qty)}</td>
+        <td><input aria-label="Preço unitário: ${escapeAttr(item.product)}" type="number" min="0.01" step="0.01" value="${Number(item.price || 0).toFixed(2)}" data-direct-edit-price="${index}" /></td>
+        <td class="right" data-direct-edit-total="${index}"></td></tr>
+    `).join("");
+    updateDirectLoadItemTotals();
+  }
   qs("#sale-form-title").textContent = `Editar pedido ${order.id}`;
   qs("#sale-edit-tag").textContent = "Editando";
   qs("#sale-submit-btn").textContent = "Salvar alterações";
@@ -7818,7 +7863,7 @@ async function handleSale(event) {
       : null;
   const sourceEntryProduct = findStockProductForEntry(sourceEntry);
   if (sourceEntryProduct) product = sourceEntryProduct;
-  const isDirectLoad = Boolean(sourceEntry || editingOrder?.directLoad);
+  const isDirectLoad = Boolean(sourceEntry || editingOrder?.directLoad || editingOrder?.sourceEntryId);
   const stockLocation = isDirectLoad ? "" : normalizeLocation(data.get("stockLocation"));
   const stockQtyBeforeOrder = isDirectLoad ? null : productAvailableQty(product, stockLocation);
   const observation = String(data.get("observation") || "").trim();
@@ -7827,7 +7872,16 @@ async function handleSale(event) {
   const pickupOrder = data.get("pickupOrder") === "true";
   const paymentInput = qs('[name="payment"]');
 
-  if (!product) {
+  const editingGroupedDirect = Boolean(editingOrder && isDirectLoad && orderItems(editingOrder).length > 1);
+  const editedDirectItems = editingGroupedDirect ? directLoadPriceEdits(editingOrder) : [];
+  if (editingGroupedDirect) {
+    if (editedDirectItems.some((item) => !Number.isFinite(item.price) || item.price <= 0 || !Number.isFinite(item.value))) {
+      showToast("Informe um preço unitário válido para cada produto.");
+      return;
+    }
+    qty = editedDirectItems.reduce((sum, item) => sum + Number(item.qty), 0);
+  }
+  if (!product && !editingGroupedDirect) {
     showToast("Produto nao encontrado.");
     return;
   }
@@ -7878,7 +7932,7 @@ async function handleSale(event) {
     : sourceEntry
     ? entryRemainingQuantity(sourceEntry) + Number(currentDirectAllocation?.qty || 0)
     : 0;
-  if (isDirectLoad && sourceEntry && qty > directAvailable + 0.009) {
+  if (isDirectLoad && !editingGroupedDirect && sourceEntry && qty > directAvailable + 0.009) {
     showToast(`Quantidade maior que o saldo disponivel da nota: ${formatQty(directAvailable)}.`);
     return;
   }
@@ -7886,7 +7940,7 @@ async function handleSale(event) {
     sendDirectLoadQuantityToStock(directStockLocation, qty);
     return;
   }
-  if (isDirectLoad && sourceEntry && !sourceEntryDistributionEnabled
+  if (isDirectLoad && !editingGroupedDirect && sourceEntry && !sourceEntryDistributionEnabled
     && !sourceEntry.distributionStarted && Math.abs(qty - directAvailable) > 0.009) {
     showToast("Para usar apenas parte da quantidade, clique em Distribuir carga dentro do pedido.");
     return;
@@ -7931,8 +7985,8 @@ async function handleSale(event) {
     phone: data.get("phone"),
     salesperson: data.get("salesperson")
   });
-  if (groupedDirectItems.length) {
-    groupedDirectItems.forEach((item) => {
+  if (editedDirectItems.length || groupedDirectItems.length) {
+    (editingGroupedDirect ? editedDirectItems : groupedDirectItems).forEach((item) => {
       const itemProduct = findStockProductByName(item.product);
       if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
     });
@@ -8022,7 +8076,17 @@ async function handleSale(event) {
     order.customer = customer.name;
     order.address = customer.address;
     order.phone = customer.phone;
-    if (editingDirectLoad) {
+    if (editingGroupedDirect) {
+      order.items = editedDirectItems;
+      order.qty = qty;
+      order.value = Math.round(editedDirectItems.reduce((sum, item) => sum + item.value, 0) * 100) / 100;
+      order.price = order.value / qty;
+      order.directLoadItems = originalDirectLoadItems.map((item) => {
+        const edited = editedDirectItems.find((row) => row.sourceEntryId && row.sourceEntryId === item.sourceEntryId)
+          || editedDirectItems.find((row) => row.productId === item.productId && row.product === item.product && Number(row.qty) === Number(item.qty));
+        return edited ? { ...item, price: edited.price, value: edited.value } : item;
+      });
+    } else if (editingDirectLoad) {
       const directValue = qty * price;
       order.productId = originalDirectProductId || product.id;
       order.product = originalDirectProduct || product.product;
@@ -8060,7 +8124,7 @@ async function handleSale(event) {
     order.stockLocation = editingDirectLoad ? order.stockLocation : stockLocation;
     order.updatedAt = new Date().toISOString();
 
-    if (order.directLoad && sourceEntry) {
+    if (order.directLoad && sourceEntry && !editingGroupedDirect) {
       const allocation = entryAllocations(sourceEntry).find((item) => item.orderId === order.id);
       if (allocation) allocation.qty = qty;
       updateInvoiceDistributionStatus(sourceEntry);
