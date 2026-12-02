@@ -2,7 +2,7 @@
 # ATENÇÃO: NÃO REMOVA ESTE ARQUIVO DO REPOSITÓRIO
 # ==============================================================================
 # Este arquivo evita que o Prettier trave ou modifique arquivos pesados e de
-# sistema (como o lote imported-customers-batch.js e a pasta .git) durante a
+# sistema (como os backups e a pasta .git) durante a
 # formatação automática do projeto Cimento-e-Cia.
 #
 # COMO USAR:
@@ -13,6 +13,6 @@
 # ==============================================================================
 
 .git
-imported-customers-batch.js
+/backups/
 *.jpeg
 *.cmd

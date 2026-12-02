@@ -18,7 +18,7 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -121,11 +121,11 @@ async function updateOrderStage(orderId, nextStage) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Baixa logística mantida neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-      showToast("Alteração logística ainda não confirmada pelo Firebase.");
+      showToast("Alteração logística ainda não confirmada pelo Supabase.");
       return;
     }
     showToast(
@@ -157,11 +157,11 @@ async function updateOrderStage(orderId, nextStage) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Baixa logística mantida neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-      showToast("Baixa ainda não confirmada pelo Firebase.");
+      showToast("Baixa ainda não confirmada pelo Supabase.");
       return;
     }
     showToast(

@@ -75,55 +75,7 @@
       </div>
     </form>
   </section>
-  <section class="panel sefaz-panel stock-sefaz-panel" hidden>
-    <div class="panel-head">
-      <h2>Importar notas emitidas contra meu CNPJ</h2>
-      <span class="tag" id="stock-sefaz-import-status"
-        >Pronto para consultar</span
-      >
-    </div>
-    <p class="muted">
-      Use o certificado digital da empresa para buscar NF-e destinadas ao CNPJ.
-      Nesta versao local a consulta e simulada; em producao, essa operacao fica
-      no servidor integrado a SEFAZ.
-    </p>
-    <div class="sefaz-grid">
-      <label
-        >CNPJ da empresa
-        <input id="stock-company-cnpj" placeholder="Digite somente numeros" />
-      </label>
-      <label
-        >Certificado digital A1
-        <input id="stock-digital-certificate" type="file" accept=".pfx,.p12" />
-      </label>
-      <label
-        >Senha do certificado
-        <input
-          id="stock-certificate-password"
-          type="password"
-          placeholder="Senha do certificado"
-        />
-      </label>
-      <label
-        >Data inicial
-        <input id="stock-sefaz-start-date" type="date" />
-      </label>
-      <label
-        >Data final
-        <input id="stock-sefaz-end-date" type="date" />
-      </label>
-      <label
-        >Quem carregou
-        <input
-          id="stock-sefaz-loader"
-          placeholder="Motorista, conferente ou equipe"
-        />
-      </label>
-    </div>
-    <button class="primary-btn" id="stock-sefaz-import-btn" type="button">
-      Consultar e importar notas
-    </button>
-  </section>
+
   <section class="panel">
     <table class="nowrap-table">
       <thead>

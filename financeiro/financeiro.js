@@ -1,7 +1,7 @@
 import { getLoggedUser } from "../login/login.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState } from "../shared/firebase.js";
+import { saveState } from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,

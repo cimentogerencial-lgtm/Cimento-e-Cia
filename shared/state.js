@@ -1,7 +1,4 @@
-import {
-  importCustomerBatchIfNeeded,
-  normalizeCustomerRecord,
-} from "../clientes/clientes.js";
+import { normalizeCustomerRecord } from "../clientes/clientes.js";
 import {
   canonicalPaymentMethod,
   cleanDriverName,
@@ -22,7 +19,7 @@ import {
 } from "../fretes/fretes.js";
 import { cleanOvNumber, extractDriverName } from "../notas/notas.js";
 import { isDeletedProduct } from "../produtos/produtos.js";
-import { persistStateLocally, sellerCityKey } from "./firebase.js";
+import { persistStateLocally, sellerCityKey } from "./sync.js";
 import {
   cleanDocument,
   makeId,
@@ -113,17 +110,24 @@ export const state = {
 
 export const emptyStateTemplate = JSON.parse(JSON.stringify(state));
 
-export function initializeLocalState() {
+export function initializeLocalState({
+  useCache = true,
+  seedDefaults = true,
+} = {}) {
   let customersTextNormalized = false;
 
-  const savedUsers = safeLocalJson("cimentoGestorUsers", null);
+  const savedUsers = useCache
+    ? safeLocalJson("cimentoGestorUsers", null)
+    : null;
   if (savedUsers) {
     applyUsersConfig(savedUsers);
   }
   users.forEach((user) => {
     user.permissions = permissionsForUser(user);
   });
-  const savedState = safeLocalJson("cimentoGestorState", null);
+  const savedState = useCache
+    ? safeLocalJson("cimentoGestorState", null)
+    : null;
   if (savedState) {
     Object.assign(state, savedState);
   }
@@ -171,7 +175,7 @@ export function initializeLocalState() {
     state.freightTypes && typeof state.freightTypes === "object"
       ? state.freightTypes
       : {};
-  applyInitialFreightRatesIfNeeded();
+  if (seedDefaults) applyInitialFreightRatesIfNeeded();
   state.dashboardLockOverrides =
     state.dashboardLockOverrides &&
     typeof state.dashboardLockOverrides === "object"
@@ -185,7 +189,6 @@ export function initializeLocalState() {
   }
   state.dashboardLocked = false;
   state.stockLockDate = String(state.stockLockDate || "");
-  importCustomerBatchIfNeeded();
   state.orders.forEach((order) => {
     order.driver = order.driver || "";
     order.deliveryForecast = order.deliveryForecast || "";
@@ -322,7 +325,7 @@ export function initializeLocalState() {
         rule.salesperson &&
         !state.deletedSellerCityKeys.includes(sellerCityKey(rule)),
     );
-  applyDefaultSellerCitiesIfNeeded();
+  if (seedDefaults) applyDefaultSellerCitiesIfNeeded();
   state.deletedPaymentRuleKeys = normalizeDeletedPaymentRuleKeys(
     state.deletedPaymentRuleKeys,
   );
@@ -330,7 +333,7 @@ export function initializeLocalState() {
     state.paymentRules,
     state.deletedPaymentRuleKeys,
   );
-  applyDefaultPaymentRulesIfNeeded();
+  if (seedDefaults) applyDefaultPaymentRulesIfNeeded();
   state.paymentTerms = Array.from(
     new Set(
       [
@@ -368,7 +371,7 @@ export function initializeLocalState() {
     customer.payment = canonicalPaymentMethod(savedPayment) || savedPayment;
     customer.paymentTerm = plainCustomerText(customer.paymentTerm || "");
   });
-  restoreDouglasSellerCitiesFromCustomers();
+  if (seedDefaults) restoreDouglasSellerCitiesFromCustomers();
   state.paymentRules.forEach((rule) => {
     if (rule.type !== "customer") return;
     const customer = rule.document

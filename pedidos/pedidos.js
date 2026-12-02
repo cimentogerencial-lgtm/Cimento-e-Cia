@@ -19,7 +19,7 @@ import {
   syncSaleExtraItemDrafts,
 } from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow } from "../shared/firebase.js";
+import { saveState, saveStateToCloudNow } from "../shared/sync.js";
 import {
   cleanDocument,
   escapeHtml,

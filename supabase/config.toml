@@ -1,0 +1,5 @@
+project_id = "cimento-e-cia"
+
+[functions.manage-users]
+# A função valida o token com o Supabase Auth e confere o administrador no banco.
+verify_jwt = false

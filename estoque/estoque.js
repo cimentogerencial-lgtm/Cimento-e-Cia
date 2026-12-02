@@ -17,7 +17,7 @@ import {
 import { orderItems, orderStockDate } from "../pedidos/pedidos.js";
 import { forgetDeletedProduct, makeProductId } from "../produtos/produtos.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow } from "../shared/firebase.js";
+import { saveState, saveStateToCloudNow } from "../shared/sync.js";
 import {
   cleanDocument,
   formatDateBR,

@@ -14,8 +14,7 @@ const rootFiles = new Set([
   "app.js",
   "styles.css",
   "logo-nova.jpeg",
-  "firebase-config.js",
-  "imported-customers-batch.js",
+  "supabase-config.js",
 ]);
 
 const appFolders = new Set([

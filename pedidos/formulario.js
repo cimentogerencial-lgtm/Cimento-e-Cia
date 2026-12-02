@@ -3,7 +3,6 @@ import {
   fetchCnpjData,
   findCustomer,
   findCustomerByTerm,
-  receitaMock,
   upsertCustomer,
 } from "../clientes/clientes.js";
 import {
@@ -53,7 +52,7 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -348,10 +347,10 @@ export function renderCustomerOptions(searchValue = "") {
     ? customers
         .map(
           (customer) => `
-    <button class="customer-result-row" type="button" data-select-customer="${customer.document}">
-      <strong>${customer.name || "Cliente sem nome"}</strong>
-      <span>${formatDocument(customer.document)}${customer.phone ? ` a€¢ ${customer.phone}` : ""}</span>
-      <small>${customer.address || "Endereco nao informado"}</small>
+    <button class="customer-result-row" type="button" data-select-customer="${escapeAttr(customer.document)}">
+      <strong>${escapeHtml(customer.name || "Cliente sem nome")}</strong>
+      <span>${formatDocument(customer.document)}${customer.phone ? ` a€¢ ${escapeHtml(customer.phone)}` : ""}</span>
+      <small>${escapeHtml(customer.address || "Endereco nao informado")}</small>
     </button>
   `,
         )
@@ -396,13 +395,8 @@ async function lookupCustomer() {
       const cnpjData = await fetchCnpjData(doc);
       customer = upsertCustomer(cnpjData);
     } catch (error) {
-      const fallback = receitaMock[doc];
-      if (fallback) {
-        customer = upsertCustomer({ document: doc, ...fallback });
-      } else {
-        showToast("CNPJ nao encontrado na consulta. Confira o numero.");
-        return;
-      }
+      showToast("CNPJ nao encontrado na consulta. Confira o numero.");
+      return;
     } finally {
       button.disabled = false;
       button.textContent = "Buscar";
@@ -699,7 +693,7 @@ async function handleSale(event) {
     }
     const distributionActive = Boolean(
       distributionDraft.enabled ||
-      sourceEntryGroup.some((entry) => entry.distributionStarted),
+        sourceEntryGroup.some((entry) => entry.distributionStarted),
     );
     const partialWithoutDistribution =
       !distributionActive &&
@@ -1024,11 +1018,11 @@ async function handleSale(event) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Alteração mantida neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+        "Alteração mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-      showToast("Alteração ainda não confirmada pelo Firebase.");
+      showToast("Alteração ainda não confirmada pelo Supabase.");
       return;
     }
     showToast("Pedido atualizado.");
@@ -1149,7 +1143,7 @@ async function handleSale(event) {
       : 0;
   const hasPendingDirectDistribution = Boolean(
     (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
-    directRemaining > 0.009,
+      directRemaining > 0.009,
   );
   if (isDirectLoad) {
     order.distributionPending = hasPendingDirectDistribution;
@@ -1166,9 +1160,9 @@ async function handleSale(event) {
   const cloudSaved = await saveStateToCloudNow();
   renderCustomerOptions();
   renderAll();
-  if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
     showCloudError(
-      "Pedido mantido neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+      "Pedido mantido neste computador e aguardando confirmação do Supabase. Não feche esta página.",
     );
   }
   if (directEntryId && directRemaining > 0.009) {

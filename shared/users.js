@@ -39,6 +39,7 @@ function fullPermissions() {
 }
 
 export function isAdministratorUser(user) {
+  if (typeof user?.administrator === "boolean") return user.administrator;
   const userKey = normalizeSearch(user?.user || "");
   const name = normalizeSearch(user?.name || "");
   const role = normalizeSearch(user?.role || "");
@@ -84,6 +85,8 @@ export function applyUsersConfig(savedUsers) {
   savedUsers.forEach((saved) => {
     if (!saved?.user || users.some((item) => item.user === saved.user)) return;
     users.push({
+      authId: saved.authId,
+      administrator: saved.administrator,
       user: saved.user,
       email: saved.email || "",
       name: saved.name || saved.user,
@@ -94,6 +97,9 @@ export function applyUsersConfig(savedUsers) {
   });
   users.forEach((user) => {
     const saved = savedUsers.find((item) => item.user === user.user);
+    if (saved?.authId) user.authId = saved.authId;
+    if (typeof saved?.administrator === "boolean")
+      user.administrator = saved.administrator;
     if (saved?.name) user.name = saved.name;
     if (saved?.email) user.email = saved.email;
     if (saved?.role) user.role = saved.role;

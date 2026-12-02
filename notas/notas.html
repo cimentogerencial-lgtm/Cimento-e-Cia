@@ -18,57 +18,6 @@
         >Numero do pedido da fabrica
         <input id="factory-order" placeholder="Pedido informado pela fabrica" />
       </label>
-      <div class="panel-head inner-head" hidden>
-        <h2>Buscar notas via certificado</h2>
-        <span class="tag" id="sefaz-import-status"
-          >Somente Campeao Alvorada</span
-        >
-      </div>
-      <p class="muted" hidden>
-        Consulta por API/SEFAZ usando certificado digital. O sistema importa
-        somente NF-e emitidas contra seu CNPJ pela CIA DE CIMENTO CAMPEAO
-        ALVORADA.
-      </p>
-      <label hidden
-        >CNPJ da empresa
-        <input id="company-cnpj" placeholder="Digite somente numeros" />
-      </label>
-      <label hidden
-        >Certificado digital A1
-        <input id="digital-certificate" type="file" accept=".pfx,.p12" />
-      </label>
-      <label hidden
-        >Senha do certificado
-        <input
-          id="certificate-password"
-          type="password"
-          placeholder="Senha do certificado"
-        />
-      </label>
-      <div class="two-cols" hidden>
-        <label
-          >Data inicial
-          <input id="sefaz-start-date" type="date" />
-        </label>
-        <label
-          >Data final
-          <input id="sefaz-end-date" type="date" />
-        </label>
-      </div>
-      <label hidden
-        >Motorista
-        <input id="sefaz-loader" placeholder="Nome do motorista" />
-      </label>
-      <label hidden
-        >Entrada no estoque
-        <select id="sefaz-stock-location">
-          <option value="Divinopolis">Divinopolis</option>
-          <option value="Arcos">Arcos</option>
-        </select>
-      </label>
-      <button class="primary-btn" id="sefaz-import-btn" type="button" hidden>
-        Buscar e importar notas da Campeao Alvorada
-      </button>
     </section>
     <section class="panel">
       <div class="panel-head">

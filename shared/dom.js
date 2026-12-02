@@ -22,7 +22,7 @@ export function showToast(message) {
   toast.classList.add("show");
   const messageText = String(message || "").toLowerCase();
   const isImportant = [
-    "firebase",
+    "supabase",
     "erro",
     "falha",
     "não confirm",

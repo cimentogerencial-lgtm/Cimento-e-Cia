@@ -1,0 +1,45 @@
+# Supabase do Cimento & Cia
+
+O aplicativo usa Supabase Auth para login e chamadas RPC para consultar e gravar os dados. A chave em `supabase-config.js` é pública. As credenciais administrativas ficam no ambiente das Edge Functions.
+
+## Estrutura
+
+- `cimento_migration.lotes` preserva o snapshot bruto, sua assinatura e as contagens de origem. As tabelas temporárias de importação são removidas depois da validação.
+- `cimento_app` contém as tabelas operacionais e os membros autorizados.
+- `cimento_load` consulta as tabelas e monta os dados usados pelas telas. Depois da carga inicial, a revisão permite consultar apenas as coleções atualizadas.
+- `cimento_save` recebe alterações por posição e atualiza apenas linhas com conteúdo diferente. Também aceita listas completas para compatibilidade. A gravação é transacional e exige a revisão lida pelo navegador. Um conflito preserva o rascunho local para revisão.
+- `manage-users` valida o administrador e cria contas pelo Supabase Auth Admin API.
+
+As tabelas são privadas e têm RLS ativada. As funções de banco conferem o vínculo da conta antes de permitir operações. Os membros compartilham os dados operacionais da empresa. A escrita exige as permissões das áreas envolvidas, e somente administradores gerenciam acessos.
+
+Contas sem nenhuma permissão aguardam liberação do administrador. Os schemas `auth`, `storage`, `realtime`, `extensions` e os demais schemas gerenciados pertencem ao Supabase.
+
+## Configuração e credenciais
+
+A URL e a chave `sb_publishable_...` identificam o projeto no navegador e podem ser publicadas. Gerar esse arquivo com variáveis do GitHub Actions permite escolher o ambiente durante o deploy. O conteúdo entregue ao navegador continua visível aos visitantes.
+
+Senhas de banco, chaves `sb_secret_...`, `service_role` e tokens de administração ficam em variáveis do servidor ou nos Secrets do ambiente de deploy. Os arquivos `.env` locais são ignorados pelo Git. A função `manage-users` usa a credencial administrativa fornecida pelo ambiente do Supabase.
+
+## Limites desta etapa
+
+A carga inicial ainda transfere o estado operacional completo. Paginação e filtros SQL por tela demandam adaptar os fluxos que hoje consultam listas em memória. Os registros preservam os campos legados em JSONB, com índices de chave primária em `ordinal`. Índices por documento, data ou status devem acompanhar consultas SQL que usem esses campos.
+
+## Recriar no projeto oficial
+
+1. Aplique as migrações de preparação e importe um snapshot completo e verificado.
+2. Aplique as migrações operacionais na ordem dos arquivos. A ativação usa o último lote importado e verifica sua integridade.
+3. Publique a função `manage-users` com a configuração deste diretório.
+4. Crie o primeiro usuário em **Authentication → Users** pelo painel do Supabase. Depois, no SQL Editor, vincule o e-mail escolhido à empresa usando a consulta abaixo.
+5. Atualize a URL e a chave pública em `supabase-config.js` para o novo projeto.
+
+```sql
+select public.cimento_register_member(
+  id, email, 'Administrador', 'Administrador', '{}'::jsonb
+)
+from auth.users
+where email = 'SUBSTITUA_PELO_EMAIL_DO_ADMINISTRADOR';
+```
+
+As senhas e contas do provedor anterior não fazem parte da exportação dos dados. Os demais acessos devem ser criados na tela de Configurações.
+
+O projeto de testes usa o snapshot recuperado de 27/10/2026. As credenciais de teste são definidas no Auth e não fazem parte das migrações.

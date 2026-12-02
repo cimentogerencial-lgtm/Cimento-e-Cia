@@ -16,7 +16,7 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   cleanDocument,
   daysBetweenDates,
@@ -29,38 +29,7 @@ import {
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
 
-const certificateSupplierFilter = "CIA DE CIMENTO CAMPEAO ALVORADA";
-
 const acceptedRecipientDocument = "04152053000189";
-
-const sefazSampleXmls = [
-  `<?xml version="1.0" encoding="UTF-8"?>
-  <nfeProc>
-    <NFe>
-      <infNFe>
-        <ide><nNF>000913</nNF><dhEmi>2026-06-05T08:15:00-03:00</dhEmi></ide>
-        <emit><xNome>CIA DE CIMENTO CAMPEAO ALVORADA</xNome></emit>
-        <det nItem="1">
-          <prod><cProd>CP2-50-CA</cProd><xProd>Cimento CP II 50kg Campeao Alvorada</xProd><qCom>500</qCom></prod>
-        </det>
-        <infAdic><infCpl>Numero OVs: 4500987654; Motorista: CARLOS LIMA</infCpl></infAdic>
-      </infNFe>
-    </NFe>
-  </nfeProc>`,
-  `<?xml version="1.0" encoding="UTF-8"?>
-  <nfeProc>
-    <NFe>
-      <infNFe>
-        <ide><nNF>000914</nNF><dhEmi>2026-06-05T10:40:00-03:00</dhEmi></ide>
-        <emit><xNome>Cimentos Nacional Ltda</xNome></emit>
-        <det nItem="1">
-          <prod><cProd>CP3-40-NC</cProd><xProd>Cimento CP III 40kg Nacional</xProd><qCom>320</qCom></prod>
-        </det>
-        <infAdic><infCpl>Numero OVs: 4500777788; Motorista: PEDRO ALVES</infCpl></infAdic>
-      </infNFe>
-    </NFe>
-  </nfeProc>`,
-];
 
 function buildRecentImportedNotes(daysBack = 4) {
   refreshToday();
@@ -544,12 +513,12 @@ async function importXmlFiles(files) {
   saveState();
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
-  if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
     showCloudError(
-      "Notas e entradas mantidas neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+      "Notas e entradas mantidas neste computador e aguardando confirmação do Supabase. Não feche esta página.",
     );
     showToast(
-      `${imported} XML processados, mas o Firebase ainda não confirmou o salvamento.`,
+      `${imported} XML processados, mas o Supabase ainda não confirmou o salvamento.`,
     );
     return;
   }
@@ -558,50 +527,7 @@ async function importXmlFiles(files) {
   );
 }
 
-function importSefazNotes() {
-  const cnpj = cleanDocument(qs("#company-cnpj").value);
-  const certificate = qs("#digital-certificate").files[0];
-  const password = qs("#certificate-password").value;
-
-  if (cnpj.length !== 14) {
-    showToast("Informe o CNPJ da empresa com 14 numeros.");
-    return;
-  }
-  if (!certificate || !password) {
-    showToast("Informe o certificado digital A1 e a senha.");
-    return;
-  }
-
-  qs("#sefaz-import-status").textContent = "Consultando API/SEFAZ";
-  let imported = 0;
-  let ignored = 0;
-
-  sefazSampleXmls.forEach((xmlText) => {
-    const note = parseNfeXml(xmlText);
-    if (
-      normalizeSearch(note.supplier) !==
-      normalizeSearch(certificateSupplierFilter)
-    ) {
-      ignored += 1;
-      return;
-    }
-
-    imported += 1;
-    importNote(xmlText, {
-      loadedBy: qs("#sefaz-loader").value,
-      factoryOrder: "",
-    });
-  });
-
-  qs("#sefaz-import-status").textContent =
-    `${imported} importadas / ${ignored} ignoradas`;
-  showToast(
-    `Consulta concluida. Importadas somente notas da ${certificateSupplierFilter}.`,
-  );
-}
-
 export function bindInvoiceEvents() {
-  qs("#sefaz-import-btn")?.addEventListener("click", importSefazNotes);
   qs("#xml-file").addEventListener("change", async (event) => {
     await importXmlFiles(event.target.files);
     event.target.value = "";

@@ -11,9 +11,11 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   cleanDocument,
+  escapeAttr,
+  escapeHtml,
   formatDocument,
   normalizeSearch,
   plainCustomerText,
@@ -30,64 +32,6 @@ let editingCustomerDocument = "";
 let activeCustomerSearch = "";
 
 let customerImportMode = "merge";
-
-const customerBatchImportVersion = "clientes-7-planilhas-2026-06-23-v2";
-
-export function importCustomerBatchIfNeeded() {
-  const batch = Array.isArray(window.CIMENTO_CUSTOMER_BATCH)
-    ? window.CIMENTO_CUSTOMER_BATCH
-    : [];
-  if (!batch.length) return false;
-  if (
-    state.customerBatchImportVersion === customerBatchImportVersion &&
-    state.customers.length
-  )
-    return false;
-
-  const previousCustomers = new Map(
-    (state.customers || []).map((customer) => [
-      cleanDocument(customer.document),
-      customer,
-    ]),
-  );
-  state.customers = [];
-  batch.forEach((customer) => {
-    const documentValue = cleanDocument(customer.document);
-    if (![11, 14].includes(documentValue.length)) return;
-    const previous = previousCustomers.get(documentValue);
-    upsertCustomer({
-      ...customer,
-      document: documentValue,
-      lastPrices: previous?.lastPrices || customer.lastPrices || {},
-    });
-  });
-  state.customerBatchImportVersion = customerBatchImportVersion;
-  persistStateLocally();
-  return true;
-}
-
-export const receitaMock = {
-  11222333000181: {
-    name: "Construtora Alfa",
-    address: "Av. Brasil, 1200 - Centro",
-    phone: "(11) 3333-2020",
-  },
-  12345678000195: {
-    name: "Deposito Sao Joao",
-    address: "Rua das Obras, 44 - Vila Industrial",
-    phone: "(11) 98888-1010",
-  },
-  52998247000160: {
-    name: "Comercial de Cimentos Modelo Ltda",
-    address: "Rua do Concreto, 85 - Distrito Comercial",
-    phone: "(31) 3222-4500",
-  },
-  39053364021: {
-    name: "Cliente Pessoa Fisica Modelo",
-    address: "Rua Particular, 25 - Centro",
-    phone: "(11) 97777-5555",
-  },
-};
 
 export function customerCityText(customer) {
   const directCity = String(customer?.city || "").trim();
@@ -231,24 +175,25 @@ function customerSearchScore(customer, searchValue) {
 }
 
 export function customerSearchOptions(searchValue = "") {
-  const options = [
-    ...state.customers,
-    ...Object.entries(receitaMock).map(([document, customer]) => ({
-      document,
-      ...customer,
-    })),
-  ];
+  const options = state.customers;
   const unique = new Map(
     options.map((customer) => [customer.document, customer]),
   );
   return Array.from(unique.values())
     .filter((customer) => customerMatchesSearch(customer, searchValue))
+    .map((customer) => ({
+      customer,
+      score: customerSearchScore(customer, searchValue),
+    }))
     .sort(
       (a, b) =>
-        customerSearchScore(b, searchValue) -
-          customerSearchScore(a, searchValue) ||
-        String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"),
-    );
+        b.score - a.score ||
+        String(a.customer.name || "").localeCompare(
+          String(b.customer.name || ""),
+          "pt-BR",
+        ),
+    )
+    .map(({ customer }) => customer);
 }
 
 export function renderCustomers() {
@@ -256,17 +201,22 @@ export function renderCustomers() {
     activeCustomerSearch || qs("#customers-search")?.value.trim() || "";
   const cityFilter = normalizeSearch(qs("#customers-city-filter")?.value || "");
   const sellerFilter = qs("#customers-seller-filter")?.value || "";
-  const customers = state.customers.filter((customer) => {
-    const city = normalizeSearch(customerCityText(customer));
-    const seller = resolveCustomerSalesperson(customer);
-    const cityMatches = !cityFilter || city.includes(cityFilter);
-    const sellerMatches = !sellerFilter || seller === sellerFilter;
-    return (
-      customerMatchesSearch(customer, search) && cityMatches && sellerMatches
-    );
-  });
-
   const hasFilter = Boolean(search || cityFilter || sellerFilter);
+  const customers = hasFilter
+    ? state.customers.filter((customer) => {
+        const cityMatches =
+          !cityFilter ||
+          normalizeSearch(customerCityText(customer)).includes(cityFilter);
+        const sellerMatches =
+          !sellerFilter ||
+          resolveCustomerSalesperson(customer) === sellerFilter;
+        return (
+          customerMatchesSearch(customer, search) &&
+          cityMatches &&
+          sellerMatches
+        );
+      })
+    : state.customers;
   const visibleCustomers = hasFilter ? customers : customers.slice(0, 120);
   qs("#customers-count").textContent = hasFilter
     ? `${customers.length} encontrados`
@@ -288,14 +238,14 @@ export function renderCustomers() {
           (customer) => `
     <tr>
       <td><strong>${formatDocument(customer.document)}</strong></td>
-      <td>${customer.name}</td>
-      <td>${shortCityName(customerCityText(customer)) || "-"}</td>
-      <td>${customerAddressWithoutCity(customer)}</td>
-      <td>${resolveCustomerSalesperson(customer) || "-"}</td>
+      <td>${escapeHtml(customer.name)}</td>
+      <td>${escapeHtml(shortCityName(customerCityText(customer)) || "-")}</td>
+      <td>${escapeHtml(customerAddressWithoutCity(customer))}</td>
+      <td>${escapeHtml(resolveCustomerSalesperson(customer) || "-")}</td>
       <td class="right">
         <div class="order-actions">
-          <button class="print-btn" type="button" data-edit-customer="${customer.document}">Editar</button>
-          <button class="danger-btn" type="button" data-delete-customer="${customer.document}">Excluir</button>
+          <button class="print-btn" type="button" data-edit-customer="${escapeAttr(customer.document)}">Editar</button>
+          <button class="danger-btn" type="button" data-delete-customer="${escapeAttr(customer.document)}">Excluir</button>
         </div>
       </td>
     </tr>
@@ -444,9 +394,6 @@ async function lookupCustomerRegister() {
   }
 
   let customer = findCustomer(doc);
-  if (!customer && receitaMock[doc]) {
-    customer = upsertCustomer({ document: doc, ...receitaMock[doc] });
-  }
 
   const button = qs("#lookup-customer-register-btn");
   if (!customer && doc.length === 14) {
@@ -586,9 +533,9 @@ async function handleCustomerForm(event) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Firebase. Não feche esta página.",
+        "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
       );
       return;
     }
@@ -615,9 +562,9 @@ async function handleCustomerForm(event) {
   saveState();
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
-  if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
     showCloudError(
-      "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Firebase. Não feche esta página.",
+      "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
     );
     return;
   }
@@ -860,18 +807,7 @@ export function findCustomerByTerm(termValue) {
     )[0];
   if (saved) return saved;
 
-  const receitaEntry = Object.entries(receitaMock).find(
-    ([document, customer]) => {
-      return (
-        document === doc ||
-        customerMatchesSearch({ document, ...customer }, term)
-      );
-    },
-  );
-  if (!receitaEntry) return null;
-
-  const [document, customer] = receitaEntry;
-  return upsertCustomer({ document, ...customer });
+  return null;
 }
 
 export async function fetchCnpjData(cnpj) {

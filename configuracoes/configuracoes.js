@@ -1,3 +1,5 @@
+import { createAccount } from "../shared/supabase-client.js";
+import { initializeSync } from "../shared/sync.js";
 import { customerCityText } from "../clientes/clientes.js";
 import {
   getLoggedUser,
@@ -11,7 +13,7 @@ import {
   saveStateToCloudNow,
   sellerCityKey,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -53,91 +55,16 @@ export function renderUsersSettings() {
 }
 
 async function createAccessUser(name, email, password, role) {
-  const cleanEmail = String(email || "")
-    .trim()
-    .toLowerCase();
-  const userKey = cleanEmail.split("@")[0];
-  if (!cleanEmail.includes("@") || password.length < 6 || !userKey) {
-    showToast("Informe e-mail válido e senha com pelo menos 6 caracteres.");
-    return false;
-  }
-  if (
-    users.some(
-      (item) =>
-        item.user === userKey ||
-        String(item.email || "").toLowerCase() === cleanEmail,
-    )
-  ) {
-    showToast("Este usuário já está cadastrado.");
-    return false;
-  }
-  if (!window.CIMENTO_FIREBASE?.enabled || !window.firebase) {
-    showToast("Firebase não está disponível para cadastrar o usuário.");
-    return false;
-  }
-  let secondaryApp = null;
   try {
-    secondaryApp = window.firebase.initializeApp(
-      window.CIMENTO_FIREBASE.config,
-      `cadastro-${Date.now()}`,
-    );
-    const secondaryAuth = secondaryApp.auth();
-    await secondaryAuth.createUserWithEmailAndPassword(cleanEmail, password);
-    await secondaryAuth.signOut();
-    users.push({
-      user: userKey,
-      email: cleanEmail,
-      name: String(name || "").trim() || userKey,
-      role: String(role || "").trim() || "Usuario",
-      permissions: defaultPermissions(),
-      updatedAt: new Date().toISOString(),
-    });
-    const cloudSaved = await saveUsersConfig();
+    if (!(await saveStateToCloudNow())) return false;
+    await createAccount({ name, email: String(email || "").trim().toLowerCase(), password, role });
+    await initializeSync({ id: getLoggedUser().authId });
     renderUsersSettings();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-      showCloudError(
-        "Usuário criado no login, mas as permissões ainda não foram confirmadas pelo Firebase.",
-      );
-      return true;
-    }
     showToast("Usuário cadastrado com sucesso.");
     return true;
   } catch (error) {
-    if (error?.code === "auth/email-already-in-use") {
-      users.push({
-        user: userKey,
-        email: cleanEmail,
-        name: String(name || "").trim() || userKey,
-        role: String(role || "").trim() || "Usuario",
-        permissions: defaultPermissions(),
-        updatedAt: new Date().toISOString(),
-      });
-      const cloudSaved = await saveUsersConfig();
-      renderUsersSettings();
-      if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
-        showCloudError(
-          "O login já existe, mas o vínculo das permissões ainda não foi confirmado pelo Firebase.",
-        );
-        return true;
-      }
-      showToast(
-        "Login existente vinculado aos acessos. Defina e salve as permissões.",
-      );
-      return true;
-    }
-    const messages = {
-      "auth/invalid-email": "O e-mail informado é inválido.",
-      "auth/weak-password": "A senha deve possuir pelo menos 6 caracteres.",
-      "auth/operation-not-allowed":
-        "O cadastro por e-mail e senha não está habilitado no Firebase.",
-    };
-    showToast(
-      messages[error?.code] ||
-        `Não foi possível cadastrar: ${error?.message || "erro desconhecido"}`,
-    );
+    showToast(error.message);
     return false;
-  } finally {
-    if (secondaryApp) await secondaryApp.delete().catch(() => {});
   }
 }
 
@@ -809,7 +736,8 @@ export function bindSettingsEvents() {
   });
   qs("#new-user-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    const button = event.currentTarget.querySelector('button[type="submit"]');
+    const form = event.currentTarget;
+    const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
     const created = await createAccessUser(
       qs("#new-user-name").value,
@@ -818,7 +746,7 @@ export function bindSettingsEvents() {
       qs("#new-user-role").value,
     );
     button.disabled = false;
-    if (created) event.currentTarget.reset();
+    if (created) form.reset();
   });
   qs("#users-settings-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-user]");
@@ -839,9 +767,9 @@ export function bindSettingsEvents() {
 
     const cloudSaved = await saveUsersConfig();
     refreshCurrentUserLabel();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        `Alteração do acesso de ${user.name} ainda não foi confirmada pelo Firebase.`,
+        `Alteração do acesso de ${user.name} ainda não foi confirmada pelo Supabase.`,
       );
       return;
     }
@@ -865,9 +793,9 @@ export function bindSettingsEvents() {
     const cloudSaved = await saveUsersConfig();
     refreshCurrentUserLabel();
     applyUserPermissions(getLoggedUser());
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        `Permissões de ${user.name} ainda não foram confirmadas pelo Firebase.`,
+        `Permissões de ${user.name} ainda não foram confirmadas pelo Supabase.`,
       );
       return;
     }

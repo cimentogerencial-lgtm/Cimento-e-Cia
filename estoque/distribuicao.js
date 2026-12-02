@@ -30,7 +30,7 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -1225,11 +1225,11 @@ async function updateStockEntryDestination(entryId, nextLocationValue) {
   saveState();
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
-  if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
     showCloudError(
-      "Entrada de estoque mantida neste computador e aguardando confirmação do Firebase. Não feche esta página.",
+      "Entrada de estoque mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
     );
-    showToast("Entrada ainda não confirmada pelo Firebase.");
+    showToast("Entrada ainda não confirmada pelo Supabase.");
     return;
   }
   showToast(

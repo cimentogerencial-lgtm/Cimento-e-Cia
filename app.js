@@ -2,12 +2,7 @@ import { bindCustomerEvents } from "./clientes/clientes.js";
 import { bindSettingsEvents } from "./configuracoes/configuracoes.js";
 import { bindDashboardEvents } from "./dashboard/dashboard.js";
 import { bindDistributionEvents } from "./estoque/distribuicao.js";
-import {
-  bindStockEvents,
-  migrateLegacyEntryAllocations,
-  normalizeDirectLoadDeliveries,
-  repairPendingOrderStockPostings,
-} from "./estoque/estoque.js";
+import { bindStockEvents } from "./estoque/estoque.js";
 import { bindStockMovementEvents } from "./estoque/movimentacoes.js";
 import { bindFinanceEvents } from "./financeiro/financeiro.js";
 import { bindFreightEvents } from "./fretes/fretes.js";
@@ -22,15 +17,8 @@ import {
 import { bindProductEvents } from "./produtos/produtos.js";
 import { bindReportEvents } from "./relatorios/relatorios.js";
 import { qs, qsa, showToast } from "./shared/dom.js";
-import { initFirebaseAppOnly } from "./shared/firebase.js";
-import {
-  bindNavigationEvents,
-  bindTopbarEvents,
-  renderAll,
-  renderNavigation,
-} from "./shared/navigation.js";
+import { bindNavigationEvents, bindTopbarEvents } from "./shared/navigation.js";
 import { bindPaymentEvents } from "./shared/payments.js";
-import { initializeLocalState } from "./shared/state.js";
 
 function showStartupError(error) {
   const message = qs("#login-error") || qs("#startup-message");
@@ -72,15 +60,12 @@ async function loadScreens() {
 }
 
 async function bootSystem() {
-  await initFirebaseAppOnly();
-  renderNavigation();
-  initLogin();
+  await initLogin();
 }
 
 async function start() {
   await loadScreens();
   qs("#startup-screen").remove();
-  initializeLocalState();
   bindNavigationEvents();
   bootSystem().catch(showStartupError);
 
@@ -105,16 +90,6 @@ async function start() {
   } catch (error) {
     console.error("Erro ao ativar botoes:", error);
     showToast("Sistema aberto. Alguns botoes precisam ser revisados.");
-  }
-
-  try {
-    normalizeDirectLoadDeliveries();
-    migrateLegacyEntryAllocations();
-    repairPendingOrderStockPostings();
-    renderAll();
-  } catch (error) {
-    console.error("Erro ao carregar dados locais:", error);
-    showToast("Sistema aberto. Algum lançamento local precisa ser revisado.");
   }
 }
 

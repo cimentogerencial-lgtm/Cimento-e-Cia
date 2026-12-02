@@ -1,5 +1,5 @@
 import { customerCityText } from "../clientes/clientes.js";
-import { persistStateLocally } from "./firebase.js";
+import { persistStateLocally } from "./sync.js";
 import { normalizeSearch, plainCustomerText } from "./format.js";
 import { state } from "./state.js";
 

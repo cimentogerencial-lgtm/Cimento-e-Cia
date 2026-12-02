@@ -10,7 +10,7 @@ import {
   saveState,
   saveStateToCloudNow,
   showCloudError,
-} from "../shared/firebase.js";
+} from "../shared/sync.js";
 import { formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";
@@ -211,9 +211,9 @@ async function handleProductForm(event) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_FIREBASE?.enabled && !cloudSaved) {
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Alteração do produto ainda não confirmada pelo Firebase.",
+        "Alteração do produto ainda não confirmada pelo Supabase.",
       );
       return;
     }

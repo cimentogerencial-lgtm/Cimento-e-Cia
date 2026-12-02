@@ -7,7 +7,7 @@ import { stockLocations } from "../estoque/estoque.js";
 import { receivableBalance } from "../financeiro/financeiro.js";
 import { cleanOvNumber } from "../notas/notas.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState } from "../shared/firebase.js";
+import { saveState } from "../shared/sync.js";
 import { formatQty, money, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/state.js";

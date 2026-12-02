@@ -1,7 +1,7 @@
 import { findCustomer, findCustomerByTerm } from "../clientes/clientes.js";
 import { canonicalPaymentMethod } from "../configuracoes/configuracoes.js";
 import { qs, qsa, showToast } from "./dom.js";
-import { persistStateLocally, saveState } from "./firebase.js";
+import { persistStateLocally, saveState } from "./sync.js";
 import {
   cleanDocument,
   escapeAttr,

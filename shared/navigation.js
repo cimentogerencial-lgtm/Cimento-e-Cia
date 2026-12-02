@@ -45,25 +45,6 @@ import { permissionsForUser } from "./users.js";
 
 let activeViewId = "dashboard";
 
-export function renderNavigation() {
-  qsa(".nav-item").forEach((button) => {
-    button.addEventListener("click", () => {
-      const user = getLoggedUser();
-      if (user && !canAccessView(user, button.dataset.view)) {
-        showToast("Acesso nao liberado para este usuario.");
-        return;
-      }
-      qsa(".nav-item").forEach((item) => item.classList.remove("active"));
-      qsa(".view").forEach((view) => view.classList.remove("active"));
-      button.classList.add("active");
-      qs(`#${button.dataset.view}`).classList.add("active");
-      qs("#page-title").textContent = button.textContent;
-      activeViewId = button.dataset.view;
-      renderActiveView(activeViewId);
-    });
-  });
-}
-
 function forceOpenView(viewId, sourceButton = null) {
   const view = qs(`#${viewId}`);
   if (!view) return;

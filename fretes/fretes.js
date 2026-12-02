@@ -19,7 +19,7 @@ import { entryAllocations } from "../estoque/distribuicao.js";
 import { stockLocations } from "../estoque/estoque.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, qsa, showToast } from "../shared/dom.js";
-import { persistStateLocally, saveState } from "../shared/firebase.js";
+import { persistStateLocally, saveState } from "../shared/sync.js";
 import {
   escapeAttr,
   formatDateBR,
