@@ -1,0 +1,638 @@
+{
+  "moduleCount": 30,
+  "applicationModuleCount": 28,
+  "importCount": 212,
+  "cyclicGroups": [
+    [
+      "clientes/clientes.js",
+      "configuracoes/configuracoes.js",
+      "dashboard/dashboard.js",
+      "estoque/distribuicao.js",
+      "estoque/estoque.js",
+      "estoque/movimentacoes.js",
+      "financeiro/financeiro.js",
+      "fretes/fretes.js",
+      "login/login.js",
+      "logistica/logistica.js",
+      "notas/notas.js",
+      "pedidos/formulario.js",
+      "pedidos/pedidos.js",
+      "produtos/produtos.js",
+      "relatorios/relatorios.js",
+      "shared/migrations.js",
+      "shared/navigation.js",
+      "shared/payments.js",
+      "shared/state.js",
+      "shared/sync.js",
+      "shared/users.js"
+    ]
+  ],
+  "modules": [
+    {
+      "file": "app.js",
+      "bytes": 3398,
+      "lines": 100,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "dashboard/dashboard.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "estoque/movimentacoes.js",
+        "financeiro/financeiro.js",
+        "fretes/fretes.js",
+        "login/login.js",
+        "logistica/logistica.js",
+        "notas/notas.js",
+        "pedidos/formulario.js",
+        "pedidos/pedidos.js",
+        "produtos/produtos.js",
+        "relatorios/relatorios.js",
+        "shared/dom.js",
+        "shared/navigation.js",
+        "shared/payments.js"
+      ],
+      "stateKeys": []
+    },
+    {
+      "file": "clientes/clientes.js",
+      "bytes": 31890,
+      "lines": 971,
+      "imports": [
+        "configuracoes/configuracoes.js",
+        "pedidos/formulario.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/payments.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "deletedCustomerKeys",
+        "freightRates",
+        "js",
+        "orders",
+        "receivables",
+        "sellerCities"
+      ]
+    },
+    {
+      "file": "configuracoes/configuracoes.js",
+      "bytes": 28701,
+      "lines": 883,
+      "imports": [
+        "shared/supabase-client.js",
+        "shared/sync.js",
+        "clientes/clientes.js",
+        "login/login.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js",
+        "shared/users.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "deletedOrders",
+        "deletedSellerCityKeys",
+        "drivers",
+        "js",
+        "notes",
+        "orders",
+        "paymentMethods",
+        "paymentRules",
+        "receivables",
+        "salespeople",
+        "sellerCities",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "dashboard/dashboard.js",
+      "bytes": 21842,
+      "lines": 645,
+      "imports": [
+        "configuracoes/configuracoes.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "financeiro/financeiro.js",
+        "notas/notas.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "dashboardLockOverrides",
+        "js",
+        "orders",
+        "receivables",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "estoque/distribuicao.js",
+      "bytes": 51404,
+      "lines": 1495,
+      "imports": [
+        "configuracoes/configuracoes.js",
+        "dashboard/dashboard.js",
+        "estoque/estoque.js",
+        "estoque/movimentacoes.js",
+        "notas/notas.js",
+        "pedidos/formulario.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "js",
+        "movements",
+        "notes",
+        "orders",
+        "stockEntries",
+        "stockLockDate"
+      ]
+    },
+    {
+      "file": "estoque/estoque.js",
+      "bytes": 19423,
+      "lines": 624,
+      "imports": [
+        "estoque/distribuicao.js",
+        "estoque/movimentacoes.js",
+        "pedidos/formulario.js",
+        "pedidos/pedidos.js",
+        "produtos/produtos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "deletedManualStockEntryIds",
+        "js",
+        "movements",
+        "notes",
+        "stock",
+        "stockEntries",
+        "stockLockDate"
+      ]
+    },
+    {
+      "file": "estoque/movimentacoes.js",
+      "bytes": 28818,
+      "lines": 827,
+      "imports": [
+        "dashboard/dashboard.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "login/login.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "deletedManualStockEntryIds",
+        "deletedStockMovementKeys",
+        "js",
+        "manualStockNumberVersion",
+        "manualStockSequence",
+        "movements",
+        "orders",
+        "stock",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "financeiro/financeiro.js",
+      "bytes": 20600,
+      "lines": 583,
+      "imports": [
+        "login/login.js",
+        "pedidos/formulario.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/payments.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "financialAccounts",
+        "js",
+        "orders",
+        "receivables"
+      ]
+    },
+    {
+      "file": "fretes/fretes.js",
+      "bytes": 18912,
+      "lines": 593,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "dashboard/dashboard.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "pedidos/formulario.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "freightRates",
+        "freightRatesImportVersion",
+        "js",
+        "orders",
+        "sellerCities",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "login/login.js",
+      "bytes": 3034,
+      "lines": 120,
+      "imports": [
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/supabase-client.js",
+        "shared/navigation.js",
+        "shared/users.js"
+      ],
+      "stateKeys": []
+    },
+    {
+      "file": "logistica/logistica.js",
+      "bytes": 7610,
+      "lines": 211,
+      "imports": [
+        "configuracoes/configuracoes.js",
+        "estoque/estoque.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "drivers",
+        "js",
+        "orders"
+      ]
+    },
+    {
+      "file": "notas/notas.js",
+      "bytes": 17004,
+      "lines": 545,
+      "imports": [
+        "configuracoes/configuracoes.js",
+        "dashboard/dashboard.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "produtos/produtos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "js",
+        "movements",
+        "notes",
+        "stockEntries",
+        "stockLockDate"
+      ]
+    },
+    {
+      "file": "pedidos/formulario.js",
+      "bytes": 45508,
+      "lines": 1322,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "estoque/movimentacoes.js",
+        "financeiro/financeiro.js",
+        "login/login.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/payments.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "js",
+        "notes",
+        "orders",
+        "paymentMethods",
+        "paymentTerms",
+        "receivables",
+        "reusableOrderIds",
+        "stock",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "pedidos/pedidos.js",
+      "bytes": 16177,
+      "lines": 447,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "estoque/distribuicao.js",
+        "estoque/estoque.js",
+        "financeiro/financeiro.js",
+        "login/login.js",
+        "pedidos/formulario.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "deletedOrders",
+        "js",
+        "notes",
+        "orders",
+        "receivables",
+        "reusableOrderIds",
+        "stock",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "produtos/produtos.js",
+      "bytes": 9558,
+      "lines": 297,
+      "imports": [
+        "estoque/estoque.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "deletedProductKeys",
+        "js",
+        "movements",
+        "orders",
+        "stock",
+        "stockEntries"
+      ]
+    },
+    {
+      "file": "relatorios/exportacao.js",
+      "bytes": 3165,
+      "lines": 86,
+      "imports": [
+        "shared/dom.js",
+        "shared/format.js"
+      ],
+      "stateKeys": []
+    },
+    {
+      "file": "relatorios/relatorios.js",
+      "bytes": 38355,
+      "lines": 1111,
+      "imports": [
+        "relatorios/exportacao.js",
+        "configuracoes/configuracoes.js",
+        "fretes/fretes.js",
+        "pedidos/pedidos.js",
+        "shared/dom.js",
+        "shared/format.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "js",
+        "orders",
+        "salespeople",
+        "stock"
+      ]
+    },
+    {
+      "file": "shared/change-set.js",
+      "bytes": 1478,
+      "lines": 56,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/dom.js",
+      "bytes": 1264,
+      "lines": 53,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/drafts.js",
+      "bytes": 1652,
+      "lines": 52,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/format.js",
+      "bytes": 3702,
+      "lines": 126,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/migrations.js",
+      "bytes": 4987,
+      "lines": 179,
+      "imports": [
+        "clientes/clientes.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "defaultSellerCitiesVersion",
+        "douglasSellerCitiesVersion",
+        "js",
+        "salespeople",
+        "sellerCities"
+      ]
+    },
+    {
+      "file": "shared/navigation.js",
+      "bytes": 4718,
+      "lines": 173,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "dashboard/dashboard.js",
+        "estoque/estoque.js",
+        "estoque/movimentacoes.js",
+        "financeiro/financeiro.js",
+        "fretes/fretes.js",
+        "login/login.js",
+        "logistica/logistica.js",
+        "notas/notas.js",
+        "pedidos/formulario.js",
+        "pedidos/pedidos.js",
+        "produtos/produtos.js",
+        "relatorios/relatorios.js",
+        "shared/dom.js",
+        "shared/format.js",
+        "shared/payments.js",
+        "shared/users.js"
+      ],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/payments.js",
+      "bytes": 23693,
+      "lines": 718,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "shared/dom.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/navigation.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "defaultPaymentRulesVersion",
+        "deletedPaymentRuleKeys",
+        "js",
+        "orders",
+        "paymentMethods",
+        "paymentRules",
+        "paymentTerms",
+        "receivables",
+        "salespeople",
+        "sellerCities"
+      ]
+    },
+    {
+      "file": "shared/state.js",
+      "bytes": 14935,
+      "lines": 458,
+      "imports": [
+        "clientes/clientes.js",
+        "configuracoes/configuracoes.js",
+        "estoque/estoque.js",
+        "estoque/movimentacoes.js",
+        "fretes/fretes.js",
+        "notas/notas.js",
+        "produtos/produtos.js",
+        "shared/sync.js",
+        "shared/format.js",
+        "shared/migrations.js",
+        "shared/payments.js",
+        "shared/users.js"
+      ],
+      "stateKeys": [
+        "customers",
+        "dashboardLockOverrides",
+        "dashboardLocked",
+        "deletedCustomerKeys",
+        "deletedManualStockEntryIds",
+        "deletedOrders",
+        "deletedPaymentRuleKeys",
+        "deletedProductKeys",
+        "deletedSellerCityKeys",
+        "deletedStockMovementKeys",
+        "drivers",
+        "financialAccounts",
+        "freightRates",
+        "freightTypes",
+        "notes",
+        "orders",
+        "paymentMethods",
+        "paymentRules",
+        "paymentTerms",
+        "receivables",
+        "reusableOrderIds",
+        "salespeople",
+        "sellerCities",
+        "stock",
+        "stockEntries",
+        "stockLockDate",
+        "usersConfig"
+      ]
+    },
+    {
+      "file": "shared/supabase-client.js",
+      "bytes": 3814,
+      "lines": 144,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "shared/sync.js",
+      "bytes": 8788,
+      "lines": 296,
+      "imports": [
+        "shared/dom.js",
+        "shared/state.js",
+        "shared/users.js",
+        "shared/navigation.js",
+        "shared/supabase-client.js",
+        "shared/format.js",
+        "shared/change-set.js",
+        "shared/drafts.js"
+      ],
+      "stateKeys": [
+        "js",
+        "usersConfig"
+      ]
+    },
+    {
+      "file": "shared/users.js",
+      "bytes": 4048,
+      "lines": 129,
+      "imports": [
+        "shared/format.js",
+        "shared/state.js"
+      ],
+      "stateKeys": [
+        "js",
+        "usersConfig"
+      ]
+    },
+    {
+      "file": "startup.js",
+      "bytes": 885,
+      "lines": 29,
+      "imports": [],
+      "stateKeys": []
+    },
+    {
+      "file": "supabase-config.js",
+      "bytes": 263,
+      "lines": 7,
+      "imports": [],
+      "stateKeys": []
+    }
+  ]
+}

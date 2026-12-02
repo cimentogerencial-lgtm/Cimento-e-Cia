@@ -2,6 +2,7 @@ const storageKey = "cimentoSupabaseSession";
 let session = null;
 let refreshing = null;
 let ended = () => {};
+let sessionGeneration = 0;
 
 function settings() {
   const config = window.CIMENTO_SUPABASE;
@@ -39,6 +40,8 @@ async function request(path, { method = "GET", body, token } = {}) {
 }
 
 function setSession(value) {
+  sessionGeneration += 1;
+  refreshing = null;
   session = value;
   if (value) localStorage.setItem(storageKey, JSON.stringify(value));
   else localStorage.removeItem(storageKey);
@@ -52,25 +55,34 @@ export async function accessToken() {
   if (!session) throw new Error("Entre novamente para continuar.");
   if (session.expires_at > Date.now() / 1000 + 60) return session.access_token;
   if (!refreshing) {
-    refreshing = request("/auth/v1/token?grant_type=refresh_token", {
+    const generation = sessionGeneration;
+    const operation = request("/auth/v1/token?grant_type=refresh_token", {
       method: "POST",
       body: { refresh_token: session.refresh_token },
     })
       .then((value) => {
+        if (generation !== sessionGeneration)
+          throw new Error(
+            "A sessão foi alterada durante a renovação. Entre novamente.",
+          );
         value.expires_at = Date.now() / 1000 + value.expires_in;
         setSession(value);
         return value.access_token;
       })
       .catch((error) => {
-        if ([400, 401, 403].includes(error.status)) {
+        if (
+          generation === sessionGeneration &&
+          [400, 401, 403].includes(error.status)
+        ) {
           setSession(null);
           ended();
         }
         throw error;
       })
       .finally(() => {
-        refreshing = null;
+        if (refreshing === operation) refreshing = null;
       });
+    refreshing = operation;
   }
   return refreshing;
 }

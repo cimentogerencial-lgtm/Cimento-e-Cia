@@ -1,14 +1,7 @@
 import { normalizeSearch } from "./format.js";
 import { state } from "./state.js";
 
-export const users = [
-  { user: "ana", name: "Ana Luisa", role: "Gestao" },
-  { user: "camila", name: "Camila", role: "Vendas" },
-  { user: "tiago", name: "Tiago", role: "Estoque" },
-  { user: "laiz", name: "Laiz", role: "Financeiro" },
-  { user: "juliana", name: "Juliana", role: "Logistica" },
-  { user: "anderson", name: "Anderson", role: "Usuario" },
-];
+export const users = [];
 
 export const permissionModules = [
   { id: "dashboard", label: "Painel" },

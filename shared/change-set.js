@@ -17,6 +17,17 @@ const collectionKeys = new Set([
   "paymentRules",
 ]);
 
+export function captureChanges(state, baseline) {
+  const changes = {};
+  const serialized = {};
+  for (const [key, value] of Object.entries(state)) {
+    if (key === "usersConfig") continue;
+    serialized[key] = JSON.stringify(value);
+    if (serialized[key] !== baseline[key]) changes[key] = value;
+  }
+  return { changes, serialized };
+}
+
 export function buildWritePayload(changes, baseline) {
   const payload = {};
   for (const [key, value] of Object.entries(changes)) {

@@ -40,13 +40,9 @@ export function refreshCurrentUserLabel() {
   if (profile && currentSessionUser) showSystem(profile);
 }
 
-export function syncCurrentSessionPermissions() {
-  refreshCurrentUserLabel();
-}
-
-export async function saveUsersConfig() {
+export async function saveUsersConfig(profiles = users) {
   try {
-    const result = await saveProfiles(users);
+    const result = await saveProfiles(profiles);
     refreshCurrentUserLabel();
     return result;
   } catch (error) {

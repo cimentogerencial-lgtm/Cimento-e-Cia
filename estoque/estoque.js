@@ -3,7 +3,6 @@ import {
   renderStockEntries,
   reverseStockEntryAllocation,
   reverseStockEntryToAvailable,
-  updateInvoiceDistributionStatus,
 } from "./distribuicao.js";
 import {
   renderStockLedger,
@@ -243,69 +242,6 @@ export function productAvailableQty(product, locationValue) {
   if (!product) return 0;
   syncProductTotal(product);
   return Number(product.locations?.[normalizeLocation(locationValue)] || 0);
-}
-
-export function repairPendingOrderStockPostings() {
-  let repaired = false;
-  state.orders.forEach((order) => {
-    if (
-      order.directLoad ||
-      order.deliveryStatus === "Entregue" ||
-      !order.stockPosted
-    )
-      return;
-    changeOrderItemsStock(order, 1, "Reparo de baixa pendente");
-    order.stockPosted = false;
-    repaired = true;
-  });
-  if (repaired) saveState();
-}
-
-export function normalizeDirectLoadDeliveries() {
-  let changed = false;
-  state.orders.forEach((order) => {
-    if (!order.directLoad) return;
-    if (order.deliveryStatus !== "Entregue" || !order.stockPosted) {
-      order.deliveryStatus = "Entregue";
-      order.stockPosted = true;
-      changed = true;
-    }
-  });
-  if (changed) saveState();
-}
-
-export function migrateLegacyEntryAllocations() {
-  let changed = false;
-  state.stockEntries.forEach((entry) => {
-    if (entryAllocations(entry).length) return;
-    const orderId = entry.generatedOrderId || entry.linkedOrderId;
-    const order = orderId
-      ? state.orders.find((item) => item.id === orderId)
-      : null;
-    if (!order?.directLoad) return;
-    const oldLocation = stockLocations.includes(entry.location)
-      ? entry.location
-      : "";
-    const product = findStockProductForEntry(entry);
-    if (oldLocation && product) {
-      changeProductLocationQty(
-        product,
-        oldLocation,
-        -Number(entry.quantity || 0),
-      );
-    }
-    entry.location = "";
-    entry.distributionStarted = true;
-    entry.allocations.push({
-      id: `ALOC-LEGADO-${order.id}`,
-      type: "order",
-      orderId: order.id,
-      qty: Math.min(Number(order.qty || 0), Number(entry.quantity || 0)),
-    });
-    updateInvoiceDistributionStatus(entry);
-    changed = true;
-  });
-  if (changed) saveState();
 }
 
 export function changeProductLocationQty(product, locationValue, quantity) {

@@ -4,7 +4,14 @@ import { applyUsersConfig, users } from "./users.js";
 import { renderAll } from "./navigation.js";
 import { rpc } from "./supabase-client.js";
 import { normalizeSearch } from "./format.js";
-import { buildWritePayload } from "./change-set.js";
+import { buildWritePayload, captureChanges } from "./change-set.js";
+import { createDraftStore } from "./drafts.js";
+
+const drafts = createDraftStore(
+  localStorage,
+  sessionStorage,
+  crypto.randomUUID(),
+);
 
 export let cloudReady = false;
 let revision = null;
@@ -18,24 +25,17 @@ let mutationVersion = 0;
 let sessionGeneration = 0;
 let profile = null;
 let refreshing = false;
+let profileSaving = false;
 
 export function sellerCityKey(rule) {
   return `${normalizeSearch(rule?.city || "")}|${normalizeSearch(rule?.uf || "MG")}`;
 }
 
-function cacheKey() {
-  return "cimentoSupabaseDraft:" + userId;
-}
-
 export function persistStateLocally() {
   if (!userId || !cloudReady) return false;
   try {
-    const changes = {};
-    for (const [key, value] of Object.entries(state)) {
-      if (key !== "usersConfig" && JSON.stringify(value) !== baseline[key])
-        changes[key] = value;
-    }
-    localStorage.setItem(cacheKey(), JSON.stringify({ revision, changes }));
+    const { changes } = captureChanges(state, baseline);
+    drafts.write(userId, { revision, changes });
     return true;
   } catch {
     return false;
@@ -70,24 +70,38 @@ function clearError() {
   qs("#cloud-error-banner")?.remove();
 }
 
+function applyProfiles(result) {
+  users.splice(0, users.length);
+  applyUsersConfig(result.state.usersConfig || []);
+  state.usersConfig = structuredClone(result.state.usersConfig || []);
+  profile = result.profile;
+  window.dispatchEvent(
+    new CustomEvent("cimento-profile-updated", { detail: profile }),
+  );
+}
+
 function applyRemote(result) {
   if (!result.partial) {
     Object.keys(state).forEach((key) => delete state[key]);
     Object.assign(state, structuredClone(emptyStateTemplate));
   }
   Object.assign(state, result.state);
-  users.splice(0, users.length);
-  applyUsersConfig(result.state.usersConfig || []);
+  applyProfiles(result);
   revision = result.revision;
-  profile = result.profile;
   // Normalização de registros antigos ocorre após a leitura autenticada.
   initializeLocalState({ useCache: false, seedDefaults: false });
   baseline = Object.fromEntries(
     Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
   );
-  window.dispatchEvent(
-    new CustomEvent("cimento-profile-updated", { detail: profile }),
-  );
+}
+
+// Atualizar acessos nunca substitui pedidos/estoque editados durante a consulta.
+export async function refreshProfiles() {
+  const generation = sessionGeneration;
+  const result = await rpc("cimento_load");
+  if (generation !== sessionGeneration || !cloudReady) return false;
+  applyProfiles(result);
+  return true;
 }
 
 export async function initializeSync(authUser) {
@@ -101,7 +115,7 @@ export async function initializeSync(authUser) {
   cloudReady = true;
   let draft = null;
   try {
-    draft = JSON.parse(localStorage.getItem(cacheKey()) || "null");
+    draft = drafts.read(userId);
   } catch {
     /* Cache inválido não substitui a base. */
   }
@@ -109,16 +123,13 @@ export async function initializeSync(authUser) {
     Object.assign(state, draft.changes);
     pending = true;
     mutationVersion += 1;
+    persistStateLocally();
     showCloudError(
       "Há alterações locais ainda não enviadas. Salve para sincronizá-las.",
     );
   } else if (draft) {
     try {
-      localStorage.setItem(
-        cacheKey() + ":review:" + Date.now(),
-        JSON.stringify(draft),
-      );
-      localStorage.removeItem(cacheKey());
+      drafts.archive(userId, draft);
     } catch {
       stopSync();
       throw new Error(
@@ -135,7 +146,15 @@ export async function initializeSync(authUser) {
 }
 
 async function refreshSync() {
-  if (!cloudReady || pending || saving || refreshing || document.hidden) return;
+  if (
+    !cloudReady ||
+    pending ||
+    saving ||
+    profileSaving ||
+    refreshing ||
+    document.hidden
+  )
+    return;
   const generation = sessionGeneration;
   const requestedRevision = revision;
   refreshing = true;
@@ -148,6 +167,7 @@ async function refreshSync() {
       revision !== requestedRevision ||
       pending ||
       saving ||
+      profileSaving ||
       result.unchanged
     )
       return;
@@ -161,28 +181,26 @@ async function refreshSync() {
 }
 
 export async function saveStateToCloudNow() {
-  if (!cloudReady) return false;
+  if (!cloudReady || profileSaving) return false;
+  const generation = sessionGeneration;
   if (saving) {
     const successful = await saving;
-    if (!successful) return false;
+    if (!successful || generation !== sessionGeneration) return false;
     return pending ? saveStateToCloudNow() : true;
   }
   clearTimeout(timer);
-  const changes = {};
-  const serialized = {};
-  for (const [key, value] of Object.entries(state)) {
-    if (key === "usersConfig") continue;
-    serialized[key] = JSON.stringify(value);
-    if (serialized[key] !== baseline[key]) changes[key] = value;
-  }
+  const { changes, serialized } = captureChanges(state, baseline);
   if (!Object.keys(changes).length) {
     pending = false;
-    localStorage.removeItem(cacheKey());
+    try {
+      drafts.clear(userId);
+    } catch {
+      /* Cache indisponível. */
+    }
     return true;
   }
   const version = mutationVersion;
-  const generation = sessionGeneration;
-  const draftKey = cacheKey();
+  const draftUserId = userId;
   // Captura imutável para mudanças feitas enquanto a requisição está em andamento.
   const payload = JSON.parse(
     JSON.stringify(buildWritePayload(changes, baseline)),
@@ -198,10 +216,17 @@ export async function saveStateToCloudNow() {
       Object.assign(baseline, serialized);
       pending = version !== mutationVersion;
       if (pending) persistStateLocally();
-      else localStorage.removeItem(draftKey);
+      else {
+        try {
+          drafts.clear(draftUserId);
+        } catch {
+          /* Gravação confirmada. */
+        }
+      }
       clearError();
       return true;
     } catch (error) {
+      if (generation !== sessionGeneration) return false;
       pending = true;
       const cached = persistStateLocally();
       showCloudError(
@@ -215,24 +240,39 @@ export async function saveStateToCloudNow() {
       return false;
     }
   })();
-  const result = await saving;
-  saving = null;
-  if (result && pending) {
-    clearTimeout(timer);
-    timer = setTimeout(saveStateToCloudNow, 100);
-  }
+  const operation = saving;
+  const result = await operation;
+  if (generation !== sessionGeneration) return false;
+  if (saving === operation) saving = null;
+  // Quem aguarda uma confirmação (por exemplo, logout) aguarda todas as edições.
+  if (result && pending) return saveStateToCloudNow();
   return result;
 }
 
 export async function saveProfiles(profiles) {
-  if (saving || pending) {
-    if (!(await saveStateToCloudNow())) return false;
+  const generation = sessionGeneration;
+  const snapshot = structuredClone(profiles);
+  if (profileSaving)
+    throw new Error("Aguarde o salvamento dos acessos em andamento.");
+  if (!(await saveStateToCloudNow())) return false;
+  if (generation !== sessionGeneration || profileSaving) return false;
+  profileSaving = true;
+  try {
+    const next = await rpc("cimento_save_profiles", {
+      p_profiles: snapshot,
+      p_expected_revision: revision,
+    });
+    if (generation !== sessionGeneration) return false;
+    revision = next;
+    if (pending) persistStateLocally();
+    await refreshProfiles();
+    return generation === sessionGeneration;
+  } finally {
+    if (generation === sessionGeneration) {
+      profileSaving = false;
+      if (pending) timer = setTimeout(saveStateToCloudNow, 100);
+    }
   }
-  await rpc("cimento_save_profiles", { p_profiles: profiles });
-  const result = await rpc("cimento_load");
-  applyRemote(result);
-  renderAll();
-  return true;
 }
 
 export function stopSync() {
@@ -240,6 +280,8 @@ export function stopSync() {
   clearInterval(pollTimer);
   sessionGeneration += 1;
   refreshing = false;
+  profileSaving = false;
+  saving = null;
   cloudReady = false;
   pending = false;
   revision = null;
@@ -247,7 +289,7 @@ export function stopSync() {
 }
 
 window.addEventListener("beforeunload", (event) => {
-  if (!pending && !saving) return;
+  if (!pending && !saving && !profileSaving) return;
   event.preventDefault();
   event.returnValue = "";
 });

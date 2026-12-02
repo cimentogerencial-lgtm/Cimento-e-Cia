@@ -7,7 +7,6 @@ import {
 import { renderCustomerOptions } from "../pedidos/formulario.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
-  persistStateLocally,
   saveState,
   saveStateToCloudNow,
   showCloudError,

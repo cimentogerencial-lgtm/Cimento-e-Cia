@@ -1,5 +1,5 @@
 import { createAccount } from "../shared/supabase-client.js";
-import { initializeSync } from "../shared/sync.js";
+import { refreshProfiles } from "../shared/sync.js";
 import { customerCityText } from "../clientes/clientes.js";
 import {
   getLoggedUser,
@@ -37,6 +37,8 @@ import {
   users,
 } from "../shared/users.js";
 
+let savingAccess = false;
+
 export function renderUsersSettings() {
   qs("#users-settings-count").textContent = `${users.length} acessos`;
   qs("#users-settings-table").innerHTML = users
@@ -57,8 +59,15 @@ export function renderUsersSettings() {
 async function createAccessUser(name, email, password, role) {
   try {
     if (!(await saveStateToCloudNow())) return false;
-    await createAccount({ name, email: String(email || "").trim().toLowerCase(), password, role });
-    await initializeSync({ id: getLoggedUser().authId });
+    await createAccount({
+      name,
+      email: String(email || "")
+        .trim()
+        .toLowerCase(),
+      password,
+      role,
+    });
+    await refreshProfiles();
     renderUsersSettings();
     showToast("Usuário cadastrado com sucesso.");
     return true;
@@ -736,6 +745,8 @@ export function bindSettingsEvents() {
   });
   qs("#new-user-form").addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (savingAccess) return;
+    savingAccess = true;
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
     button.disabled = true;
@@ -746,13 +757,15 @@ export function bindSettingsEvents() {
       qs("#new-user-role").value,
     );
     button.disabled = false;
+    savingAccess = false;
     if (created) form.reset();
   });
   qs("#users-settings-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-user]");
-    if (!button) return;
+    if (!button || savingAccess) return;
     const user = users.find((item) => item.user === button.dataset.saveUser);
     if (!user) return;
+    savingAccess = true;
 
     const nameInput = qs(`[data-config-name="${user.user}"]`);
     const roleInput = qs(`[data-config-role="${user.user}"]`);
@@ -765,7 +778,8 @@ export function bindSettingsEvents() {
         : permissionsForUser(user);
     user.updatedAt = new Date().toISOString();
 
-    const cloudSaved = await saveUsersConfig();
+    const cloudSaved = await saveUsersConfig([user]);
+    savingAccess = false;
     refreshCurrentUserLabel();
     if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
@@ -777,11 +791,12 @@ export function bindSettingsEvents() {
   });
   qs("#user-permissions-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-permissions]");
-    if (!button) return;
+    if (!button || savingAccess) return;
     const user = users.find(
       (item) => item.user === button.dataset.savePermissions,
     );
     if (!user) return;
+    savingAccess = true;
     user.permissions = defaultPermissions();
     permissionModules.forEach((module) => {
       const checkbox = qs(
@@ -790,7 +805,8 @@ export function bindSettingsEvents() {
       user.permissions[module.id] = Boolean(checkbox?.checked);
     });
     user.updatedAt = new Date().toISOString();
-    const cloudSaved = await saveUsersConfig();
+    const cloudSaved = await saveUsersConfig([user]);
+    savingAccess = false;
     refreshCurrentUserLabel();
     applyUserPermissions(getLoggedUser());
     if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
