@@ -1,47 +1,14 @@
-import { renderCustomers } from "../clientes/clientes.js";
-import {
-  renderConfigOrders,
-  renderCustomerSalespersonOptions,
-  renderDriverOptions,
-  renderDriversSettings,
-  renderSalespeopleSettings,
-  renderSellerCitiesSettings,
-  renderUsersSettings,
-} from "../configuracoes/configuracoes.js";
-import {
-  renderDashboard,
-  renderDashboardLockSettings,
-} from "../dashboard/dashboard.js";
-import { renderStock, renderStockLockSettings } from "../estoque/estoque.js";
-import {
-  renderManualStockSettings,
-  renderStockAdjustmentOptions,
-} from "../estoque/movimentacoes.js";
-import {
-  renderFinancialAccounts,
-  renderReceivables,
-} from "../financeiro/financeiro.js";
-import { renderFreights, renderFreightSettings } from "../fretes/fretes.js";
-import { getLoggedUser } from "../login/login.js";
-import { renderLogistics } from "../logistica/logistica.js";
-import { renderNotes } from "../notas/notas.js";
-import {
-  renderCustomerOptions,
-  renderSaleProductOptions,
-} from "../pedidos/formulario.js";
-import { renderOrders } from "../pedidos/pedidos.js";
-import { renderProducts } from "../produtos/produtos.js";
-import {
-  renderSalesReport,
-  renderWeightedAverageReport,
-} from "../relatorios/relatorios.js";
 import { qs, qsa, showToast } from "./dom.js";
 import { refreshToday } from "./format.js";
-import {
-  renderPaymentMethods,
-  renderPaymentRulesSettings,
-} from "./payments.js";
 import { permissionsForUser } from "./users.js";
+import { getLoggedUser } from "./session.js";
+
+let renderActiveView;
+let renderCommonFastParts;
+export function configureNavigation({ renderView, renderCommon }) {
+  renderActiveView = renderView;
+  renderCommonFastParts = renderCommon;
+}
 
 let activeViewId = "dashboard";
 
@@ -82,67 +49,6 @@ export function applyUserPermissions(user) {
     const nextButton = qsa(".nav-item").find((button) => !button.hidden);
     if (nextButton) nextButton.click();
   }
-}
-
-function renderActiveView(viewId = activeViewId) {
-  switch (viewId) {
-    case "dashboard":
-      renderDashboard();
-      break;
-    case "estoque":
-      renderStock();
-      break;
-    case "clientes":
-      renderCustomers();
-      break;
-    case "produtos":
-      renderProducts();
-      break;
-    case "pedidos":
-      renderOrders();
-      break;
-    case "logistica":
-      renderLogistics();
-      break;
-    case "fretes":
-      renderFreights();
-      break;
-    case "financeiro":
-      renderReceivables();
-      renderFinancialAccounts();
-      break;
-    case "relatorios":
-      renderSalesReport();
-      renderWeightedAverageReport();
-      break;
-    case "notas":
-      renderNotes();
-      break;
-    case "configuracoes":
-      renderDashboardLockSettings();
-      renderSalespeopleSettings();
-      renderDriversSettings();
-      renderSellerCitiesSettings();
-      renderPaymentRulesSettings();
-      renderFreightSettings();
-      renderPaymentMethods();
-      renderUsersSettings();
-      renderConfigOrders();
-      renderStockAdjustmentOptions();
-      renderStockLockSettings();
-      renderManualStockSettings();
-      break;
-    default:
-      renderDashboard();
-  }
-}
-
-function renderCommonFastParts() {
-  renderCustomerOptions();
-  renderSaleProductOptions();
-  renderCustomerSalespersonOptions();
-  renderPaymentMethods();
-  renderDriverOptions();
 }
 
 export function renderAll() {

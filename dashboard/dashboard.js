@@ -1,16 +1,25 @@
-import { cleanDriverName } from "../configuracoes/configuracoes.js";
+import {
+  isInvoiceStockEntry,
+  dailyLoadPrimaryEntry,
+  isWarehouseLoadOrder,
+  warehouseOrderPanelDate,
+  buildDailyLoadGroups,
+  hasDailyLoadSlot,
+  dailyLoadGroupId,
+} from "./cargas.js";
+import { cleanDriverName } from "../configuracoes/regras.js";
 import {
   entryAllocations,
   entryRemainingQuantity,
-} from "../estoque/distribuicao.js";
-import { stockLocations } from "../estoque/estoque.js";
-import { receivableBalance } from "../financeiro/financeiro.js";
-import { cleanOvNumber } from "../notas/notas.js";
+} from "../estoque/quantidades.js";
+import { stockLocations } from "../estoque/regras.js";
+import { receivableBalance } from "../financeiro/regras.js";
+import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
 import { saveState } from "../shared/sync.js";
 import { formatQty, money, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 export function renderDashboard() {
   const openSales = state.receivables.reduce(
@@ -28,17 +37,6 @@ export function renderDashboard() {
   if (financeOverdue) financeOverdue.textContent = money.format(overdue);
 
   renderDailyLoadBoard();
-}
-
-export function isInvoiceStockEntry(entry) {
-  const invoice = String(entry.invoice || "");
-  return (
-    invoice &&
-    invoice !== "CADASTRO" &&
-    !invoice.startsWith("AJ-") &&
-    !invoice.startsWith("MAN-") &&
-    !invoice.startsWith("TR-")
-  );
 }
 
 function dailyLoadCardClass(load) {
@@ -63,10 +61,6 @@ function dailyLoadCardClass(load) {
   if (isWarehouseOrder) return "stock";
   if (hasLocation) return "stock";
   return "issue";
-}
-
-export function dailyLoadPrimaryEntry(load) {
-  return load?.entries?.[0] || load;
 }
 
 function dailyLoadDriverKey(entry) {
@@ -96,26 +90,6 @@ function assignDailyLoadEntry(
     return true;
   }
   return false;
-}
-
-function hasDailyLoadSlot(entry) {
-  return (
-    entry.dailyLoadSlot !== "" &&
-    entry.dailyLoadSlot !== undefined &&
-    entry.dailyLoadSlot !== null
-  );
-}
-
-function dailyLoadGroupId(entry) {
-  if (entry.isWarehouseOrder) return entry.id;
-  return [
-    "nota",
-    entry.invoice || "",
-    normalizeSearch(entry.supplier || ""),
-    cleanOvNumber(entry.factoryOrder) ||
-      normalizeSearch(entry.factoryOrder || ""),
-    normalizeSearch(cleanDriverName(entry.loadedBy)),
-  ].join("|");
 }
 
 function dailyLoadDestinationLabels(load) {
@@ -148,59 +122,6 @@ function dailyLoadDestinationLabels(load) {
   if (stockLocations.includes(entry.location))
     return [`Estoque ${entry.location}`];
   return ["Sem destino"];
-}
-
-export function isWarehouseLoadOrder(order) {
-  return (
-    !order.directLoad &&
-    stockLocations.includes(order.stockLocation) &&
-    Boolean(cleanDriverName(order.driver))
-  );
-}
-
-export function warehouseOrderPanelDate(order) {
-  return order.panelDate || order.deliveryForecast || order.date;
-}
-
-export function buildDailyLoadGroups(entries) {
-  const groups = new Map();
-  entries.forEach((entry) => {
-    const groupId = dailyLoadGroupId(entry);
-    if (!groups.has(groupId)) {
-      groups.set(groupId, {
-        id: groupId,
-        entries: [],
-        date: entry.date,
-        panelDate: entry.panelDate,
-        issueDateTime: entry.issueDateTime,
-        importedAt: entry.importedAt,
-        invoice: entry.invoice,
-        factoryOrder: entry.factoryOrder,
-        generatedOrderId: entry.generatedOrderId,
-        linkedOrderId: entry.linkedOrderId,
-        loadedBy: entry.loadedBy,
-        location: entry.location,
-        supplier: entry.supplier,
-        dailyLoadSlot: entry.dailyLoadSlot,
-      });
-    }
-    groups.get(groupId).entries.push(entry);
-  });
-  return Array.from(groups.values()).map((group) => {
-    const firstWithSlot = group.entries.find((entry) =>
-      hasDailyLoadSlot(entry),
-    );
-    group.dailyLoadSlot = firstWithSlot?.dailyLoadSlot ?? group.dailyLoadSlot;
-    group.products = group.entries.map(
-      (entry) =>
-        `${entry.product || "-"} (${formatQty(Number(entry.quantity || 0))})`,
-    );
-    group.quantity = group.entries.reduce(
-      (sum, entry) => sum + Number(entry.quantity || 0),
-      0,
-    );
-    return group;
-  });
 }
 
 function organizeDailyLoadSlots(entries) {

@@ -1,23 +1,14 @@
-import { customerCityText, destinationCity } from "../clientes/clientes.js";
-import { cleanDriverName } from "../configuracoes/configuracoes.js";
-import {
-  renderInvoiceDestinationsSummary,
-  updateInvoiceDistributionStatus,
-} from "../estoque/distribuicao.js";
-import {
-  changeOrderItemsStock,
-  normalizeLocation,
-} from "../estoque/estoque.js";
+import { orderItems } from "./regras.js";
+import { cleanDriverName } from "../configuracoes/regras.js";
+import { renderInvoiceDestinationsSummary } from "../estoque/distribuicao.js";
+import { updateInvoiceDistributionStatus } from "../estoque/alocacoes.js";
+import { changeOrderItemsStock, normalizeLocation } from "../estoque/regras.js";
 import {
   orderFinancialStatus,
   orderHasFinancialPayment,
-} from "../financeiro/financeiro.js";
-import { getLoggedUser } from "../login/login.js";
-import {
-  saleExtraItemDrafts,
-  startEditOrder,
-  syncSaleExtraItemDrafts,
-} from "./formulario.js";
+} from "../financeiro/regras.js";
+import { getLoggedUser } from "../shared/session.js";
+import { startEditOrder } from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/sync.js";
 import {
@@ -33,36 +24,12 @@ import {
   today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 export const invoiceOrderFilter = {
   orderIds: [],
   entryId: "",
 };
-
-export function orderItems(order) {
-  if (Array.isArray(order?.items) && order.items.length) return order.items;
-  if (Array.isArray(order?.directLoadItems) && order.directLoadItems.length) {
-    return order.directLoadItems.map((item) => ({
-      productId: item.productId || "",
-      product: item.product,
-      qty: Number(item.qty || 0),
-      price: Number(item.price || 0),
-      value: Number(item.value || 0),
-      stockLocation: order.stockLocation || "",
-    }));
-  }
-  return [
-    {
-      productId: order?.productId || "",
-      product: order?.product || "",
-      qty: Number(order?.qty || 0),
-      price: Number(order?.price || 0),
-      value: Number(order?.value || 0),
-      stockLocation: order?.stockLocation || "",
-    },
-  ];
-}
 
 export function orderItemsHtml(order) {
   return orderItems(order)
@@ -71,39 +38,6 @@ export function orderItemsHtml(order) {
         `${escapeHtml(item.product || "-")} <small>${formatQty(item.qty)}</small>`,
     )
     .join("<br>");
-}
-
-export function buildStandardOrderItems(
-  mainProduct,
-  mainQty,
-  mainPrice,
-  stockLocation,
-) {
-  syncSaleExtraItemDrafts();
-  const items = [
-    {
-      productId: mainProduct.id,
-      product: mainProduct.product,
-      qty: Number(mainQty || 0),
-      price: Number(mainPrice || 0),
-      stockLocation,
-    },
-  ];
-  saleExtraItemDrafts.forEach((draft) => {
-    const product = state.stock.find((item) => item.id === draft.productId);
-    if (!product) return;
-    items.push({
-      productId: product.id,
-      product: product.product,
-      qty: Number(draft.qty || 0),
-      price: Number(draft.price || 0),
-      stockLocation,
-    });
-  });
-  return items.map((item) => ({
-    ...item,
-    value: Number(item.qty || 0) * Number(item.price || 0),
-  }));
 }
 
 export function renderOrders() {
@@ -178,64 +112,6 @@ function formatOrderPrintDateTime(order) {
     order?.issuedAt || order?.createdAt || order?.updatedAt || "",
   );
   return time ? `${date} ${time}` : date;
-}
-
-export function orderStockDate(order) {
-  return order?.deliveryForecast || order?.date || today;
-}
-
-function customerFromOrder(order) {
-  const cleanDoc = cleanDocument(order.customerDoc || order.document || "");
-  if (cleanDoc) {
-    const byDocument = state.customers.find(
-      (customer) => cleanDocument(customer.document) === cleanDoc,
-    );
-    if (byDocument) return byDocument;
-  }
-  const orderName = normalizeSearch(order.customer || "");
-  return (
-    state.customers.find(
-      (customer) => normalizeSearch(customer.name || "") === orderName,
-    ) || null
-  );
-}
-
-export function cityFromOrder(order) {
-  const customer = customerFromOrder(order);
-  const customerCity = customer ? customerCityText(customer) : "";
-  if (customerCity) return customerCity;
-  const city = destinationCity(customer, order.address || "");
-  return city && city !== "-"
-    ? city.replace(/\s*\/\s*[A-Z]{2}$/i, "")
-    : "NAO INFORMADO";
-}
-
-export function nextOrderId(prefix = "PV") {
-  const usedOrderIds = state.orders.map((order) => order.id).filter(Boolean);
-  const deletedOrderIds = (state.deletedOrders || [])
-    .map((record) => record.orderId || record.id)
-    .filter(Boolean);
-  const reusableId = (state.reusableOrderIds || [])
-    .filter((id) =>
-      String(id || "")
-        .toUpperCase()
-        .startsWith(`${prefix.toUpperCase()}-`),
-    )
-    .filter((id) => !usedOrderIds.includes(id))
-    .filter((id) => !deletedOrderIds.includes(id))
-    .sort(
-      (a, b) =>
-        Number(String(a).split("-").pop()) - Number(String(b).split("-").pop()),
-    )[0];
-  if (reusableId) return reusableId;
-  const orderIdsForSequence = [...usedOrderIds, ...deletedOrderIds];
-  const maxNumber = orderIdsForSequence.reduce((max, orderId) => {
-    const id = String(orderId || "");
-    if (!/^PVN?-\d+$/i.test(id)) return max;
-    const number = Number(id.split("-").pop());
-    return Number.isFinite(number) ? Math.max(max, number) : max;
-  }, 0);
-  return `${prefix}-${String(maxNumber + 1).padStart(2, "0")}`;
 }
 
 export function deleteOrder(orderId, reasonValue = "") {

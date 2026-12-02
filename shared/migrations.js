@@ -1,7 +1,7 @@
-import { customerCityText } from "../clientes/clientes.js";
+import { customerCityText } from "../clientes/consulta.js";
 import { persistStateLocally } from "./sync.js";
 import { normalizeSearch, plainCustomerText } from "./format.js";
-import { state } from "./state.js";
+import { state } from "./store.js";
 
 export function applyDefaultSellerCitiesIfNeeded() {
   const version = "seller-cities-edmilson-edson-2026-06-19-v2";

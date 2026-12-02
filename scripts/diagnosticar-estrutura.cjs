@@ -6,7 +6,12 @@ const vm = require("node:vm");
 async function main() {
   const root = path.resolve(__dirname, "..");
   const files = (await fs.readdir(root, { recursive: true }))
-    .filter((file) => file.endsWith(".js") && !file.startsWith(".git"))
+    .filter(
+      (file) =>
+        file.endsWith(".js") &&
+        !file.startsWith(".git") &&
+        !file.startsWith("node_modules"),
+    )
     .sort();
   const modules = new Map();
   const records = [];
@@ -91,6 +96,10 @@ async function main() {
   console.log(
     "Mapa de dependências e referências ao estado: docs/estrutura-modulos.json",
   );
+  if (cycles.length)
+    throw new Error(
+      "Dependência circular detectada. Consulte cyclicGroups no mapa.",
+    );
 }
 
 main().catch((error) => {

@@ -1,5 +1,5 @@
 import { normalizeSearch } from "./format.js";
-import { state } from "./state.js";
+import { state } from "./store.js";
 
 export const users = [];
 

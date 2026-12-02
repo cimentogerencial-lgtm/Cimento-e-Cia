@@ -1,52 +1,47 @@
+import { applyPreparedOrderEdit } from "./edicao.js";
+import { postPreparedOrder } from "./emissao.js";
+import { fetchCnpjData, upsertCustomer } from "../clientes/cadastro.js";
 import {
   customerSearchOptions,
-  fetchCnpjData,
   findCustomer,
   findCustomerByTerm,
-  upsertCustomer,
-} from "../clientes/clientes.js";
+} from "../clientes/consulta.js";
+import { salespersonOptions } from "../configuracoes/opcoes.js";
 import {
   cleanDriverName,
   linkedCustomerSalesperson,
   normalizeSalespersonName,
-  salespersonOptions,
-} from "../configuracoes/configuracoes.js";
+} from "../configuracoes/regras.js";
 import {
-  beginEntryDistribution,
   createDirectOrderFromEntry,
   createDirectOrderFromEntryGroup,
   currentDirectLoadEntries,
   directLoadGroupedItems,
   directLoadGroupedRows,
   directLoadStockDestination,
-  entryAllocations,
-  entryRemainingQuantity,
   renderDirectLoadItems,
   sendDirectLoadQuantityToStock,
   setSaleProductLocked,
   showDirectLoadInfo,
   updateDirectLoadDestinationMode,
-  updateInvoiceDistributionStatus,
-} from "../estoque/distribuicao.js";
+} from "./carga-direta.js";
 import {
-  changeOrderItemsStock,
+  entryAllocations,
+  entryRemainingQuantity,
+} from "../estoque/quantidades.js";
+import {
   findStockProductByName,
   findStockProductForEntry,
   hasStockForOrderItems,
-  makeEmptyLocations,
   normalizeLocation,
   productAvailableQty,
   stockLocations,
-  syncProductTotal,
-} from "../estoque/estoque.js";
-import { syncProductBalanceFromLedger } from "../estoque/movimentacoes.js";
-import {
-  buildReceivablesForOrder,
-  orderHasFinancialPayment,
-  replaceOpenReceivablesForOrder,
-} from "../financeiro/financeiro.js";
-import { getLoggedUser, showLogin } from "../login/login.js";
-import { buildStandardOrderItems, nextOrderId, orderItems } from "./pedidos.js";
+} from "../estoque/regras.js";
+import { syncProductBalanceFromLedger } from "../estoque/razao.js";
+import { orderHasFinancialPayment } from "../financeiro/regras.js";
+import { showLogin } from "../login/login.js";
+import { getLoggedUser } from "../shared/session.js";
+import { buildStandardOrderItems, nextOrderId, orderItems } from "./regras.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
   saveState,
@@ -72,7 +67,7 @@ import {
   renderPaymentTerms,
   resolvePaymentRule,
 } from "../shared/payments.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 export let editingOrderId = "";
 
@@ -693,7 +688,7 @@ async function handleSale(event) {
     }
     const distributionActive = Boolean(
       distributionDraft.enabled ||
-        sourceEntryGroup.some((entry) => entry.distributionStarted),
+      sourceEntryGroup.some((entry) => entry.distributionStarted),
     );
     const partialWithoutDistribution =
       !distributionActive &&
@@ -721,8 +716,15 @@ async function handleSale(event) {
     );
     return;
   }
+  syncSaleExtraItemDrafts();
   const standardOrderItems = !isDirectLoad
-    ? buildStandardOrderItems(product, qty, price, stockLocation)
+    ? buildStandardOrderItems(
+        product,
+        qty,
+        price,
+        stockLocation,
+        saleExtraItemDrafts,
+      )
     : [];
   if (standardOrderItems.length) {
     if (
@@ -779,39 +781,16 @@ async function handleSale(event) {
     return;
   }
   if (!isDirectLoad) {
-    const currentOrder = editingOrderId
-      ? state.orders.find((item) => item.id === editingOrderId)
-      : null;
-    const currentOrderQty =
-      currentOrder &&
-      currentOrder.stockPosted &&
-      !currentOrder.directLoad &&
-      currentOrder.productId === product.id &&
-      normalizeLocation(currentOrder.stockLocation) === stockLocation
-        ? Number(currentOrder.qty || 0)
-        : 0;
-    const availableQty =
-      productAvailableQty(product, stockLocation) + currentOrderQty;
-    if (availableQty <= 0 || qty > availableQty) {
+    const stockCheck = hasStockForOrderItems(
+      standardOrderItems,
+      stockLocation,
+      { creditOrder: editingOrder },
+    );
+    if (!stockCheck.ok) {
       showToast(
-        `Estoque insuficiente em ${stockLocation}. Saldo disponivel: ${formatQty(availableQty)}.`,
+        `Estoque insuficiente em ${stockLocation}. Saldo disponivel para ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
       );
       return;
-    }
-  }
-
-  if (!isDirectLoad && standardOrderItems.length > 1) {
-    for (const item of standardOrderItems.slice(1)) {
-      const itemProduct = state.stock.find(
-        (stockItem) => stockItem.id === item.productId,
-      );
-      const availableQty = productAvailableQty(itemProduct, stockLocation);
-      if (availableQty <= 0 || item.qty > availableQty) {
-        showToast(
-          `Estoque insuficiente em ${stockLocation}. Saldo disponivel para ${item.product || "produto"}: ${formatQty(availableQty)}.`,
-        );
-        return;
-      }
     }
     qty = standardOrderItems.reduce((sum, item) => sum + item.qty, 0);
   }
@@ -916,97 +895,33 @@ async function handleSale(event) {
       return;
     }
 
-    const editingDirectLoad = Boolean(order.directLoad || order.sourceEntryId);
-    const originalDirectItems = editingDirectLoad ? orderItems(order) : [];
-    const originalDirectProductId = order.productId;
-    const originalDirectProduct = order.product;
-    const originalDirectLoadItems = Array.isArray(order.directLoadItems)
-      ? order.directLoadItems.map((item) => ({ ...item }))
-      : [];
-
-    const wasDelivered = order.stockPosted;
-    if (wasDelivered && !order.directLoad)
-      changeOrderItemsStock(order, 1, "Estorno de ajuste de pedido");
-
-    if (wasDelivered) {
-      if (!order.directLoad) {
-        const stockCheck = hasStockForOrderItems(
-          standardOrderItems,
-          stockLocation,
-        );
-        if (!stockCheck.ok) {
-          changeOrderItemsStock(order, -1, "Reaplicacao de pedido");
-          showToast(
-            `Estoque insuficiente para salvar pedido entregue. Saldo de ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
-          );
-          return;
-        }
-      }
-      if (!order.directLoad) {
-        const updatedStockOrder = {
-          ...order,
-          items: standardOrderItems,
-          stockLocation,
-        };
-        changeOrderItemsStock(updatedStockOrder, -1, "Ajuste de pedido");
-      }
-    }
-
-    order.customerDoc = customer.document;
-    order.customer = customer.name;
-    order.address = customer.address;
-    order.phone = customer.phone;
-    if (editingDirectLoad) {
-      const directValue = qty * price;
-      order.productId = originalDirectProductId || product.id;
-      order.product = originalDirectProduct || product.product;
-      order.qty = qty;
-      order.price = price;
-      order.value = directValue;
-      if (originalDirectItems.length === 1) {
-        order.items = [
-          {
-            ...originalDirectItems[0],
-            qty,
-            price,
-            value: directValue,
-          },
-        ];
-      } else if (originalDirectItems.length > 1) {
-        order.items = order.items || [];
-      } else {
-        order.items = [];
-      }
-      order.directLoadItems = originalDirectLoadItems;
-    } else {
-      order.productId = product.id;
-      order.product = standardProductsLabel || product.product;
-      order.qty = qty;
-      order.price = orderUnitPrice;
-      order.value = value;
-      order.items = standardOrderItems;
-    }
-    order.payment = orderPayment;
-    order.paymentTerm = orderPaymentTerm;
-    order.salesperson = orderSalesperson;
-    order.driver = driver;
-    order.freightType = freightType;
-    order.pickupOrder = pickupOrder;
-    order.observation = observation;
-    order.stockLocation = editingDirectLoad
-      ? order.stockLocation
-      : stockLocation;
-    order.updatedAt = new Date().toISOString();
-
-    if (order.directLoad && sourceEntry) {
-      const allocation = entryAllocations(sourceEntry).find(
-        (item) => item.orderId === order.id,
+    const result = applyPreparedOrderEdit(order, {
+      customer,
+      product,
+      qty,
+      price,
+      standardOrderItems,
+      standardProductsLabel,
+      stockLocation,
+      orderUnitPrice,
+      value,
+      orderPayment,
+      orderPaymentTerm,
+      orderSalesperson,
+      driver,
+      freightType,
+      pickupOrder,
+      observation,
+      sourceEntry,
+    });
+    if (!result.ok) {
+      showToast(
+        result.reason === "stock"
+          ? `Estoque insuficiente para salvar pedido entregue. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`
+          : "Pedido bloqueado: existe uma baixa financeira registrada.",
       );
-      if (allocation) allocation.qty = qty;
-      updateInvoiceDistributionStatus(sourceEntry);
+      return;
     }
-
-    replaceOpenReceivablesForOrder(order);
 
     if (documentValue && customer) {
       customer.salesperson = orderSalesperson || customer.salesperson || "";
@@ -1076,60 +991,13 @@ async function handleSale(event) {
     sellerName: loggedUser.name,
     sellerRole: loggedUser.role,
   };
-  state.orders.unshift(order);
-  if (!isDirectLoad) {
-    product.locations = product.locations || makeEmptyLocations();
-    product.locations[stockLocation] = stockQtyBeforeOrder;
-    syncProductTotal(product);
-    order.stockPosted = false;
-    order.deliveryStatus = "Pedido";
-  }
-  if (sourceEntry) {
-    const allocationEntries = sourceEntryGroup.length
-      ? sourceEntryGroup
-      : [sourceEntry];
-    const groupedItemByEntryId = new Map(
-      groupedDirectItems.map((item) => [item.sourceEntryId, item]),
-    );
-    allocationEntries.forEach((entry) => {
-      const allocationQty = groupedItemByEntryId.has(entry.id)
-        ? Number(groupedItemByEntryId.get(entry.id).qty || 0)
-        : sourceEntryGroup.length
-          ? entryRemainingQuantity(entry)
-          : Math.min(qty, entryRemainingQuantity(entry));
-      if (allocationQty <= 0.009) return;
-      beginEntryDistribution(entry);
-      entryAllocations(entry).push({
-        id: `ALOC-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-        type: "order",
-        orderId: id,
-        qty: allocationQty,
-        customer: order.customer,
-        customerDoc: order.customerDoc,
-        sourceEntryId: entry.id,
-        sourceInvoice: entry.invoice || "",
-        sourceFactoryOrder: entry.factoryOrder || "",
-        product: entry.product || "",
-        createdAt: new Date().toISOString(),
-      });
-      entry.generatedOrderId = id;
-      entry.linkedOrderId = id;
-      state.notes.forEach((note) => {
-        if (
-          note.number === entry.invoice &&
-          normalizeSearch(note.supplier) === normalizeSearch(entry.supplier)
-        ) {
-          note.linkedOrderIds = Array.isArray(note.linkedOrderIds)
-            ? note.linkedOrderIds
-            : [];
-          if (!note.linkedOrderIds.includes(id)) note.linkedOrderIds.push(id);
-          note.linkedOrderId = id;
-        }
-      });
-      updateInvoiceDistributionStatus(entry);
-    });
-  }
-  state.receivables.unshift(...buildReceivablesForOrder(order));
+  postPreparedOrder(order, {
+    product,
+    stockQtyBeforeOrder,
+    sourceEntry,
+    sourceEntryGroup,
+    groupedDirectItems,
+  });
   const remainingGroupEntryIds = sourceEntryGroup.length
     ? sourceEntryGroup
         .filter((entry) => entryRemainingQuantity(entry) > 0.009)
@@ -1143,7 +1011,7 @@ async function handleSale(event) {
       : 0;
   const hasPendingDirectDistribution = Boolean(
     (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
-      directRemaining > 0.009,
+    directRemaining > 0.009,
   );
   if (isDirectLoad) {
     order.distributionPending = hasPendingDirectDistribution;

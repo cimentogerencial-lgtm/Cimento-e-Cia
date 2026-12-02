@@ -1,5 +1,5 @@
-import { findCustomer, findCustomerByTerm } from "../clientes/clientes.js";
-import { canonicalPaymentMethod } from "../configuracoes/configuracoes.js";
+import { findCustomer, findCustomerByTerm } from "../clientes/consulta.js";
+import { canonicalPaymentMethod } from "../configuracoes/regras.js";
 import { qs, qsa, showToast } from "./dom.js";
 import { persistStateLocally, saveState } from "./sync.js";
 import {
@@ -10,7 +10,7 @@ import {
   plainCustomerText,
 } from "./format.js";
 import { renderAll } from "./navigation.js";
-import { state } from "./state.js";
+import { state } from "./store.js";
 
 export function renderPaymentMethods() {
   const options = state.paymentMethods

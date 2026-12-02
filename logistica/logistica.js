@@ -1,18 +1,11 @@
+import { transitionOrderStage } from "./regras.js";
+import { assertStockDateUnlocked } from "../estoque/guards.js";
 import {
   cleanDriverOptions,
   driverFirstName,
-} from "../configuracoes/configuracoes.js";
-import {
-  assertStockDateUnlocked,
-  changeOrderItemsStock,
-  hasStockForOrderItems,
-  normalizeLocation,
-} from "../estoque/estoque.js";
-import {
-  orderItems,
-  orderItemsHtml,
-  orderStockDate,
-} from "../pedidos/pedidos.js";
+} from "../configuracoes/regras.js";
+import { orderItemsHtml } from "../pedidos/pedidos.js";
+import { orderStockDate } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
 import {
   saveState,
@@ -27,7 +20,7 @@ import {
   today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 export function renderLogistics() {
   const startDateInput = qs("#logistics-date-start-filter");
@@ -96,81 +89,40 @@ export function renderLogistics() {
 async function updateOrderStage(orderId, nextStage) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
-  if (["Em carregamento", "Saiu para entrega"].includes(nextStage)) {
-    nextStage = "Pedido";
-  }
-
-  let stockReversed = false;
-
-  if (order.stockPosted && nextStage !== "Entregue" && !order.directLoad) {
-    if (
-      !assertStockDateUnlocked(
+  const result = transitionOrderStage(order, nextStage);
+  if (!result.ok) {
+    if (result.reason === "locked")
+      assertStockDateUnlocked(
         orderStockDate(order),
-        "estornar a baixa deste pedido",
-      )
-    )
-      return;
-    changeOrderItemsStock(order, 1, "Estorno de entrega");
-    order.stockPosted = false;
-    stockReversed = true;
-  }
-
-  if (["Pedido", "Nao entregue"].includes(nextStage)) {
-    order.deliveryStatus = nextStage;
-    order.updatedAt = new Date().toISOString();
-    saveState();
-    const cloudSaved = await saveStateToCloudNow();
-    renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-      showCloudError(
-        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+        result.nextStage === "Entregue"
+          ? "baixar este pedido"
+          : "estornar a baixa deste pedido",
       );
-      showToast("Alteração logística ainda não confirmada pelo Supabase.");
-      return;
-    }
-    showToast(
-      stockReversed
-        ? "Baixa estornada e quantidade devolvida ao estoque."
-        : `Pedido marcado como ${nextStage}.`,
-    );
+    if (result.reason === "stock")
+      showToast(
+        `Estoque insuficiente para concluir a entrega. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`,
+      );
     return;
   }
-
-  if (nextStage === "Entregue") {
-    if (!order.stockPosted && !order.directLoad) {
-      if (!assertStockDateUnlocked(orderStockDate(order), "baixar este pedido"))
-        return;
-      const location = normalizeLocation(order.stockLocation);
-      const stockCheck = hasStockForOrderItems(orderItems(order), location);
-      if (!stockCheck.ok) {
-        showToast(
-          `Estoque insuficiente para concluir a entrega. Saldo de ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
-        );
-        return;
-      }
-      changeOrderItemsStock(order, -1, "Entrega");
-      order.stockPosted = true;
-    }
-    if (order.directLoad) order.stockPosted = true;
-    order.deliveryStatus = "Entregue";
-    order.updatedAt = new Date().toISOString();
-    saveState();
-    const cloudSaved = await saveStateToCloudNow();
-    renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-      showCloudError(
-        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
-      );
-      showToast("Baixa ainda não confirmada pelo Supabase.");
-      return;
-    }
-    showToast(
-      order.directLoad
-        ? "Pedido de carga direta marcado como entregue."
-        : "Pedido entregue e estoque baixado.",
+  saveState();
+  const cloudSaved = await saveStateToCloudNow();
+  renderAll();
+  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    showCloudError(
+      "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
     );
+    showToast("Alteração logística ainda não confirmada pelo Supabase.");
     return;
   }
+  showToast(
+    result.stockReversed
+      ? "Baixa estornada e quantidade devolvida ao estoque."
+      : result.nextStage === "Entregue"
+        ? order.directLoad
+          ? "Pedido de carga direta marcado como entregue."
+          : "Pedido entregue e estoque baixado."
+        : `Pedido marcado como ${result.nextStage}.`,
+  );
 }
 
 function updateOrderLogisticsField(orderId, field, value) {

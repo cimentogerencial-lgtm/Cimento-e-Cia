@@ -1,0 +1,27 @@
+# Cimento & Cia
+
+Aplicação estática de gestão, com autenticação e persistência no Supabase.
+
+## Abrir o sistema
+
+No Windows, execute `Abrir Cimento e Cia.cmd`. Também é possível iniciar o servidor com `node scripts/servidor-local.cjs` e acessar `http://127.0.0.1:8780/`.
+
+O frontend não exige instalação de pacotes npm. A configuração pública está em `supabase-config.js`; a estrutura do banco e as migrações estão documentadas em [supabase/README.md](supabase/README.md).
+
+## Verificar alterações
+
+Com Node.js 24:
+
+```powershell
+npm ci
+npm test
+npm run check:structure
+```
+
+- `npm run test:unit`: regras de negócio, arquitetura, sincronização e interface com rede simulada.
+- `npm run test:postgres`: concorrência real em PostgreSQL local descartável, com dados fictícios e todas as migrações. Não usa o banco remoto.
+- `npm run benchmark`: medição do cálculo de saldos com volume fictício semelhante ao migrado.
+
+As dependências npm são exclusivas dos testes. O banco temporário é encerrado e removido ao terminar.
+
+O [diagnóstico da etapa 1](docs/etapa-1-diagnostico.md) descreve a arquitetura, os ajustes, a validação e os limites atuais. O [inventário de módulos](docs/estrutura-modulos.json) é regenerado por `npm run check:structure`, que rejeita dependências circulares.

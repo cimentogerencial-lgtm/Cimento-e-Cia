@@ -1,24 +1,22 @@
-import { normalizeCustomerRecord } from "../clientes/clientes.js";
+import { normalizeCustomerRecord } from "../clientes/cadastro.js";
 import {
   canonicalPaymentMethod,
   cleanDriverName,
   cleanDriverOptions,
   normalizeSalespersonName,
-} from "../configuracoes/configuracoes.js";
+} from "../configuracoes/regras.js";
 import {
   cleanupDuplicateImportedStockEntries,
   isDeletedManualStockEntry,
   makeEmptyLocations,
   normalizeStockProductsAndEntries,
   stockLocations,
-} from "../estoque/estoque.js";
+} from "../estoque/regras.js";
 import { applyManualStockNumberMigration } from "../estoque/movimentacoes.js";
-import {
-  applyInitialFreightRatesIfNeeded,
-  normalizeFreightRatesList,
-} from "../fretes/fretes.js";
-import { cleanOvNumber, extractDriverName } from "../notas/notas.js";
-import { isDeletedProduct } from "../produtos/produtos.js";
+import { normalizeFreightRatesList } from "../fretes/regras.js";
+import { applyInitialFreightRatesIfNeeded } from "../fretes/migracoes.js";
+import { cleanOvNumber, extractDriverName } from "../notas/regras.js";
+import { isDeletedProduct } from "../produtos/regras.js";
 import { persistStateLocally, sellerCityKey } from "./sync.js";
 import {
   cleanDocument,
@@ -44,19 +42,7 @@ import {
   syncUsersConfigToState,
   users,
 } from "./users.js";
-
-export const defaultPaymentMethods = [
-  "Boleto",
-  "Pix",
-  "Cartao",
-  "Cartao credito",
-  "Cartao debito",
-  "Dinheiro",
-  "Cheque",
-  "Deposito",
-  "Transferencia",
-  "Permuta",
-];
+import { state, defaultPaymentMethods } from "./store.js";
 
 const defaultPaymentTerms = [
   "7",
@@ -72,43 +58,6 @@ const defaultPaymentTerms = [
   "30/45",
   "30/60",
 ];
-
-export const state = {
-  stock: [],
-  orders: [],
-  deletedOrders: [],
-  deletedProductKeys: [],
-  deletedManualStockEntryIds: [],
-  deletedStockMovementKeys: [],
-  deletedCustomerKeys: [],
-  customers: [],
-  receivables: [],
-  usersConfig: [],
-  salespeople: ["Edmilson", "Edson", "Balcao", "Vendas externas", "Douglas"],
-  drivers: [],
-  sellerCities: [],
-  deletedSellerCityKeys: [],
-  paymentRules: [],
-  deletedPaymentRuleKeys: [],
-  paymentTerms: [],
-  freightRates: [],
-  freightTypes: {},
-  dashboardLockOverrides: {},
-  stockLockDate: "",
-  manualStockSequence: 0,
-  reusableOrderIds: [],
-  paymentMethods: [...defaultPaymentMethods],
-  financialAccounts: [
-    { id: "caixa", name: "Caixa", balance: 0 },
-    { id: "banco", name: "Banco", balance: 0 },
-    { id: "pix", name: "Pix", balance: 0 },
-  ],
-  notes: [],
-  stockEntries: [],
-  movements: [],
-};
-
-export const emptyStateTemplate = JSON.parse(JSON.stringify(state));
 
 export function initializeLocalState({
   useCache = true,

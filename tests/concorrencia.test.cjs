@@ -97,7 +97,7 @@ async function syncHarness() {
         qs: () => ({ remove() {} }),
         showToast: (text) => feedback.push(text),
       },
-      "./state.js": {
+      "./store.js": {
         state,
         emptyStateTemplate: initial,
         initializeLocalState() {},
@@ -125,6 +125,7 @@ async function syncHarness() {
       crypto: { randomUUID: () => "test-page" },
     },
   );
+  h.api.configureSync({ render() {}, initializeState() {} });
   await h.api.initializeSync({ id: "A" });
   return {
     ...h,

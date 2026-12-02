@@ -1,9 +1,15 @@
+import { upsertCustomer, fetchCnpjData } from "./cadastro.js";
+import {
+  customerCityText,
+  findCustomer,
+  customerMatchesSearch,
+} from "./consulta.js";
+import { renderCustomerSalespersonOptions } from "../configuracoes/configuracoes.js";
 import {
   canonicalPaymentMethod,
   normalizeSalespersonName,
-  renderCustomerSalespersonOptions,
   resolveCustomerSalesperson,
-} from "../configuracoes/configuracoes.js";
+} from "../configuracoes/regras.js";
 import { renderCustomerOptions } from "../pedidos/formulario.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
@@ -24,24 +30,13 @@ import {
   renderCustomerPaymentOptions,
   renderCustomerPaymentTermOptions,
 } from "../shared/payments.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 let editingCustomerDocument = "";
 
 let activeCustomerSearch = "";
 
 let customerImportMode = "merge";
-
-export function customerCityText(customer) {
-  const directCity = String(customer?.city || "").trim();
-  if (directCity) return directCity;
-  const address = normalizeSearch(customer?.address || "");
-  const rule = state.sellerCities.find((item) =>
-    address.includes(normalizeSearch(item.city)),
-  );
-  if (rule) return rule.city;
-  return "";
-}
 
 function shortCityName(city) {
   const words = plainCustomerText(city)
@@ -91,108 +86,6 @@ function customerFullAddress(parts = {}) {
     .map((value) => plainCustomerText(value || ""))
     .filter(Boolean)
     .join(", ");
-}
-
-const customerLegalNameWords = new Set([
-  "ltda",
-  "limitada",
-  "me",
-  "mei",
-  "eireli",
-  "sa",
-  "epp",
-]);
-
-function customerSearchWords(value) {
-  const words = normalizeSearch(value).split(" ").filter(Boolean);
-  const meaningfulWords = words.filter(
-    (word) => !customerLegalNameWords.has(word),
-  );
-  return meaningfulWords.length ? meaningfulWords : words;
-}
-
-function compactCustomerSearch(value) {
-  return customerSearchWords(value)
-    .join("")
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function isCustomerDocumentSearch(value) {
-  const text = String(value || "").trim();
-  return Boolean(text && /\d/.test(text) && /^[\d\s./()-]+$/.test(text));
-}
-
-function customerMatchesSearch(customer, searchValue) {
-  const search = normalizeSearch(searchValue);
-  const searchDoc = isCustomerDocumentSearch(searchValue)
-    ? cleanDocument(searchValue)
-    : "";
-  if (!search && !searchDoc) return true;
-
-  const nameValues = [
-    customer.name,
-    customer.fantasy,
-    customer.razaoSocial,
-    customer.nomeFantasia,
-  ];
-  const searchableNames = nameValues.map(normalizeSearch).filter(Boolean);
-  const compactSearch = compactCustomerSearch(searchValue);
-  const compactNames = nameValues.map(compactCustomerSearch).filter(Boolean);
-  const searchWords = customerSearchWords(searchValue);
-
-  const wordMatches = searchableNames.some((name) => {
-    const nameWords = name.split(/\s+/).filter(Boolean);
-    return searchWords.every((word) =>
-      word.length === 1 ? nameWords.includes(word) : name.includes(word),
-    );
-  });
-  const compactMatches =
-    compactSearch.length >= 2 &&
-    compactNames.some((value) => value.includes(compactSearch));
-  return (
-    wordMatches ||
-    compactMatches ||
-    (searchDoc && String(customer.document || "").includes(searchDoc))
-  );
-}
-
-function customerSearchScore(customer, searchValue) {
-  const search = compactCustomerSearch(searchValue);
-  const name = compactCustomerSearch(customer.name || "");
-  const fantasy = compactCustomerSearch(
-    customer.fantasy || customer.nomeFantasia || "",
-  );
-  const documentValue = cleanDocument(customer.document || "");
-  const searchDocument = isCustomerDocumentSearch(searchValue)
-    ? cleanDocument(searchValue)
-    : "";
-  if (searchDocument && documentValue === searchDocument) return 1000;
-  if (name === search || fantasy === search) return 900;
-  if (name.startsWith(search) || fantasy.startsWith(search)) return 700;
-  if (name.includes(search) || fantasy.includes(search)) return 500;
-  return 100;
-}
-
-export function customerSearchOptions(searchValue = "") {
-  const options = state.customers;
-  const unique = new Map(
-    options.map((customer) => [customer.document, customer]),
-  );
-  return Array.from(unique.values())
-    .filter((customer) => customerMatchesSearch(customer, searchValue))
-    .map((customer) => ({
-      customer,
-      score: customerSearchScore(customer, searchValue),
-    }))
-    .sort(
-      (a, b) =>
-        b.score - a.score ||
-        String(a.customer.name || "").localeCompare(
-          String(b.customer.name || ""),
-          "pt-BR",
-        ),
-    )
-    .map(({ customer }) => customer);
 }
 
 export function renderCustomers() {
@@ -256,78 +149,6 @@ export function renderCustomers() {
       <td colspan="6" class="empty-row">Nenhum cliente encontrado.</td>
     </tr>
   `;
-}
-
-function knownCityFromAddress(address = "") {
-  const normalizedAddress = normalizeSearch(address);
-  if (!normalizedAddress) return "";
-  const knownCities = Array.from(
-    new Map(
-      [
-        ...(state.freightRates || []).map((rate) => rate.city),
-        ...(state.sellerCities || []).map((rule) => rule.city),
-        ...(state.customers || []).map((customer) => customer.city),
-      ]
-        .map((city) => plainCustomerText(city || ""))
-        .filter((city) => validAddressCityCandidate(city))
-        .map((city) => [normalizeSearch(city), city]),
-    ).values(),
-  ).sort((a, b) => b.length - a.length);
-  return (
-    knownCities.find((city) => {
-      const cityText = normalizeSearch(city);
-      const index = normalizedAddress.indexOf(cityText);
-      if (index < 0) return false;
-      const before = normalizedAddress[index - 1] || " ";
-      const after = normalizedAddress[index + cityText.length] || " ";
-      return !/[a-z0-9]/.test(before) && !/[a-z0-9]/.test(after);
-    }) || ""
-  );
-}
-
-function validAddressCityCandidate(value = "") {
-  const candidate = plainCustomerText(value)
-    .replace(/^CIDADE\s*[:\-]?\s*/, "")
-    .trim();
-  if (!candidate || !/[A-Z]/.test(candidate)) return "";
-  if (/^\d+$/.test(candidate) || /\bCEP\b/.test(candidate)) return "";
-  if (/^(BAIRRO|JD\.?|JARDIM|CENTRO|DISTRITO)\b/.test(candidate)) return "";
-  return candidate;
-}
-
-export function destinationCity(customer, address = "") {
-  const city = String(customer?.city || "").trim();
-  const uf = String(customer?.uf || "").trim();
-  if (city) return uf ? `${city} / ${uf}` : city;
-
-  const knownCity = knownCityFromAddress(address);
-  if (knownCity) return knownCity;
-
-  const cleanAddress = String(address || "").replace(
-    /\bCEP\s*[:\-]?\s*\d{5}-?\d{3}\b/gi,
-    "",
-  );
-  const cityUfMatch =
-    cleanAddress.match(
-      /(?:^|[,;-])\s*([^,;/-]+?)\s*\/\s*([A-Z]{2})(?:\b|$)/i,
-    ) ||
-    cleanAddress.match(/(?:^|[,;])\s*([^,;/-]+?)\s*-\s*([A-Z]{2})(?:\b|$)/i);
-  if (cityUfMatch) {
-    const matchedCity = validAddressCityCandidate(cityUfMatch[1]);
-    if (matchedCity) return `${matchedCity} / ${cityUfMatch[2].toUpperCase()}`;
-  }
-
-  const addressParts = cleanAddress
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  const ufIndex = addressParts.findIndex((part) => /^[A-Z]{2}$/i.test(part));
-  if (ufIndex > 0) {
-    const matchedCity = validAddressCityCandidate(addressParts[ufIndex - 1]);
-    if (matchedCity)
-      return `${matchedCity} / ${addressParts[ufIndex].toUpperCase()}`;
-  }
-  return "-";
 }
 
 function resetCustomerForm() {
@@ -759,137 +580,6 @@ async function importCustomersFile(event) {
     customerImportMode = "merge";
     event.target.value = "";
   }
-}
-
-export function normalizeCustomerRecord(customer, onChange) {
-  if (!customer) return customer;
-  [
-    "name",
-    "fantasy",
-    "address",
-    "street",
-    "number",
-    "complement",
-    "neighborhood",
-    "city",
-    "uf",
-    "zip",
-    "paymentTerm",
-  ].forEach((field) => {
-    const oldValue = customer[field] || "";
-    const newValue = plainCustomerText(oldValue);
-    if (oldValue && oldValue !== newValue) onChange?.();
-    customer[field] = newValue;
-  });
-  return customer;
-}
-
-export function findCustomer(documentValue) {
-  const doc = cleanDocument(documentValue);
-  return state.customers.find((customer) => customer.document === doc);
-}
-
-export function findCustomerByTerm(termValue) {
-  const term = normalizeSearch(termValue);
-  const doc = cleanDocument(termValue);
-  if (!term && !doc) return null;
-
-  const saved = state.customers
-    .filter(
-      (customer) =>
-        customer.document === doc || customerMatchesSearch(customer, term),
-    )
-    .sort(
-      (a, b) =>
-        customerSearchScore(b, termValue) - customerSearchScore(a, termValue) ||
-        String(a.name || "").localeCompare(String(b.name || ""), "pt-BR"),
-    )[0];
-  if (saved) return saved;
-
-  return null;
-}
-
-export async function fetchCnpjData(cnpj) {
-  const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
-  if (!response.ok) {
-    throw new Error("CNPJ nao encontrado.");
-  }
-
-  const data = await response.json();
-  const address = [
-    data.descricao_tipo_de_logradouro,
-    data.logradouro,
-    data.numero,
-    data.complemento,
-    data.bairro,
-    data.municipio,
-    data.uf,
-    data.cep ? `CEP ${data.cep}` : "",
-  ]
-    .filter(Boolean)
-    .join(", ");
-
-  return {
-    document: cnpj,
-    name: data.razao_social || data.nome_fantasia || "",
-    address,
-    phone: data.ddd_telefone_1 || data.ddd_telefone_2 || "",
-    city: data.municipio || "",
-    uf: data.uf || "",
-  };
-}
-
-export function upsertCustomer(data) {
-  const documentValue = cleanDocument(data.document);
-  state.deletedCustomerKeys = (state.deletedCustomerKeys || []).filter(
-    (key) => key !== documentValue,
-  );
-  let customer = state.customers.find(
-    (item) => item.document === documentValue,
-  );
-  if (!customer) {
-    customer = {
-      document: documentValue,
-      name: "",
-      address: "",
-      phone: "",
-      lastPrices: {},
-    };
-    state.customers.push(customer);
-  }
-  customer.name = plainCustomerText(data.name || customer.name);
-  customer.fantasy = plainCustomerText(data.fantasy || customer.fantasy || "");
-  customer.address = plainCustomerText(data.address || customer.address);
-  customer.phone = data.phone || customer.phone;
-  customer.street = plainCustomerText(data.street || customer.street || "");
-  customer.number = plainCustomerText(data.number || customer.number || "");
-  customer.complement = plainCustomerText(
-    data.complement || customer.complement || "",
-  );
-  customer.neighborhood = plainCustomerText(
-    data.neighborhood || customer.neighborhood || "",
-  );
-  customer.zip = plainCustomerText(data.zip || customer.zip || "");
-  customer.city = plainCustomerText(data.city || customer.city || "");
-  customer.uf = plainCustomerText(data.uf || customer.uf || "");
-  const incomingSalesperson = plainCustomerText(data.salesperson || "");
-  customer.salesperson =
-    normalizeSalespersonName(incomingSalesperson) ||
-    incomingSalesperson ||
-    customer.salesperson ||
-    "";
-  const incomingPayment = plainCustomerText(data.payment || "");
-  customer.payment =
-    canonicalPaymentMethod(incomingPayment) ||
-    incomingPayment ||
-    customer.payment ||
-    "";
-  customer.paymentTerm = plainCustomerText(
-    data.paymentTerm || customer.paymentTerm || "",
-  );
-  customer.lastPrices = data.lastPrices || customer.lastPrices || {};
-  customer.updatedAt = new Date().toISOString();
-  return normalizeCustomerRecord(customer);
 }
 
 function showClientTab(tabName) {

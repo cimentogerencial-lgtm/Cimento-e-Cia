@@ -1,105 +1,101 @@
-# Etapa 1 — diagnóstico técnico, código e refatoração
+# Etapa 1 — diagnóstico, refatoração e concorrência
 
-Revisão de 01/12/2026, no repositório e no projeto Supabase `cimento-e-cia` (`otwtmixfkukoobxhfatn`). As alterações do navegador estão no código local; a migração de concorrência foi aplicada ao projeto de testes. A publicação do frontend não foi realizada nesta revisão.
+Atualizado em 01/12/2026. Esta continuação altera o código local e acrescenta testes isolados. Não publica o frontend, não altera contas reais e não aplica novas mudanças ao Supabase remoto. A migração de revisão de acessos da entrega anterior permanece no histórico.
 
-## Diagnóstico estrutural inicial
+## Diagnóstico estrutural
 
-A separação inicial por área já existia. O sistema é uma aplicação JavaScript com módulos ES, HTML e CSS por tela, sem compilação ou dependências de execução instaladas por npm. O navegador acessa Auth, RPCs PostgREST e a Edge Function de gestão de usuários por `shared/supabase-client.js`.
+O aplicativo continua estático, com módulos ES, HTML e CSS por área. As novas dependências npm são exclusivas de desenvolvimento e testes; não são necessárias para abrir o sistema pelo servidor local.
 
-O levantamento automático em `estrutura-modulos.json` lista todos os 30 arquivos JavaScript, suas importações, tamanho, linhas e referências às propriedades do estado. São 28 módulos conectados por importações estáticas a `app.js` e 212 importações no total. `startup.js` e `supabase-config.js` são pontos de entrada separados. Esse levantamento não acompanha URLs montadas dinamicamente nem propriedades de estado acessadas por índices variáveis.
+O inventário em [estrutura-modulos.json](estrutura-modulos.json) registra todos os módulos, importações, tamanhos e referências ao estado. O comando `npm run check:structure` valida os imports/exports e falha se encontrar dependências circulares.
 
-```mermaid
-flowchart LR
-  A[index.html e startup.js] --> B[app.js carrega HTML e registra eventos]
-  B --> C[Telas por área]
-  C --> D[Estado operacional em memória]
-  D --> E[sync.js captura mudanças]
-  E --> F[change-set.js gera listas ou patches]
-  E --> G[drafts.js preserva rascunhos por página]
-  F --> H[Cliente HTTP autenticado]
-  H --> I[RPCs públicas]
-  I --> J[Funções privadas: membro, permissões, revisão e transação]
-  J --> K[Tabelas cimento_app]
-  K --> L[Leitura inicial ou incremental]
-  L --> D
-  D --> M[navigation.js atualiza a tela ativa]
-```
+| Indicador                               | Antes desta continuação  | Depois |
+| --------------------------------------- | ------------------------ | ------ |
+| Arquivos JavaScript                     | 30                       | 57     |
+| Módulos conectados estaticamente ao app | 28                       | 55     |
+| Grupo com dependências circulares       | 1, envolvendo 21 módulos | 0      |
+| Importações estáticas                   | 212                      | 321    |
 
-| Fluxo                        | Módulos principais                                                                                           | Dados e efeitos                                                                                                                                    |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Inicialização e navegação    | `app.js`, `startup.js`, `shared/navigation.js`                                                               | Carrega fragmentos HTML, registra eventos e renderiza a área ativa e opções comuns.                                                                |
-| Login e sessão               | `login/login.js`, `shared/supabase-client.js`, `shared/users.js`                                             | Autentica, renova token, consulta perfil e aplica permissões de navegação.                                                                         |
-| Clientes e regras comerciais | `clientes/clientes.js`, `configuracoes/configuracoes.js`, `shared/payments.js`                               | Cadastros, vendedor/cidade, formas, prazos e regras de pagamento usados no pedido.                                                                 |
-| Produtos e estoque           | `produtos/produtos.js`, `estoque/estoque.js`, `estoque/movimentacoes.js`                                     | Produtos, saldos por local, entradas, ajustes, transferências, movimentos e trava por data. A tela recalcula saldos pelo histórico.                |
-| Notas e distribuição         | `notas/notas.js`, `estoque/distribuicao.js`                                                                  | Notas geram entradas; alocações destinam quantidades ao estoque ou a pedidos de carga direta e mantêm vínculos.                                    |
-| Emissão e edição de pedidos  | `pedidos/formulario.js`, `pedidos/pedidos.js`                                                                | Cliente, itens, quantidade, preço, frete, origem, parcelas e vínculos com entradas/notas; cancelamento e exclusões ajustam registros relacionados. |
-| Entrega e logística          | `dashboard/dashboard.js`, `logistica/logistica.js`, `estoque/estoque.js`                                     | Motorista, programação, status e baixa de estoque na entrega de pedidos comuns.                                                                    |
-| Financeiro                   | `financeiro/financeiro.js`, `shared/payments.js`                                                             | Recebíveis, parcelas, baixas e contas; pedidos com baixa financeira têm restrições de edição.                                                      |
-| Fretes e relatórios          | `fretes/fretes.js`, `relatorios/relatorios.js`, `relatorios/exportacao.js`                                   | Tarifas, agregações de vendas/média ponderada e exportação `.xls` em HTML.                                                                         |
-| Gestão de acessos            | `configuracoes/configuracoes.js`, `login/login.js`, `supabase/functions/manage-users/index.ts`               | Criação no Auth com vínculo de membro e compensação em caso de falha; edição de perfil/permissões exige administrador no servidor.                 |
-| Migração histórica           | `scripts/preparar-exportacao-firestore.cjs`, `scripts/importar-snapshot-supabase.cjs`, `supabase/migrations` | Preparação, integridade e importação do snapshot; não participam da navegação normal.                                                              |
+`startup.js` e `supabase-config.js` são entradas separadas. O inventário não resolve URLs montadas dinamicamente nem propriedades acessadas por índices variáveis.
 
-As quinze coleções operacionais correspondem a clientes, produtos, pedidos, entradas de estoque, movimentações, notas fiscais, recebíveis, contas financeiras, fretes, motoristas, vendedores, cidades/vendedores, formas de pagamento, prazos e regras de pagamento. Campos auxiliares ficam em `workspace.extra`; membros ficam em `members`.
+### Fluxos e direção das dependências
 
-### Gargalos e limites encontrados
+`app.js` monta as telas, configura a sincronização e registra eventos. `shared/screens.js` reúne os renderizadores e conecta as interações entre listagem, distribuição e formulário. `shared/navigation.js` controla a navegação sem importar telas. `shared/store.js` contém o estado e os padrões, sem dependências; `shared/session.js` contém a identidade em uso, separada da tela de login.
 
-- A carga inicial ainda transfere o estado inteiro. As estimativas do banco consultado incluíam 3.261 clientes, 3.047 pedidos, 3.894 recebíveis, 3.207 movimentos e 1.160 entradas. São estimativas de estatísticas, não uma reconciliação contábil das contagens.
-- Há um grupo de dependências circulares envolvendo 21 módulos de tela, estado, navegação e sincronização. A ligação de todos os módulos passa, mas a separação por pastas ainda não representa isolamento completo de regras de negócio. O mapa registra exatamente os participantes.
-- `estoque/distribuicao.js`, `pedidos/formulario.js` e `relatorios/relatorios.js` continuam concentrando regras e apresentação. A próxima refatoração estrutural deve extrair serviços de distribuição, emissão e consultas, com cenários de negócio cobrindo o comportamento antes de trocar interfaces entre áreas.
-- Filtros, agregações e buscas usam listas em memória e várias varreduras `find`/`filter`. Não foi medido tempo de resposta em uso real; estes são gargalos potenciais identificados no código. Paginação e consultas por tela devem preceder índices adicionais por documento/data/status.
-- A revisão global evita sobrescrita silenciosa, mas também rejeita alterações de áreas distintas quando partem de uma revisão antiga. Mescla automática e revisão por entidade exigem outra estratégia de persistência; não são oferecidas pelo modelo atual baseado em posições.
-- Rascunhos incompatíveis e cópias de páginas anteriores permanecem no armazenamento local para revisão técnica. Ainda não há uma tela de comparação, recuperação e limpeza dessas cópias. A recuperação automática usa a referência da mesma aba em `sessionStorage`; limpar esse armazenamento remove essa referência.
+As telas chamam serviços de negócio. Os serviços usam estado, formatação e outros serviços, sem importar as telas ou consultar o DOM. Isso é verificado por `tests/arquitetura.test.cjs`. A normalização inicial fica em `shared/state.js`; `shared/sync.js` recebe os callbacks de normalização e renderização na composição do aplicativo.
 
-## Modularização do código
+| Área                   | Serviços e responsabilidades extraídas                                                                                                                                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Clientes               | `clientes/consulta.js`: busca, endereço e cidade; `clientes/cadastro.js`: normalização, consulta de CNPJ e atualização de cadastro.                                                                                                                                                                |
+| Configurações          | `configuracoes/regras.js`: vendedores, motoristas e pagamentos; `configuracoes/opcoes.js`: opções de vendedor.                                                                                                                                                                                     |
+| Pedidos                | `pedidos/regras.js`: itens, cidade, datas e numeração; `emissao.js`: registro do pedido, parcelas e vínculos; `edicao.js`: edição e ajuste de estoque; `carga-direta.js`: interface de carga direta; `workflow.js`: contrato de interação entre telas.                                             |
+| Estoque                | `estoque/regras.js`: produtos, locais e validação de saldo; `quantidades.js`: quantidades e alocações; `alocacoes.js`: distribuição e estado da nota; `razao.js`: histórico detalhado; `saldos.js`: agregação dos saldos; `guards.js` e `view-state.js`: aviso de bloqueio e seleção da interface. |
+| Financeiro             | `financeiro/regras.js`: parcelas, saldo a receber, recebimento e restrições de edição.                                                                                                                                                                                                             |
+| Logística              | `logistica/regras.js`: entrega, estorno, bloqueio por data e validação de estoque.                                                                                                                                                                                                                 |
+| Notas, painel e fretes | `notas/regras.js`, `dashboard/cargas.js` e `fretes/regras.js`: metadados, agrupamento de cargas e tarifas. A carga inicial legada de tarifas fica em `fretes/migracoes.js`.                                                                                                                        |
+| Relatórios             | `relatorios/consultas.js`: projeção por produto, filtros e média ponderada; `exportacao.js`: exportação; `relatorios.js`: interação e apresentação.                                                                                                                                                |
 
-Confirmados os módulos por área e os compartilhados de formatação, DOM, usuários, pagamentos, estado, navegação e sincronização já existentes.
+A emissão comum cria o pedido e os recebíveis sem baixar estoque; a entrega faz a baixa e o estorno a devolve. Carga direta usa alocações da nota e não baixa novamente o estoque comum ao marcar entrega. O financeiro limita o recebimento ao saldo da parcela e impede edição de pedido com baixa registrada.
 
-Nesta revisão, o armazenamento de rascunhos foi isolado em `shared/drafts.js`, e a geração/download do arquivo de relatórios saiu de `relatorios/relatorios.js` para `relatorios/exportacao.js`. A captura de mudanças usada tanto no cache quanto na gravação passou a ter implementação única em `shared/change-set.js`.
+A persistência continua seguindo: estado em memória → captura de alterações → lista ou patch por posição → RPC autenticada → autorização, trava e revisão no banco → transação. Leituras posteriores atualizam apenas as coleções indicadas pela revisão. Os quinze conjuntos operacionais, membros e campos auxiliares mantêm o mesmo formato e esquema de dados.
 
-Isso amplia a divisão funcional existente. O acoplamento circular descrito acima continua sendo uma pendência de arquitetura, não deve ser tratado como eliminado por esta entrega.
+## Modularização e higienização
 
-## Higienização de código duplicado e inativo
+Além de separar os serviços acima, as importações dos consumidores foram redirecionadas aos serviços, os imports sem uso foram removidos e as dependências foram consolidadas. Os módulos de navegação, identidade, estado e sincronização não dependem mais das telas que os utilizam.
 
-Removidas as funções sem referências `repairPendingOrderStockPostings`, `normalizeDirectLoadDeliveries`, `migrateLegacyEntryAllocations` e `syncCurrentSessionPermissions`, além dos imports que ficaram sem uso. As três primeiras eram reparos antigos de estoque que já não eram executados; removê-las não aplica novos reparos aos registros.
+Foram unificadas duas validações de estoque do formulário em `hasStockForOrderItems`. A regra soma itens do mesmo produto antes de validar, incluindo o crédito do pedido entregue em edição. Isso corrige o caso em que duas linhas de seis unidades passavam individualmente contra saldo de dez. Uma edição recusada por falta de saldo não gera mais movimentos artificiais de estorno e reaplicação.
 
-Removida a lista fixa de seis usuários legados na inicialização. Os acessos continuam vindo dos membros autenticados do Supabase. Os scripts de importação e as migrações históricas foram preservados por serem necessários à reconstrução e auditoria da base.
+A projeção de pedidos por produto usada nos relatórios foi centralizada. A apuração do estoque também ganhou uma implementação única em lote. Os reparos inativos e usuários fixos removidos na revisão anterior continuam removidos. Scripts e migrações históricos foram mantidos para reconstrução e auditoria.
 
-A captura duplicada de alterações foi consolidada. A revisão não demonstrou ausência de toda duplicação semântica de regras entre telas; esse trabalho deve acompanhar a extração dos serviços de negócio.
+## Desempenho
 
-## Resolução e contenção de concorrência
+O gargalo medido era o cálculo repetido do razão completo para cada produto e local, com ordenação do histórico mesmo quando a tela precisava somente do saldo. A listagem ainda repetia o cálculo ao filtrar e ao desenhar cada linha.
 
-Proteções já existentes e confirmadas: transação com trava de `workspace`, revisão esperada antes de gravar coleções, leitura protegida da revisão/estado, patches por posição, polling incremental, captura imutável do payload e rascunho em conflito.
+Agora a tela calcula os saldos em lote, indexando produtos por ID e nome normalizado e percorrendo entradas e itens dos pedidos entregues. O razão detalhado continua disponível para o produto selecionado. Testes comparam todos os saldos novos com o razão por produto/local e cobrem correspondência simultânea por ID e nome, distribuição, locais e nomes equivalentes.
 
-Correções implementadas:
+A medição registrada em [desempenho-local.json](desempenho-local.json) usou dados fictícios: 12 produtos, 1.160 entradas e 3.047 pedidos com dois itens cada. Na máquina registrada no arquivo, a mediana de sete execuções foi:
 
-1. Respostas de gravações de uma sessão encerrada não alteram estado, cache, mensagens ou controle de uma nova gravação.
-2. Quem aguarda salvar, inclusive logout, só recebe sucesso depois das edições feitas durante a requisição também serem confirmadas.
-3. Rascunhos usam uma chave própria por página e usuário. Confirmar uma aba não apaga o rascunho de outra.
-4. Atualizar acessos consulta e aplica somente os perfis no navegador, preservando edições operacionais e sua revisão de leitura. Criar um usuário não reinicializa mais todo o estado.
-5. Escritas de perfil e operacionais não são enviadas simultaneamente pela mesma página. A gestão de acessos envia somente o usuário editado e bloqueia cliques concorrentes nesse fluxo.
-6. A RPC de perfis exige revisão esperada e devolve a nova revisão. Outro administrador com dados antigos recebe conflito, inclusive se usar um cliente anterior sem o novo parâmetro.
-7. A RPC operacional usa `IS DISTINCT FROM`: uma revisão nula também é rejeitada. A comparação anterior com `<>` não rejeitava `NULL`.
-8. Renovação de token de uma sessão antiga não substitui nem encerra um login posterior.
-9. Falha ao limpar o cache depois de confirmação remota não transforma uma gravação concluída em falha.
+| Cálculo de todos os saldos       | Mediana     |
+| -------------------------------- | ----------- |
+| Razão separado por produto/local | 1.386,92 ms |
+| Agregação indexada em lote       | 48,67 ms    |
 
-A migração `20261202003131_proteger_revisao_acessos_e_gravacoes.sql` foi aplicada ao projeto identificado acima. O frontend atualizado deve ser publicado junto com essa versão; abas antigas precisam ser recarregadas para editar acessos.
+O ganho foi de aproximadamente **28,5 vezes nesse cálculo**. A medição não inclui rede, DOM ou renderização e não representa o tempo total de uma tela em produção. Pode ser repetida com `npm run benchmark`.
 
-## Validação e observações do banco
+## Concorrência e testes
 
-- Treze testes automatizados de concorrência e patches passaram em Node.js 24, com rede, armazenamento e atrasos controlados.
-- O diagnóstico validou sintaxe e ligação dos imports/exports dos módulos da aplicação, sem executar os fluxos de tela.
-- A página inicial e os módulos de rascunhos, mudanças, sincronização e relatórios responderam HTTP 200 com os tipos de conteúdo corretos no servidor local existente, na porta 8780.
-- Os testes SQL passaram no banco como `authenticated`, usando um administrador ativo e transação com rollback: revisão nula, gravação válida, revisão operacional antiga, cliente antigo de perfis, revisão de perfis antiga, atualização válida de perfis e leitura incremental. As alterações desses testes foram revertidas; a revisão operacional permaneceu em 17.
-- As tabelas dos schemas da aplicação e migração consultadas têm RLS habilitada. Os avisos informativos de ausência de policies correspondem ao desenho privado com acesso via RPCs autorizadas. Não foram criadas policies liberando acesso direto para silenciar esses avisos. [Referência do advisor](https://supabase.com/docs/guides/database/database-linter?lint=0008_rls_enabled_no_policy).
-- O advisor de saúde não retornou alertas. O de performance informou apenas `workspace_source_batch_idx` sem uso registrado; não há evidência suficiente para removê-lo em um ambiente recém-migrado.
-- Permanece o aviso anterior de proteção contra senhas vazadas desabilitada no Auth. É uma configuração de autenticação separada desta refatoração. [Referência do Supabase](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).
-- Não foram executados testes completos de emissão, distribuição, entrega e baixa financeira pela interface com vários usuários reais. Os testes de regressão aqui validam os mecanismos técnicos descritos, e não substituem a homologação operacional.
+A suíte mantém os treze testes anteriores de sincronização, token, rascunhos e patches. Foram acrescentados testes de arquitetura, negócios, equivalência dos saldos e interface, além de testes com conexões PostgreSQL simultâneas.
 
-Para repetir as verificações locais:
+Resultado final: **24 testes de regressão aprovados e 9 cenários aprovados na suíte PostgreSQL**. O Node contabiliza 34 testes ao incluir o teste que agrupa a suíte do banco. A checagem estrutural e `git diff --check` também passaram.
+
+O teste de PostgreSQL inicia um cluster temporário 17.12 em endereço local, importa um snapshot fictício e aplica **todas as migrações reais do repositório**. Dois membros fictícios usam conexões e transações distintas com o papel `authenticated`. O contrato mínimo do Auth é simulado localmente; não há chamadas a contas Supabase reais. O cluster é encerrado e o diretório temporário é removido ao terminar.
+
+Cenários concorrentes cobertos:
+
+- Duas emissões que escolhem o mesmo número: somente um pedido e suas parcelas são confirmados.
+- Duas entregas disputando estoque: somente uma revisão é confirmada, sem saldo negativo nem gravação parcial.
+- Duas baixas da mesma parcela: o valor recebido e o saldo da conta não são duplicados.
+- Duas distribuições da mesma nota: as alocações confirmadas não excedem sua quantidade.
+- Dois administradores alterando acessos: a revisão antiga é rejeitada.
+- Leitura durante uma gravação: o teste observa a espera pela trava e confere que revisão e dados pertencem à mesma transação.
+- Falha em uma coleção: as outras alterações da transação e a revisão são revertidas.
+- Identidade sem vínculo: consulta e gravação são rejeitadas.
+
+Os testes de negócio cobrem emissão com vários itens, arredondamento de parcelas, entrega repetida, estorno repetido, falta de saldo, trava por data, edição de pedido entregue, bloqueio após pagamento, distribuição parcial e relatórios. O teste de interface em JSDOM carrega o HTML real, autentica com rede simulada, navega por todas as áreas e emite pedidos comum e de carga direta. Ele não é um teste visual de navegador.
+
+### Como repetir
+
+Requer Node.js 24 e as dependências de desenvolvimento:
 
 ```powershell
-node --experimental-vm-modules --test tests/concorrencia.test.cjs
-node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs
+npm ci
+npm test
+npm run check:structure
 ```
 
-Os testes do banco estão em `supabase/tests/concorrencia.sql`. O inventário de dependências pode ser regenerado pelo segundo comando.
+Para executar separadamente: `npm run test:unit` e `npm run test:postgres`. O segundo usa exclusivamente o banco temporário criado pelo teste; não aceita URL de banco remoto. Os testes SQL anteriores de `supabase/tests/concorrencia.sql` também são executados nesse cluster.
+
+## Limites preservados
+
+A carga inicial continua transferindo todo o estado operacional. Paginação e consultas SQL por tela exigem evolução do contrato de persistência e não foram misturadas a esta refatoração. Também permanece a revisão global: uma sessão desatualizada recebe conflito mesmo que tenha editado outra área; não há mescla automática por entidade.
+
+Rascunhos incompatíveis e cópias anteriores permanecem preservados no navegador, sem uma tela de comparação e recuperação. Os avisos de configuração do Auth registrados na revisão anterior não foram alterados. A suíte cobre os cenários descritos, mas não comprova ausência de todos os defeitos nem substitui a aceitação operacional pela equipe.

@@ -49,6 +49,10 @@ O projeto de testes usa o snapshot recuperado de 27/10/2026. As credenciais de t
 
 ## Verificações
 
-Na raiz, execute `node --experimental-vm-modules --test tests/concorrencia.test.cjs` e `node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs` com Node.js 24. Os testes SQL de `supabase/tests/concorrencia.sql` usam transação com rollback e devem ser executados como postgres no projeto de testes após as migrações.
+Na raiz, com Node.js 24, execute `npm ci`, `npm test` e `npm run check:structure`. As dependências são apenas de desenvolvimento; o frontend continua estático.
+
+`npm run test:postgres` cria um PostgreSQL 17.12 temporário, importa dados fictícios e aplica as migrações deste diretório. Testa conexões simultâneas de membros distintos, conflitos, permissões, atomicidade e consistência de leitura. Encerra o cluster e remove o diretório temporário ao final, sem acessar o projeto remoto. Também executa `supabase/tests/concorrencia.sql` nesse ambiente isolado.
+
+`npm run test:unit` cobre arquitetura, sincronização, regras de negócio, saldos e interface com rede simulada. `npm run benchmark` mede o cálculo de saldos com dados fictícios.
 
 O diagnóstico desta etapa está em `docs/etapa-1-diagnostico.md`.

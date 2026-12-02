@@ -1,6 +1,7 @@
-import { cleanDriverName } from "../configuracoes/configuracoes.js";
-import { isInvoiceStockEntry } from "../dashboard/dashboard.js";
-import { entryAllocations } from "../estoque/distribuicao.js";
+import { cleanOvNumber, extractDriverName } from "./regras.js";
+import { cleanDriverName } from "../configuracoes/regras.js";
+import { isInvoiceStockEntry } from "../dashboard/cargas.js";
+import { entryAllocations } from "../estoque/quantidades.js";
 import {
   changeProductLocationQty,
   cleanupDuplicateImportedStockEntries,
@@ -9,7 +10,7 @@ import {
   isStockDateLocked,
   normalizeLocation,
   stockLocations,
-} from "../estoque/estoque.js";
+} from "../estoque/regras.js";
 import { detectBrand } from "../produtos/produtos.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
 import {
@@ -27,7 +28,7 @@ import {
   today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 const acceptedRecipientDocument = "04152053000189";
 
@@ -176,21 +177,6 @@ function uniqueImportedNoteItems(items) {
     seen.add(key);
     return true;
   });
-}
-
-export function cleanOvNumber(value) {
-  const digits = String(value || "").match(/\d{3,}/);
-  return digits ? digits[0] : "";
-}
-
-export function extractDriverName(value) {
-  const text = String(value || "")
-    .replace(/\s+/g, " ")
-    .trim();
-  const match = text.match(
-    /(?:nome\s+do\s+motorista|motorista|condutor)\s*[:\-]?\s+(.+?)(?=\s+ref\.?\s*cliente|\s+cliente|\s+cpf|\s+cnpj|\s+placa|\s+incide|\s+regulamento|\s+decreto|\s*$)/i,
-  );
-  return cleanDriverName(match?.[1] || "");
 }
 
 function pickObservationValue(text, labels) {

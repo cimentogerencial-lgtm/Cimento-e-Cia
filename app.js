@@ -1,3 +1,11 @@
+import { initializeScreens } from "./shared/screens.js";
+import { initializeLocalState } from "./shared/state.js";
+import { configureSync } from "./shared/sync.js";
+import {
+  renderAll,
+  bindNavigationEvents,
+  bindTopbarEvents,
+} from "./shared/navigation.js";
 import { bindCustomerEvents } from "./clientes/clientes.js";
 import { bindSettingsEvents } from "./configuracoes/configuracoes.js";
 import { bindDashboardEvents } from "./dashboard/dashboard.js";
@@ -17,7 +25,6 @@ import {
 import { bindProductEvents } from "./produtos/produtos.js";
 import { bindReportEvents } from "./relatorios/relatorios.js";
 import { qs, qsa, showToast } from "./shared/dom.js";
-import { bindNavigationEvents, bindTopbarEvents } from "./shared/navigation.js";
 import { bindPaymentEvents } from "./shared/payments.js";
 
 function showStartupError(error) {
@@ -64,6 +71,8 @@ async function bootSystem() {
 }
 
 async function start() {
+  initializeScreens();
+  configureSync({ render: renderAll, initializeState: initializeLocalState });
   await loadScreens();
   qs("#startup-screen").remove();
   bindNavigationEvents();

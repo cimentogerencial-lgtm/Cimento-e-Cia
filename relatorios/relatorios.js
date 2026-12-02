@@ -1,7 +1,11 @@
+import {
+  projectReportOrders,
+  weightedAverageRows,
+  weightedAverageSummaryRows,
+} from "./consultas.js";
 import { downloadExcelWorkbook } from "./exportacao.js";
-import { normalizeSalespersonName } from "../configuracoes/configuracoes.js";
-import { freightRateFor } from "../fretes/fretes.js";
-import { cityFromOrder, orderItems } from "../pedidos/pedidos.js";
+import { normalizeSalespersonName } from "../configuracoes/regras.js";
+import { cityFromOrder, orderItems } from "../pedidos/regras.js";
 import { qs, qsa } from "../shared/dom.js";
 import {
   escapeAttr,
@@ -13,7 +17,7 @@ import {
   plainCustomerText,
   today,
 } from "../shared/format.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 let activeSalesCompositionIndicator = "";
 
@@ -31,34 +35,9 @@ function reportMonths() {
 }
 
 function salesReportFilteredOrders() {
-  const product = normalizeSearch(
-    qs("#sales-report-product-filter")?.value || "",
-  );
-  return state.orders
-    .map((order) => {
-      const items = orderItems(order);
-      const reportItems = product
-        ? items.filter(
-            (item) => normalizeSearch(item.product || "") === product,
-          )
-        : items;
-      if (product && !reportItems.length) return null;
-      const reportQty = product
-        ? reportItems.reduce((sum, item) => sum + Number(item.qty || 0), 0)
-        : Number(order.qty || 0);
-      const reportValue = product
-        ? reportItems.reduce(
-            (sum, item) =>
-              sum +
-              Number(
-                item.value || Number(item.qty || 0) * Number(item.price || 0),
-              ),
-            0,
-          )
-        : Number(order.value || 0);
-      return { ...order, reportItems, reportQty, reportValue };
-    })
-    .filter(Boolean);
+  return projectReportOrders(state.orders, {
+    product: qs("#sales-report-product-filter")?.value || "",
+  });
 }
 
 function salesReportData() {
@@ -164,38 +143,11 @@ function sellerReportData() {
           normalizeSearch(product) === normalizeSearch(currentProduct),
       ) || "";
   }
-  const reportOrders = state.orders
-    .filter((order) => !start || String(order.date || "") >= start)
-    .filter((order) => !end || String(order.date || "") <= end)
-    .map((order) => {
-      if (!productFilter) {
-        return {
-          ...order,
-          reportQty: Number(order.qty || 0),
-          reportValue: Number(order.value || 0),
-        };
-      }
-      const matchingItems = orderItems(order).filter(
-        (item) => normalizeSearch(item.product || "") === productFilter,
-      );
-      if (!matchingItems.length) return null;
-      return {
-        ...order,
-        reportQty: matchingItems.reduce(
-          (sum, item) => sum + Number(item.qty || 0),
-          0,
-        ),
-        reportValue: matchingItems.reduce(
-          (sum, item) =>
-            sum +
-            Number(
-              item.value || Number(item.qty || 0) * Number(item.price || 0),
-            ),
-          0,
-        ),
-      };
-    })
-    .filter(Boolean);
+  const reportOrders = projectReportOrders(state.orders, {
+    start,
+    end,
+    product: productFilter,
+  });
   const sellerGroups = new Map();
   reportOrders.forEach((order) => {
     const key = reportSellerKey(order.salesperson);
@@ -246,36 +198,6 @@ function sellerReportData() {
     })
     .sort((a, b) => b.total - a.total);
   return { months, rows };
-}
-
-function freightValueForWeightedRow(row) {
-  const rate = freightRateFor(row.freightType || "entrega", row.city);
-  return rate ? Number(rate.value || 0) : 0;
-}
-
-function weightedAverageSummaryRows(rows = weightedAverageOrders()) {
-  const grouped = new Map();
-  rows.forEach((row) => {
-    const key = `${normalizeSearch(row.city)}|${normalizeSearch(row.product)}`;
-    const item = grouped.get(key) || {
-      city: row.city,
-      product: row.product,
-      qty: 0,
-      total: 0,
-      freight: 0,
-    };
-    item.qty += row.qty;
-    item.total += row.total;
-    item.freight = item.freight || row.freight || 0;
-    grouped.set(key, item);
-  });
-  return Array.from(grouped.values())
-    .map((row) => ({ ...row, average: row.qty ? row.total / row.qty : 0 }))
-    .sort(
-      (a, b) =>
-        a.city.localeCompare(b.city, "pt-BR") ||
-        a.product.localeCompare(b.product, "pt-BR"),
-    );
 }
 
 function exportSalesReportExcel() {
@@ -814,47 +736,12 @@ function showReportTab(tabName) {
 }
 
 function weightedAverageOrders() {
-  const cityFilter = normalizeSearch(qs("#weighted-city-filter")?.value || "");
-  const productFilters = String(qs("#weighted-product-filter")?.value || "")
-    .split(/[;,]/)
-    .map((item) => normalizeSearch(item))
-    .filter(Boolean);
-  const startFilter = qs("#weighted-start-filter")?.value || "";
-  const endFilter = qs("#weighted-end-filter")?.value || "";
-  return state.orders
-    .filter((order) => order.pickupOrder !== true)
-    .flatMap((order) => {
-      const orderCity = cityFromOrder(order);
-      return orderItems(order).map((item) => {
-        const qty = Number(item.qty || 0);
-        const unitPrice = Number(item.price || 0);
-        const total = Number(item.value || qty * unitPrice || 0);
-        return {
-          date: order.date || "",
-          city: orderCity,
-          product: item.product || order.product || "-",
-          qty,
-          unitPrice: unitPrice || (qty ? total / qty : 0),
-          total,
-          freightType: order.freightType || "entrega",
-          freight: 0,
-        };
-      });
-    })
-    .map((row) => ({ ...row, freight: freightValueForWeightedRow(row) }))
-    .filter((row) => row.qty > 0)
-    .filter((row) => !startFilter || row.date >= startFilter)
-    .filter((row) => !endFilter || row.date <= endFilter)
-    .filter(
-      (row) => !cityFilter || normalizeSearch(row.city).includes(cityFilter),
-    )
-    .filter(
-      (row) =>
-        !productFilters.length ||
-        productFilters.some(
-          (productFilter) => normalizeSearch(row.product) === productFilter,
-        ),
-    );
+  return weightedAverageRows(state.orders, {
+    city: qs("#weighted-city-filter")?.value || "",
+    products: qs("#weighted-product-filter")?.value || "",
+    start: qs("#weighted-start-filter")?.value || "",
+    end: qs("#weighted-end-filter")?.value || "",
+  });
 }
 
 function renderWeightedFilterOptions() {

@@ -1,11 +1,17 @@
 import { qs, showToast } from "./dom.js";
-import { state, emptyStateTemplate, initializeLocalState } from "./state.js";
+import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
-import { renderAll } from "./navigation.js";
 import { rpc } from "./supabase-client.js";
 import { normalizeSearch } from "./format.js";
 import { buildWritePayload, captureChanges } from "./change-set.js";
 import { createDraftStore } from "./drafts.js";
+
+let renderAll;
+let initializeLocalState;
+export function configureSync({ render, initializeState }) {
+  renderAll = render;
+  initializeLocalState = initializeState;
+}
 
 const drafts = createDraftStore(
   localStorage,

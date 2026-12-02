@@ -1,22 +1,18 @@
-import { isInvoiceStockEntry } from "../dashboard/dashboard.js";
-import { entryAllocations } from "./distribuicao.js";
+import { buildStockLedger } from "./razao.js";
+import { stockView } from "./view-state.js";
+import { assertStockDateUnlocked } from "./guards.js";
 import {
-  assertStockDateUnlocked,
   changeProductLocationQty,
   findStockProductByName,
   findStockProductForEntry,
-  makeEmptyLocations,
   manualStockEntryDeleteKey,
   normalizeLocation,
   normalizeStockLocationOrBlank,
   productAvailableQty,
   sameProductName,
-  selectedStockProductId,
-  stockLocations,
   syncProductTotal,
-} from "./estoque.js";
-import { getLoggedUser } from "../login/login.js";
-import { orderItems, orderStockDate } from "../pedidos/pedidos.js";
+} from "./regras.js";
+import { getLoggedUser } from "../shared/session.js";
 import { qs, showToast } from "../shared/dom.js";
 import {
   saveState,
@@ -32,7 +28,7 @@ import {
   today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import { state } from "../shared/state.js";
+import { state } from "../shared/store.js";
 
 export function renderStockAdjustmentOptions() {
   const adjustmentOptions = state.stock.length
@@ -110,183 +106,11 @@ export function renderManualStockSettings() {
   `;
 }
 
-function buildStockLedger(productId, locationOverride) {
-  const product = state.stock.find((item) => item.id === productId);
-  if (!product)
-    return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
-  const selectedLocation =
-    locationOverride !== undefined
-      ? locationOverride
-      : qs("#stock-location-filter")?.value || "";
-
-  const entries = state.stockEntries
-    .filter((entry) => {
-      const sameProductId = entry.productId && entry.productId === product.id;
-      const sameProductNameMatch = sameProductName(
-        entry.product,
-        product.product,
-      );
-      return sameProductId || sameProductNameMatch;
-    })
-    .flatMap((entry) => {
-      if (entry.distributionStarted) {
-        return entryAllocations(entry)
-          .filter((allocation) => {
-            if (allocation.type !== "stock") return false;
-            const allocationLocation = normalizeStockLocationOrBlank(
-              allocation.location,
-            );
-            return (
-              allocationLocation &&
-              (!selectedLocation || allocationLocation === selectedLocation)
-            );
-          })
-          .map((allocation) => {
-            const allocationLocation = normalizeStockLocationOrBlank(
-              allocation.location,
-            );
-            return {
-              date: entry.date,
-              type: "Entrada distribuida",
-              document: entry.invoice,
-              party: `${entry.supplier || entry.loadedBy || "-"} / ${allocationLocation}`,
-              location: allocationLocation,
-              sourceEntryId: entry.id,
-              allocationId: allocation.id,
-              canReverseStockAllocation: true,
-              manualEntryId: "",
-              isManualMovement: false,
-              entry: Number(allocation.qty || 0),
-              exit: 0,
-            };
-          });
-      }
-      const quantity = Number(entry.quantity || 0);
-      const location = normalizeStockLocationOrBlank(entry.location);
-      if (!location) return [];
-      if (selectedLocation && location !== selectedLocation) return [];
-      const isTransferEntry =
-        String(entry.invoice || "").startsWith("TR-") &&
-        (normalizeSearch(entry.supplier).includes("origem") ||
-          normalizeSearch(entry.supplier).includes("destino"));
-      return [
-        {
-          date: entry.date,
-          type:
-            entry.movementType === "entrada"
-              ? "Entrada manual"
-              : entry.movementType === "saida"
-                ? "Saida manual"
-                : entry.movementType === "ajuste"
-                  ? "Ajuste manual"
-                  : isTransferEntry
-                    ? quantity < 0
-                      ? "Transferencia saida"
-                      : "Transferencia entrada"
-                    : quantity < 0
-                      ? "Ajuste de saida"
-                      : "Entrada",
-          document: entry.invoice,
-          party: `${entry.supplier || entry.loadedBy || "-"} / ${location}`,
-          location,
-          sourceEntryId: entry.id,
-          canReverseStockEntry:
-            isInvoiceStockEntry(entry) &&
-            quantity > 0 &&
-            stockLocations.includes(
-              normalizeStockLocationOrBlank(entry.location),
-            ),
-          canReverseStockTransfer: isTransferEntry,
-          transferDocument: entry.invoice,
-          manualEntryId: entry.movementType ? entry.id : "",
-          isManualMovement: Boolean(entry.movementType),
-          entry: quantity > 0 ? quantity : 0,
-          exit: quantity < 0 ? Math.abs(quantity) : 0,
-        },
-      ];
-    });
-
-  const exits = state.orders
-    .filter(
-      (order) =>
-        order.deliveryStatus === "Entregue" &&
-        order.stockPosted &&
-        !order.directLoad,
-    )
-    .flatMap((order) =>
-      orderItems(order)
-        .filter(
-          (item) =>
-            item.productId === productId ||
-            sameProductName(item.product, product.product),
-        )
-        .filter(
-          (item) =>
-            !selectedLocation ||
-            normalizeLocation(item.stockLocation || order.stockLocation) ===
-              selectedLocation,
-        )
-        .map((item) => {
-          const location = normalizeLocation(
-            item.stockLocation || order.stockLocation,
-          );
-          return {
-            date: orderStockDate(order),
-            type: "Pedido entregue",
-            document: order.id,
-            party: `${order.customer} / ${location}`,
-            location,
-            entry: 0,
-            exit: Number(item.qty || 0),
-          };
-        }),
-    );
-
-  const rows = [...entries, ...exits].sort((a, b) => {
-    const dateCompare = a.date.localeCompare(b.date);
-    if (dateCompare !== 0) return dateCompare;
-    return a.type.localeCompare(b.type);
-  });
-
-  let balance = 0;
-  rows.forEach((row) => {
-    balance += row.entry - row.exit;
-    row.balance = balance;
-  });
-
-  return {
-    product,
-    rows,
-    entries: entries.reduce((sum, row) => sum + row.entry, 0),
-    exits: exits.reduce((sum, row) => sum + row.exit, 0),
-    balance,
-    selectedLocation,
-  };
-}
-
-export function syncProductBalanceFromLedger(product) {
-  if (!product) return { Divinopolis: 0, Arcos: 0, total: 0 };
-  product.locations = product.locations || makeEmptyLocations();
-  const balances = stockLocations.reduce((result, location) => {
-    result[location] = buildStockLedger(product.id, location).balance;
-    return result;
-  }, {});
-  stockLocations.forEach((location) => {
-    product.locations[location] = balances[location];
-  });
-  product.qty = stockLocations.reduce(
-    (sum, location) => sum + Number(product.locations[location] || 0),
-    0,
-  );
-  return {
-    Divinopolis: Number(product.locations.Divinopolis || 0),
-    Arcos: Number(product.locations.Arcos || 0),
-    total: Number(product.qty || 0),
-  };
-}
-
 export function renderStockLedger(productId) {
-  const ledger = buildStockLedger(productId);
+  const ledger = buildStockLedger(
+    productId,
+    qs("#stock-location-filter")?.value || "",
+  );
   if (!ledger.product) {
     qs("#stock-ledger-title").textContent = "Composicao do saldo";
     qs("#stock-ledger-balance").textContent = "Selecione um produto";
@@ -763,7 +587,8 @@ export async function reverseStockTransfer(documentNumber) {
   saveState();
   const cloudSaved = await saveStateToCloudNow();
   renderAll();
-  if (selectedStockProductId) renderStockLedger(selectedStockProductId);
+  if (stockView.selectedProductId)
+    renderStockLedger(stockView.selectedProductId);
   if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
     showCloudError(
       `A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Supabase.`,

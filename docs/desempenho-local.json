@@ -1,0 +1,17 @@
+{
+  "measuredAt": "2026-12-02T00:59:32.203Z",
+  "node": "v24.21.0",
+  "cpu": "Intel(R) Core(TM) i5-6200U CPU @ 2.30GHz",
+  "data": {
+    "fictitious": true,
+    "products": 12,
+    "entries": 1160,
+    "orders": 3047,
+    "itemsPerOrder": 2
+  },
+  "measurement": "Cálculo de todos os saldos; razão por produto/local versus agregação indexada em lote. Sem rede, DOM ou renderização.",
+  "medianOf": 7,
+  "previousMs": 1386.9166999999998,
+  "currentMs": 48.670500000000175,
+  "speedup": 28.496043804768696
+}

@@ -14,13 +14,9 @@ import {
 } from "../shared/supabase-client.js";
 import { applyUserPermissions } from "../shared/navigation.js";
 import { users } from "../shared/users.js";
+import { getLoggedUser, setLoggedUser } from "../shared/session.js";
 
-let currentSessionUser = null;
 let busy = false;
-
-export function getLoggedUser() {
-  return currentSessionUser;
-}
 
 export function showLogin() {
   document.body.classList.add("login-active");
@@ -29,15 +25,15 @@ export function showLogin() {
 }
 
 function showSystem(profile) {
-  currentSessionUser = profile;
+  setLoggedUser(profile);
   document.body.classList.remove("login-active");
   qs("#current-user").textContent = profile.name;
   applyUserPermissions(profile);
 }
 
 export function refreshCurrentUserLabel() {
-  const profile = users.find((user) => user.user === currentSessionUser?.user);
-  if (profile && currentSessionUser) showSystem(profile);
+  const profile = users.find((user) => user.user === getLoggedUser()?.user);
+  if (profile && getLoggedUser()) showSystem(profile);
 }
 
 export async function saveUsersConfig(profiles = users) {
@@ -72,7 +68,7 @@ async function handleLogin(event) {
     showToast("Acesso realizado.");
   } catch (error) {
     stopSync();
-    currentSessionUser = null;
+    setLoggedUser(null);
     showLogin();
     qs("#login-error").textContent =
       error.code === "invalid_credentials"
@@ -89,7 +85,7 @@ async function logout() {
   try {
     await signOut();
     stopSync();
-    currentSessionUser = null;
+    setLoggedUser(null);
     showLogin();
   } catch (error) {
     showCloudError(error.message);
@@ -100,11 +96,11 @@ export async function initLogin() {
   qs("#login-form").addEventListener("submit", handleLogin);
   qs("#logout-btn").addEventListener("click", logout);
   window.addEventListener("cimento-profile-updated", (event) => {
-    if (currentSessionUser) showSystem(event.detail);
+    if (getLoggedUser()) showSystem(event.detail);
   });
   onSessionEnded(() => {
     stopSync();
-    currentSessionUser = null;
+    setLoggedUser(null);
     showLogin();
     qs("#login-error").textContent = "Sua sessão expirou. Entre novamente.";
   });
