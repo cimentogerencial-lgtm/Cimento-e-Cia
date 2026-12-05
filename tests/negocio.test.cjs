@@ -321,3 +321,130 @@ test("consultas de relatórios preservam filtros por item, valores, retiradas e 
   assert.equal(summary[0].average, 15);
   assert.equal(summary[0].freight, 2);
 });
+
+test("exclusão de pedido bloqueia baixa financeira e período travado, e estorna estoque quando liberado", async () => {
+  const app = await loadApplication();
+  const { deletePreparedOrder } = await app.load("pedidos/edicao.js");
+  const p = product("cimento", 10);
+  app.state.stock.push(p);
+  const deliveredOrder = {
+    id: "PV-01",
+    date: "2026-12-01",
+    customer: "Cliente Teste",
+    value: 100,
+    stockPosted: true,
+    deliveryStatus: "Entregue",
+    stockLocation: "Divinopolis",
+    items: [{ productId: p.id, product: p.product, qty: 4 }],
+  };
+  app.state.orders.push(deliveredOrder);
+  app.state.receivables.push({
+    id: "PV-01-P1",
+    origin: "PV-01",
+    value: 100,
+    paidValue: 10,
+    status: "Parcial",
+  });
+
+  assert.equal(deletePreparedOrder("PV-01", "Teste").reason, "financial");
+  assert.equal(app.state.orders.length, 1);
+
+  app.state.receivables[0].paidValue = 0;
+  app.state.receivables[0].status = "Aberto";
+  app.state.stockLockDate = "2026-12-01";
+  assert.equal(deletePreparedOrder("PV-01", "Teste").reason, "locked");
+  assert.equal(app.state.orders.length, 1);
+
+  app.state.stockLockDate = "";
+  const deleted = deletePreparedOrder("PV-01", "Cancelamento", "Admin");
+  assert.equal(deleted.ok, true);
+  assert.equal(app.state.orders.length, 0);
+  assert.equal(app.state.receivables.length, 0);
+  assert.equal(p.locations.Divinopolis, 14);
+  assert.equal(app.state.deletedOrders.length, 1);
+  assert.equal(app.state.deletedOrders[0].deletedBy, "Admin");
+});
+
+test("edição de carga direta valida saldo disponível da nota e reemissão de parcelas preserva centavos exatos", async () => {
+  const app = await loadApplication();
+  const { applyPreparedOrderEdit } = await app.load("pedidos/edicao.js");
+  const { replaceOpenReceivablesForOrder } = await app.load("financeiro/regras.js");
+  const p = product("cimento", 0);
+  app.state.stock.push(p);
+  const entry = {
+    id: "ENT-1",
+    invoice: "100",
+    supplier: "Fabrica",
+    productId: p.id,
+    product: p.product,
+    quantity: 50,
+    distributionStarted: true,
+    allocations: [{ id: "A-1", type: "order", orderId: "PVN-01", qty: 30 }],
+  };
+  app.state.stockEntries.push(entry);
+  const order = {
+    id: "PVN-01",
+    date: "2026-12-01",
+    directLoad: true,
+    sourceEntryId: "ENT-1",
+    productId: p.id,
+    product: p.product,
+    qty: 30,
+    price: 10,
+    value: 300,
+    payment: "Boleto",
+    paymentTerm: "7/14/21",
+  };
+  app.state.orders.push(order);
+
+  const rejected = applyPreparedOrderEdit(order, {
+    customer: { document: "123", name: "Cliente", address: "Rua", phone: "" },
+    product: p,
+    qty: 55,
+    price: 10,
+    standardOrderItems: [],
+    stockLocation: "Divinopolis",
+    orderUnitPrice: 10,
+    value: 550,
+    orderPayment: "Boleto",
+    orderPaymentTerm: "7/14/21",
+    orderSalesperson: "Edmilson",
+    sourceEntry: entry,
+  });
+  assert.equal(rejected.ok, false);
+  assert.equal(rejected.reason, "direct-stock");
+  assert.equal(order.qty, 30);
+
+  app.state.receivables.push(
+    { id: "PVN-01-P1", origin: "PVN-01", value: 0.1, paidValue: 0.1, status: "Recebido" },
+    { id: "PVN-01-P2", origin: "PVN-01", value: 0.2, paidValue: 0.2, status: "Recebido" },
+  );
+  order.value = 0.3;
+  replaceOpenReceivablesForOrder(order);
+  assert.deepEqual(
+    plain(app.state.receivables.map((item) => item.paidValue)),
+    [0.1, 0.1, 0.1],
+  );
+  assert.deepEqual(
+    plain(app.state.receivables.map((item) => item.status)),
+    ["Recebido", "Recebido", "Recebido"],
+  );
+});
+
+test("isAdministratorUser não concede acesso administrativo por chave ou e-mail legado", async () => {
+  const app = await loadApplication();
+  const { isAdministratorUser } = await app.load("shared/users.js");
+  assert.equal(
+    isAdministratorUser({
+      user: "ana",
+      email: "fiscal@cimentocompanhia.com.br",
+      name: "Ana Luisa",
+      role: "Usuario",
+    }),
+    false,
+  );
+  assert.equal(
+    isAdministratorUser({ user: "x", role: "Administrador" }),
+    true,
+  );
+});

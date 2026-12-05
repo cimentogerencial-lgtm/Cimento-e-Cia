@@ -30,7 +30,7 @@ export function renderFinancialAccounts() {
       .map(
         (account) => `
       <tr>
-        <td>${account.name}</td>
+        <td>${escapeHtml(account.name)}</td>
         <td class="right">${money.format(account.balance || 0)}</td>
       </tr>
     `,
@@ -43,11 +43,11 @@ export function renderFinancialAccounts() {
     .map(
       (account) => `
     <tr>
-      <td><input class="settings-input" data-account-name="${account.id}" value="${escapeAttr(account.name)}" /></td>
+      <td><input class="settings-input" data-account-name="${escapeAttr(account.id)}" value="${escapeAttr(account.name)}" /></td>
       <td class="right">${money.format(account.balance || 0)}</td>
       <td class="right">
-        <button class="stage-btn" type="button" data-save-account="${account.id}">Salvar</button>
-        <button class="danger-btn" type="button" data-delete-account="${account.id}">Excluir</button>
+        <button class="stage-btn" type="button" data-save-account="${escapeAttr(account.id)}">Salvar</button>
+        <button class="danger-btn" type="button" data-delete-account="${escapeAttr(account.id)}">Excluir</button>
       </td>
     </tr>
   `,
@@ -149,38 +149,38 @@ export function renderReceivables() {
 
         return `
     <tr>
-      <td>${item.due.split("-").reverse().join("/")}</td>
+      <td>${escapeHtml(item.due.split("-").reverse().join("/"))}</td>
       <td>
         <div class="finance-order-control">
-          <strong>${item.origin}</strong>
-          <span class="muted">${item.installment || ""}</span>
-          <button class="print-btn" type="button" data-finance-order="${item.origin}">Abrir</button>
+          <strong>${escapeHtml(item.origin)}</strong>
+          <span class="muted">${escapeHtml(item.installment || "")}</span>
+          <button class="print-btn" type="button" data-finance-order="${escapeAttr(item.origin)}">Abrir</button>
         </div>
       </td>
       <td class="finance-customer-name" title="${escapeAttr(item.customer)}"><span>${escapeHtml(item.customer)}</span></td>
       <td>
-        <select class="table-select" data-receivable-payment="${item.id}" data-current="${escapeAttr(item.payment || "")}" ${isSettled ? "disabled" : ""}></select>
+        <select class="table-select" data-receivable-payment="${escapeAttr(item.id)}" data-current="${escapeAttr(item.payment || "")}" ${isSettled ? "disabled" : ""}></select>
       </td>
       <td class="right">${money.format(item.value)}</td>
       <td class="right">${money.format(paidValue)}</td>
       <td>
-        ${item.paymentDate ? item.paymentDate.split("-").reverse().join("/") : "-"}
+        ${escapeHtml(item.paymentDate ? item.paymentDate.split("-").reverse().join("/") : "-")}
         ${item.receivedBy ? `<small class="finance-paid-by" title="Baixado por ${escapeAttr(item.receivedBy)}">Por: ${escapeHtml(item.receivedBy)}</small>` : ""}
       </td>
       <td class="right"><strong>${money.format(balance)}</strong></td>
-      <td><span class="status ${statusClass(item.status)}">${item.status}</span></td>
+      <td><span class="status ${statusClass(item.status)}">${escapeHtml(item.status)}</span></td>
       <td class="right">
         <div class="finance-pay-control">
           ${
             !isSettled
               ? `
-              <input type="text" inputmode="decimal" placeholder="${balance.toFixed(2)}" data-partial-pay="${item.id}" />
-              <input type="date" value="${item.paymentDate || today}" data-payment-date="${item.id}" />
-              <button class="stage-btn" type="button" data-receivable-pay="${item.id}">Baixar</button>
+              <input type="text" inputmode="decimal" placeholder="${balance.toFixed(2)}" data-partial-pay="${escapeAttr(item.id)}" />
+              <input type="date" value="${escapeAttr(item.paymentDate || today)}" data-payment-date="${escapeAttr(item.id)}" />
+              <button class="stage-btn" type="button" data-receivable-pay="${escapeAttr(item.id)}">Baixar</button>
             `
               : ""
           }
-          ${paidValue > 0 ? `<button class="danger-btn" type="button" data-receivable-cancel="${item.id}">Cancelar</button>` : ""}
+          ${paidValue > 0 ? `<button class="danger-btn" type="button" data-receivable-cancel="${escapeAttr(item.id)}">Cancelar</button>` : ""}
         </div>
       </td>
     </tr>

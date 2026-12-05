@@ -1,8 +1,10 @@
+const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const headers = {
-  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Origin": allowedOrigin,
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
+  ...(allowedOrigin !== "*" ? { Vary: "Origin" } : {}),
 };
 
 Deno.serve(async (request: Request) => {

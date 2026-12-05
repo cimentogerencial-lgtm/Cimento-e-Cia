@@ -14,7 +14,10 @@ import { state } from "./store.js";
 
 export function renderPaymentMethods() {
   const options = state.paymentMethods
-    .map((method) => `<option value="${escapeAttr(method)}">${method}</option>`)
+    .map(
+      (method) =>
+        `<option value="${escapeAttr(method)}">${escapeHtml(method)}</option>`,
+    )
     .join("");
   qsa('[name="payment"], [data-receivable-payment]').forEach((select) => {
     const current =
@@ -61,7 +64,7 @@ function paymentMethodOptions(selected = "") {
   return state.paymentMethods
     .map(
       (method) =>
-        `<option value="${escapeAttr(method)}" ${method === selected ? "selected" : ""}>${method}</option>`,
+        `<option value="${escapeAttr(method)}" ${method === selected ? "selected" : ""}>${escapeHtml(method)}</option>`,
     )
     .join("");
 }
@@ -185,7 +188,7 @@ function renderPaymentRuleReferenceOptions() {
     ? options
         .map(
           (value) =>
-            `<option value="${escapeAttr(value)}" ${normalizeSearch(value) === normalizeSearch(current) ? "selected" : ""}>${value}</option>`,
+            `<option value="${escapeAttr(value)}" ${normalizeSearch(value) === normalizeSearch(current) ? "selected" : ""}>${escapeHtml(value)}</option>`,
         )
         .join("")
     : `<option value="">Nenhuma opção cadastrada</option>`;
@@ -207,7 +210,7 @@ function renderPaymentRuleTermOptions(selected = "") {
     ? options
         .map(
           (value) =>
-            `<option value="${escapeAttr(value)}" ${value === current ? "selected" : ""}>${value}</option>`,
+            `<option value="${escapeAttr(value)}" ${value === current ? "selected" : ""}>${escapeHtml(value)}</option>`,
         )
         .join("")
     : `<option value="">Nenhum prazo cadastrado</option>`;
@@ -235,11 +238,11 @@ export function renderPaymentRulesSettings() {
           (rule) => `
     <tr>
       <td>${rule.type === "customer" ? "Cliente" : rule.type === "seller" ? "Vendedor" : "Cidade"}</td>
-      <td>${rule.reference}</td>
-      <td>${rule.payment}</td>
-      <td>${rule.term}</td>
+      <td>${escapeHtml(rule.reference)}</td>
+      <td>${escapeHtml(rule.payment)}</td>
+      <td>${escapeHtml(rule.term)}</td>
       <td class="right">
-        <button class="danger-btn" type="button" data-delete-payment-rule="${rule.id}">Excluir</button>
+        <button class="danger-btn" type="button" data-delete-payment-rule="${escapeAttr(rule.id)}">Excluir</button>
       </td>
     </tr>
   `,

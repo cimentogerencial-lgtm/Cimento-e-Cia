@@ -34,6 +34,7 @@ import {
 import { state } from "../shared/store.js";
 import {
   defaultPermissions,
+  isAdministratorRole,
   isAdministratorUser,
   permissionModules,
   permissionsForUser,
@@ -49,9 +50,9 @@ export function renderUsersSettings() {
       (user) => `
     <tr>
       <td><strong>${escapeHtml(user.email || user.user)}</strong></td>
-      <td><input class="settings-input" data-config-name="${user.user}" value="${escapeAttr(user.name)}" /></td>
-      <td><input class="settings-input" data-config-role="${user.user}" value="${escapeAttr(user.role || "Usuario")}" /></td>
-      <td class="right"><button class="stage-btn" type="button" data-save-user="${user.user}">Salvar</button></td>
+      <td><input class="settings-input" data-config-name="${escapeAttr(user.user)}" value="${escapeAttr(user.name)}" /></td>
+      <td><input class="settings-input" data-config-role="${escapeAttr(user.user)}" value="${escapeAttr(user.role || "Usuario")}" /></td>
+      <td class="right"><button class="stage-btn" type="button" data-save-user="${escapeAttr(user.user)}">Salvar</button></td>
     </tr>
   `,
     )
@@ -88,17 +89,17 @@ function renderUserPermissions() {
       const permissions = userPermissions(user);
       return `
       <tr>
-        <td><strong>${user.name}</strong></td>
+        <td><strong>${escapeHtml(user.name)}</strong></td>
         ${permissionModules
           .map(
             (module) => `
           <td class="center">
-            <input class="permission-check" type="checkbox" data-permission-user="${user.user}" data-permission-view="${module.id}" ${permissions[module.id] !== false ? "checked" : ""} />
+            <input class="permission-check" type="checkbox" data-permission-user="${escapeAttr(user.user)}" data-permission-view="${escapeAttr(module.id)}" ${permissions[module.id] !== false ? "checked" : ""} />
           </td>
         `,
           )
           .join("")}
-        <td class="right"><button class="stage-btn" type="button" data-save-permissions="${user.user}">Salvar</button></td>
+        <td class="right"><button class="stage-btn" type="button" data-save-permissions="${escapeAttr(user.user)}">Salvar</button></td>
       </tr>
     `;
     })
@@ -128,7 +129,7 @@ export function renderSalespeopleSettings() {
       `<option value="">Todos os vendedores</option>`,
       ...state.salespeople.map(
         (seller) =>
-          `<option value="${escapeAttr(seller)}" ${seller === current ? "selected" : ""}>${seller}</option>`,
+          `<option value="${escapeAttr(seller)}" ${seller === current ? "selected" : ""}>${escapeHtml(seller)}</option>`,
       ),
     ].join("");
     customerSellerFilter.value = state.salespeople.includes(current)
@@ -221,7 +222,7 @@ export function renderSellerCitiesSettings() {
       `<option value="">Todos os vendedores</option>`,
       ...state.salespeople.map(
         (seller) =>
-          `<option value="${escapeAttr(seller)}" ${seller === currentFilter ? "selected" : ""}>${seller}</option>`,
+          `<option value="${escapeAttr(seller)}" ${seller === currentFilter ? "selected" : ""}>${escapeHtml(seller)}</option>`,
       ),
     ].join("");
     filterSelect.value = state.salespeople.includes(currentFilter)
@@ -240,12 +241,12 @@ export function renderSellerCitiesSettings() {
         .map(
           (rule) => `
     <tr>
-      <td><input class="settings-input" data-seller-city-name="${rule.id}" value="${escapeAttr(rule.city)}" /></td>
-      <td><input class="settings-input" data-seller-city-uf="${rule.id}" value="${escapeAttr(rule.uf || "")}" maxlength="2" /></td>
-      <td><select data-seller-city-salesperson="${rule.id}">${salespersonOptions(rule.salesperson)}</select></td>
+      <td><input class="settings-input" data-seller-city-name="${escapeAttr(rule.id)}" value="${escapeAttr(rule.city)}" /></td>
+      <td><input class="settings-input" data-seller-city-uf="${escapeAttr(rule.id)}" value="${escapeAttr(rule.uf || "")}" maxlength="2" /></td>
+      <td><select data-seller-city-salesperson="${escapeAttr(rule.id)}">${salespersonOptions(rule.salesperson)}</select></td>
       <td class="right">
-        <button class="stage-btn" type="button" data-save-seller-city="${rule.id}">Salvar</button>
-        <button class="danger-btn" type="button" data-delete-seller-city="${rule.id}">Excluir</button>
+        <button class="stage-btn" type="button" data-save-seller-city="${escapeAttr(rule.id)}">Salvar</button>
+        <button class="danger-btn" type="button" data-delete-seller-city="${escapeAttr(rule.id)}">Excluir</button>
       </td>
     </tr>
   `,
@@ -277,7 +278,7 @@ export function renderDriverOptions() {
     saleDriverSelect.innerHTML = [
       `<option value="">Selecione o motorista</option>`,
       ...saleOptions.map(
-        (name) => `<option value="${escapeAttr(name)}">${name}</option>`,
+        (name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`,
       ),
     ].join("");
     saleDriverSelect.value = saleOptions.includes(current) ? current : "";
@@ -306,12 +307,12 @@ export function renderConfigOrders() {
           .map(
             (order) => `
       <tr>
-        <td><strong>${order.id}</strong></td>
-        <td>${formatDateBR(order.date)}</td>
-        <td>${order.customer || "-"}</td>
+        <td><strong>${escapeHtml(order.id)}</strong></td>
+        <td>${escapeHtml(formatDateBR(order.date))}</td>
+        <td>${escapeHtml(order.customer || "-")}</td>
         <td class="right">${money.format(Number(order.value || 0))}</td>
-        <td><input class="settings-input order-delete-reason" data-order-delete-reason="${order.id}" placeholder="Informe o motivo da exclusão" /></td>
-        <td class="right"><button class="danger-btn" type="button" data-config-delete-order="${order.id}">Excluir</button></td>
+        <td><input class="settings-input order-delete-reason" data-order-delete-reason="${escapeAttr(order.id)}" placeholder="Informe o motivo da exclusão" /></td>
+        <td class="right"><button class="danger-btn" type="button" data-config-delete-order="${escapeAttr(order.id)}">Excluir</button></td>
       </tr>
     `,
           )
@@ -331,11 +332,11 @@ export function renderConfigOrders() {
           .map(
             (record) => `
       <tr>
-        <td><strong>${record.orderId || "-"}</strong></td>
-        <td>${formatDateBR(record.orderDate)}</td>
-        <td>${record.deletedAt ? new Date(record.deletedAt).toLocaleString("pt-BR") : "-"}</td>
-        <td>${escapeAttr(record.deletedBy || "-")}</td>
-        <td>${escapeAttr(record.reason || "-")}</td>
+        <td><strong>${escapeHtml(record.orderId || "-")}</strong></td>
+        <td>${escapeHtml(formatDateBR(record.orderDate))}</td>
+        <td>${escapeHtml(record.deletedAt ? new Date(record.deletedAt).toLocaleString("pt-BR") : "-")}</td>
+        <td>${escapeHtml(record.deletedBy || "-")}</td>
+        <td>${escapeHtml(record.reason || "-")}</td>
       </tr>
     `,
           )
@@ -666,26 +667,36 @@ export function bindSettingsEvents() {
     if (!user) return;
     savingAccess = true;
 
-    const nameInput = qs(`[data-config-name="${user.user}"]`);
-    const roleInput = qs(`[data-config-role="${user.user}"]`);
+    const escapedUser = CSS.escape(user.user);
+    const nameInput = qs(`[data-config-name="${escapedUser}"]`);
+    const roleInput = qs(`[data-config-role="${escapedUser}"]`);
     const wasAdministrator = isAdministratorUser(user);
-    user.name = nameInput.value.trim() || user.user;
-    user.role = roleInput?.value.trim() || "Usuario";
-    user.permissions =
-      wasAdministrator && !isAdministratorUser(user)
+    const nextRole = roleInput?.value.trim() || "Usuario";
+    const nextAdmin = isAdministratorRole(nextRole);
+    const candidateUser = {
+      ...user,
+      name: nameInput?.value.trim() || user.user,
+      role: nextRole,
+      administrator: nextAdmin,
+      updatedAt: new Date().toISOString(),
+    };
+    candidateUser.permissions =
+      wasAdministrator && !nextAdmin
         ? defaultPermissions()
-        : permissionsForUser(user);
-    user.updatedAt = new Date().toISOString();
+        : permissionsForUser(candidateUser);
 
-    const cloudSaved = await saveUsersConfig([user]);
+    const cloudSaved = await saveUsersConfig([candidateUser]);
     savingAccess = false;
-    refreshCurrentUserLabel();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-      showCloudError(
-        `Alteração do acesso de ${user.name} ainda não foi confirmada pelo Supabase.`,
-      );
+    if (!cloudSaved) {
+      if (window.CIMENTO_SUPABASE?.enabled) {
+        showCloudError(
+          `Alteração do acesso de ${candidateUser.name} ainda não foi confirmada pelo Supabase.`,
+        );
+      }
       return;
     }
+    Object.assign(user, candidateUser);
+    refreshCurrentUserLabel();
     showToast(`Acesso de ${user.name} salvo.`);
   });
   qs("#user-permissions-table").addEventListener("click", async (event) => {
@@ -696,24 +707,32 @@ export function bindSettingsEvents() {
     );
     if (!user) return;
     savingAccess = true;
-    user.permissions = defaultPermissions();
+    const nextPermissions = defaultPermissions();
     permissionModules.forEach((module) => {
       const checkbox = qs(
         `[data-permission-user="${CSS.escape(user.user)}"][data-permission-view="${CSS.escape(module.id)}"]`,
       );
-      user.permissions[module.id] = Boolean(checkbox?.checked);
+      nextPermissions[module.id] = Boolean(checkbox?.checked);
     });
-    user.updatedAt = new Date().toISOString();
-    const cloudSaved = await saveUsersConfig([user]);
+    const candidateUser = {
+      ...user,
+      permissions: nextPermissions,
+      updatedAt: new Date().toISOString(),
+    };
+    const cloudSaved = await saveUsersConfig([candidateUser]);
     savingAccess = false;
-    refreshCurrentUserLabel();
-    applyUserPermissions(getLoggedUser());
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-      showCloudError(
-        `Permissões de ${user.name} ainda não foram confirmadas pelo Supabase.`,
-      );
+    if (!cloudSaved) {
+      if (window.CIMENTO_SUPABASE?.enabled) {
+        showCloudError(
+          `Permissões de ${candidateUser.name} ainda não foram confirmadas pelo Supabase.`,
+        );
+      }
       return;
     }
+    user.permissions = nextPermissions;
+    user.updatedAt = candidateUser.updatedAt;
+    refreshCurrentUserLabel();
+    applyUserPermissions(getLoggedUser());
     showToast(`Permissoes de ${user.name} salvas.`);
   });
   qs("#salesperson-form").addEventListener("submit", (event) => {

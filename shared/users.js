@@ -31,21 +31,16 @@ function fullPermissions() {
   }, {});
 }
 
+export function isAdministratorRole(role) {
+  const normalizedRole = normalizeSearch(role || "");
+  return ["gestao", "gerencia", "administrador", "admin"].includes(
+    normalizedRole,
+  );
+}
+
 export function isAdministratorUser(user) {
   if (typeof user?.administrator === "boolean") return user.administrator;
-  const userKey = normalizeSearch(user?.user || "");
-  const name = normalizeSearch(user?.name || "");
-  const role = normalizeSearch(user?.role || "");
-  const email = String(user?.email || "")
-    .trim()
-    .toLowerCase();
-  return (
-    userKey === "ana" ||
-    userKey === "fiscal" ||
-    email === "fiscal@cimentocompanhia.com.br" ||
-    name === "ana luisa" ||
-    ["gestao", "gerencia", "administrador", "admin"].includes(role)
-  );
+  return isAdministratorRole(user?.role);
 }
 
 export function permissionsForUser(user, savedPermissions = user?.permissions) {

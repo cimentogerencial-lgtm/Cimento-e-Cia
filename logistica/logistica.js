@@ -48,12 +48,12 @@ export function renderLogistics() {
         .map(
           (order) => `
     <tr>
-      <td><strong>${order.id}</strong><br><small>${order.date.split("-").reverse().join("/")}</small></td>
-      <td>${order.customer}<br><small>${order.address || "-"}</small></td>
+      <td><strong>${escapeHtml(order.id)}</strong><br><small>${escapeHtml(order.date.split("-").reverse().join("/"))}</small></td>
+      <td>${escapeHtml(order.customer)}<br><small>${escapeHtml(order.address || "-")}</small></td>
       <td>${orderItemsHtml(order)}</td>
       <td class="right">${formatQty(order.qty)}</td>
       <td>
-        <select data-logistics-field="${order.id}" data-field="driver" style="width: 100%; max-width: 100%;">
+        <select data-logistics-field="${escapeAttr(order.id)}" data-field="driver" style="width: 100%; max-width: 100%;">
           <option value="">Selecione o motorista</option>
           ${cleanDriverOptions([...(state.drivers || []), order.driver || ""])
             .map(
@@ -63,15 +63,15 @@ export function renderLogistics() {
             .join("")}
         </select>
       </td>
-      <td><input type="date" value="${escapeAttr(order.deliveryForecast)}" data-logistics-field="${order.id}" data-field="deliveryForecast" /></td>
+      <td><input type="date" value="${escapeAttr(order.deliveryForecast)}" data-logistics-field="${escapeAttr(order.id)}" data-field="deliveryForecast" /></td>
       <td>
         <div class="order-actions">
           ${
             order.directLoad
               ? `<span class="stage-btn logistics-static-action">Entregue</span>`
               : order.deliveryStatus === "Entregue"
-                ? `<button class="stage-btn" type="button" title="Clique para estornar a baixa" data-logistics-action="${order.id}" data-stage="Pedido">Entregue</button>`
-                : `<button class="danger-btn" type="button" data-logistics-action="${order.id}" data-stage="Entregue">Baixar</button>`
+                ? `<button class="stage-btn" type="button" title="Clique para estornar a baixa" data-logistics-action="${escapeAttr(order.id)}" data-stage="Pedido">Entregue</button>`
+                : `<button class="danger-btn" type="button" data-logistics-action="${escapeAttr(order.id)}" data-stage="Entregue">Baixar</button>`
           }
         </div>
       </td>

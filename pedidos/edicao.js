@@ -1,14 +1,16 @@
-import { orderItems } from "./regras.js";
+import { orderItems, orderStockDate } from "./regras.js";
 import {
   changeOrderItemsStock,
   hasStockForOrderItems,
+  isStockDateLocked,
 } from "../estoque/regras.js";
 import {
   orderHasFinancialPayment,
   replaceOpenReceivablesForOrder,
 } from "../financeiro/regras.js";
-import { entryAllocations } from "../estoque/quantidades.js";
+import { entryAllocations, entryRemainingQuantity } from "../estoque/quantidades.js";
 import { updateInvoiceDistributionStatus } from "../estoque/alocacoes.js";
+import { state } from "../shared/store.js";
 
 export function applyPreparedOrderEdit(
   order,
@@ -41,6 +43,17 @@ export function applyPreparedOrderEdit(
   const originalDirectLoadItems = Array.isArray(order.directLoadItems)
     ? order.directLoadItems.map((item) => ({ ...item }))
     : [];
+
+  if (editingDirectLoad && sourceEntry) {
+    const existingAllocation = entryAllocations(sourceEntry).find(
+      (item) => item.orderId === order.id,
+    );
+    const availableQty =
+      entryRemainingQuantity(sourceEntry) + Number(existingAllocation?.qty || 0);
+    if (qty > availableQty + 0.009) {
+      return { ok: false, reason: "direct-stock", availableQty };
+    }
+  }
 
   if (order.stockPosted && !order.directLoad) {
     const stockCheck = hasStockForOrderItems(
@@ -112,4 +125,77 @@ export function applyPreparedOrderEdit(
   replaceOpenReceivablesForOrder(order);
 
   return { ok: true };
+}
+
+export function deletePreparedOrder(
+  orderId,
+  reasonValue = "",
+  deletedBy = "Operador do sistema",
+) {
+  const reason = String(reasonValue || "").trim();
+  if (!reason) return { ok: false, reason: "reason" };
+  const orderIndex = state.orders.findIndex((item) => item.id === orderId);
+  if (orderIndex < 0) return { ok: false, reason: "not-found" };
+  const order = state.orders[orderIndex];
+  if (orderHasFinancialPayment(order.id))
+    return { ok: false, reason: "financial" };
+  if (
+    order.stockPosted &&
+    !order.directLoad &&
+    isStockDateLocked(orderStockDate(order))
+  ) {
+    return { ok: false, reason: "locked", stockDate: orderStockDate(order) };
+  }
+
+  if (order.stockPosted && !order.directLoad) {
+    changeOrderItemsStock(order, 1, "Exclusao de pedido");
+    order.stockPosted = false;
+  }
+
+  state.deletedOrders.unshift({
+    id: `EXC-${Date.now()}`,
+    orderId: order.id,
+    orderDate: order.date,
+    customer: order.customer,
+    value: Number(order.value || 0),
+    reason,
+    deletedAt: new Date().toISOString(),
+    deletedBy: deletedBy || "Operador do sistema",
+    order: { ...order },
+  });
+  state.orders.splice(orderIndex, 1);
+  state.stockEntries.forEach((entry) => {
+    if (Array.isArray(entry.allocations)) {
+      entry.allocations = entry.allocations.filter(
+        (allocation) => allocation.orderId !== orderId,
+      );
+      const firstOrderAllocation = entry.allocations.find(
+        (allocation) => allocation.type === "order",
+      );
+      if (entry.generatedOrderId === orderId)
+        entry.generatedOrderId = firstOrderAllocation?.orderId || "";
+      if (entry.linkedOrderId === orderId)
+        entry.linkedOrderId = firstOrderAllocation?.orderId || "";
+      if (
+        entry.sourceEntryId === order.sourceEntryId ||
+        entry.id === order.sourceEntryId
+      ) {
+        updateInvoiceDistributionStatus(entry);
+      }
+    }
+    if (entry.generatedOrderId === orderId) entry.generatedOrderId = "";
+    if (entry.linkedOrderId === orderId) entry.linkedOrderId = "";
+  });
+  state.notes.forEach((note) => {
+    if (Array.isArray(note.linkedOrderIds)) {
+      note.linkedOrderIds = note.linkedOrderIds.filter((id) => id !== orderId);
+    }
+    if (note.linkedOrderId === orderId) {
+      note.linkedOrderId = note.linkedOrderIds?.[0] || "";
+    }
+  });
+  state.receivables = state.receivables.filter(
+    (item) => item.origin !== orderId,
+  );
+  return { ok: true, order };
 }

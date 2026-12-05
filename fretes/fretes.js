@@ -27,6 +27,7 @@ import { qs, qsa, showToast } from "../shared/dom.js";
 import { saveState } from "../shared/sync.js";
 import {
   escapeAttr,
+  escapeHtml,
   formatDateBR,
   formatQty,
   money,
@@ -182,7 +183,8 @@ export function renderFreights() {
   driverSelect.innerHTML = [
     `<option value="">Todos os motoristas</option>`,
     ...drivers.map(
-      (driver) => `<option value="${escapeAttr(driver)}">${driver}</option>`,
+      (driver) =>
+        `<option value="${escapeAttr(driver)}">${escapeHtml(driver)}</option>`,
     ),
   ].join("");
   driverSelect.value = drivers.includes(currentDriver) ? currentDriver : "";
@@ -206,13 +208,13 @@ export function renderFreights() {
           total += value;
           return `
       <tr>
-        <td>${formatDateBR(row.date)}</td>
-        <td><strong>${row.driver || "Nao informado"}</strong></td>
-        <td><strong>${freightTypeLabel(type)}</strong></td>
-        <td>${row.city || "-"}</td>
-        <td>${row.destination || "-"}</td>
-        <td>${row.orderId !== "-" ? `<button class="freight-order-link" type="button" data-freight-order="${escapeAttr(row.orderId)}">${row.orderId}</button>` : "-"}</td>
-        <td>${row.invoice}</td>
+        <td>${escapeHtml(formatDateBR(row.date))}</td>
+        <td><strong>${escapeHtml(row.driver || "Nao informado")}</strong></td>
+        <td><strong>${escapeHtml(freightTypeLabel(type))}</strong></td>
+        <td>${escapeHtml(row.city || "-")}</td>
+        <td>${escapeHtml(row.destination || "-")}</td>
+        <td>${row.orderId !== "-" ? `<button class="freight-order-link" type="button" data-freight-order="${escapeAttr(row.orderId)}">${escapeHtml(row.orderId)}</button>` : "-"}</td>
+        <td>${escapeHtml(row.invoice)}</td>
         <td class="right">${formatQty(row.quantity)}</td>
         <td class="right"><strong>${rate ? money.format(value) : "Nao cadastrado"}</strong>${rate ? `<small class="freight-unit-value">${money.format(unitValue)} por saco</small>` : ""}</td>
       </tr>`;
@@ -267,14 +269,14 @@ export function renderFreightSettings() {
         .map(
           (rate) => `
     <tr>
-      <td><input class="settings-input" data-freight-rate-city="${rate.id}" value="${escapeAttr(rate.city)}" /></td>
-      <td>${freightTypeLabel(rate.type)}</td>
-      <td class="right"><input class="settings-input freight-value-input" data-freight-rate-value="${rate.id}" value="${Number(
+      <td><input class="settings-input" data-freight-rate-city="${escapeAttr(rate.id)}" value="${escapeAttr(rate.city)}" /></td>
+      <td>${escapeHtml(freightTypeLabel(rate.type))}</td>
+      <td class="right"><input class="settings-input freight-value-input" data-freight-rate-value="${escapeAttr(rate.id)}" value="${Number(
         rate.value || 0,
       )
         .toFixed(2)
         .replace(".", ",")}" /></td>
-      <td class="right"><button class="stage-btn" type="button" data-save-freight-rate="${rate.id}">Salvar</button> <button class="danger-btn" type="button" data-delete-freight-rate="${rate.id}">Excluir</button></td>
+      <td class="right"><button class="stage-btn" type="button" data-save-freight-rate="${escapeAttr(rate.id)}">Salvar</button> <button class="danger-btn" type="button" data-delete-freight-rate="${escapeAttr(rate.id)}">Excluir</button></td>
     </tr>`,
         )
         .join("")

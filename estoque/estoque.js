@@ -12,7 +12,13 @@ import {
 } from "../pedidos/formulario.js";
 import { qs, showToast } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/sync.js";
-import { formatDateBR, formatQty, today } from "../shared/format.js";
+import {
+  escapeAttr,
+  escapeHtml,
+  formatDateBR,
+  formatQty,
+  today,
+} from "../shared/format.js";
 import { state } from "../shared/store.js";
 
 export function renderStockLockSettings() {
@@ -72,7 +78,7 @@ export function renderStock() {
       ? `
       <th>Produto</th>
       <th>Fabrica</th>
-      <th class="right">${locationFilter}</th>
+      <th class="right">${escapeHtml(locationFilter)}</th>
       <th></th>
     `
       : `
@@ -94,22 +100,22 @@ export function renderStock() {
       if (locationFilter) {
         return `
         <tr>
-          <td><strong>${item.product}</strong></td>
-          <td>${item.factory}</td>
+          <td><strong>${escapeHtml(item.product)}</strong></td>
+          <td>${escapeHtml(item.factory)}</td>
           <td class="right">${formatQty(selectedQty)}</td>
-          <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${item.id}">Detalhar</button></td>
+          <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${escapeAttr(item.id)}">Detalhar</button></td>
         </tr>
       `;
       }
 
       return `
       <tr>
-        <td><strong>${item.product}</strong></td>
-        <td>${item.factory}</td>
+        <td><strong>${escapeHtml(item.product)}</strong></td>
+        <td>${escapeHtml(item.factory)}</td>
         <td class="right">${formatQty(balance.Divinopolis)}</td>
         <td class="right">${formatQty(balance.Arcos)}</td>
         <td class="right">${formatQty(balance.total)}</td>
-        <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${item.id}">Detalhar</button></td>
+        <td class="right"><button class="stock-detail-btn" type="button" data-stock-ledger="${escapeAttr(item.id)}">Detalhar</button></td>
       </tr>
     `;
     })

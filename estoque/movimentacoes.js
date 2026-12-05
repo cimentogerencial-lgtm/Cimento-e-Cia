@@ -90,13 +90,13 @@ export function renderManualStockSettings() {
               : Math.abs(Number(entry.quantity || 0));
           return `
       <tr>
-        <td>${formatDateBR(entry.date)}</td>
-        <td><strong>${entry.product || "-"}</strong></td>
-        <td>${normalizeLocation(entry.location)}</td>
-        <td>${typeLabel}</td>
+        <td>${escapeHtml(formatDateBR(entry.date))}</td>
+        <td><strong>${escapeHtml(entry.product || "-")}</strong></td>
+        <td>${escapeHtml(normalizeLocation(entry.location))}</td>
+        <td>${escapeHtml(typeLabel)}</td>
         <td class="right">${formatQty(displayedQuantity)}</td>
-        <td>${entry.supplier || "-"}</td>
-        <td class="right"><button class="danger-btn" type="button" data-delete-manual-stock="${entry.id}">Excluir</button></td>
+        <td>${escapeHtml(entry.supplier || "-")}</td>
+        <td class="right"><button class="danger-btn" type="button" data-delete-manual-stock="${escapeAttr(entry.id)}">Excluir</button></td>
       </tr>
     `;
         })
@@ -171,10 +171,10 @@ export function renderStockLedger(productId) {
         .map(
           (row) => `
     <tr class="${row.isManualMovement ? "manual-adjustment-row" : ""}">
-      <td>${row.date.split("-").reverse().join("/")}</td>
-      <td>${row.type}</td>
+      <td>${escapeHtml(row.date.split("-").reverse().join("/"))}</td>
+      <td>${escapeHtml(row.type)}</td>
       <td>${stockLedgerDocumentCell(row)}</td>
-      <td>${row.party || "-"}</td>
+      <td>${escapeHtml(row.party || "-")}</td>
       <td class="right">${row.entry ? formatQty(row.entry) : "-"}</td>
       <td class="right">${row.exit ? formatQty(row.exit) : "-"}</td>
       <td class="right">${formatQty(row.balance)}</td>

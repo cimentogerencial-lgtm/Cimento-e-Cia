@@ -57,6 +57,7 @@ import {
   money,
   normalizeSearch,
   parseMoneyInput,
+  plainCustomerText,
   refreshToday,
   today,
 } from "../shared/format.js";
@@ -187,7 +188,7 @@ export function renderSaleProductOptions() {
     ? state.stock
         .map((item) => {
           const balance = syncProductBalanceFromLedger(item);
-          return `<option value="${item.id}">${item.product} - ${saleLocation}: ${formatQty(balance[saleLocation] || 0)}</option>`;
+          return `<option value="${escapeAttr(item.id)}">${escapeHtml(item.product)} - ${escapeHtml(saleLocation)}: ${formatQty(balance[saleLocation] || 0)}</option>`;
         })
         .join("")
     : `<option value="">Nenhum produto cadastrado</option>`;
@@ -805,28 +806,25 @@ async function handleSale(event) {
     return;
   }
 
-  const customer = upsertCustomer({
+  const existingCustomer = documentValue
+    ? state.customers.find((item) => item.document === documentValue)
+    : null;
+  const candidateCustomer = {
     document: documentValue,
-    name: data.get("customer"),
-    address: data.get("address"),
-    phone: data.get("phone"),
-    salesperson: data.get("salesperson"),
-  });
-  if (groupedDirectItems.length) {
-    groupedDirectItems.forEach((item) => {
-      const itemProduct = findStockProductByName(item.product);
-      if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
-    });
-  } else if (standardOrderItems.length) {
-    standardOrderItems.forEach((item) => {
-      customer.lastPrices[item.productId] = item.price;
-    });
-  } else {
-    customer.lastPrices[product.id] = price;
-  }
+    name: plainCustomerText(data.get("customer") || existingCustomer?.name || ""),
+    address: plainCustomerText(
+      data.get("address") || existingCustomer?.address || "",
+    ),
+    phone: data.get("phone") || existingCustomer?.phone || "",
+    city: existingCustomer?.city || "",
+    uf: existingCustomer?.uf || "",
+    salesperson: existingCustomer?.salesperson || "",
+    payment: existingCustomer?.payment || "",
+    paymentTerm: existingCustomer?.paymentTerm || "",
+  };
   const orderSalesperson =
     normalizeSalespersonName(data.get("salesperson")) ||
-    linkedCustomerSalesperson(customer);
+    linkedCustomerSalesperson(candidateCustomer);
   if (!directStockLocation && !orderSalesperson) {
     showToast("Selecione o vendedor do pedido.");
     return;
@@ -837,7 +835,7 @@ async function handleSale(event) {
     delete salespersonField.dataset.lockedValue;
     salespersonField.disabled = false;
   }
-  const paymentRule = resolvePaymentRule(customer);
+  const paymentRule = resolvePaymentRule(candidateCustomer);
   const paymentTermInput = qs("#sale-payment-term");
   const selectedPayment = paymentInput?.value || data.get("payment") || "";
   const typedPaymentTerm = String(
@@ -851,6 +849,35 @@ async function handleSale(event) {
   const orderPaymentTerm =
     typedPaymentTerm || paymentInput?.dataset.term || paymentRule?.term || "";
   if (paymentTermInput) paymentTermInput.value = orderPaymentTerm || "";
+
+  const commitCustomerSelection = () => {
+    const customer = upsertCustomer({
+      document: documentValue,
+      name: data.get("customer"),
+      address: data.get("address"),
+      phone: data.get("phone"),
+      salesperson: orderSalesperson || data.get("salesperson"),
+    });
+    if (groupedDirectItems.length) {
+      groupedDirectItems.forEach((item) => {
+        const itemProduct = findStockProductByName(item.product);
+        if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
+      });
+    } else if (standardOrderItems.length) {
+      standardOrderItems.forEach((item) => {
+        customer.lastPrices[item.productId] = item.price;
+      });
+    } else {
+      customer.lastPrices[product.id] = price;
+    }
+    if (documentValue && customer) {
+      customer.salesperson = orderSalesperson || customer.salesperson || "";
+      customer.payment = orderPayment || customer.payment || "";
+      customer.paymentTerm = orderPaymentTerm || customer.paymentTerm || "";
+      customer.updatedAt = new Date().toISOString();
+    }
+    return customer;
+  };
 
   const value = groupedDirectItems.length
     ? groupedDirectItems.reduce((sum, item) => sum + item.value, 0)
@@ -896,7 +923,7 @@ async function handleSale(event) {
     }
 
     const result = applyPreparedOrderEdit(order, {
-      customer,
+      customer: candidateCustomer,
       product,
       qty,
       price,
@@ -918,17 +945,14 @@ async function handleSale(event) {
       showToast(
         result.reason === "stock"
           ? `Estoque insuficiente para salvar pedido entregue. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`
-          : "Pedido bloqueado: existe uma baixa financeira registrada.",
+          : result.reason === "direct-stock"
+            ? `Quantidade maior que o saldo disponivel da nota: ${formatQty(result.availableQty)}.`
+            : "Pedido bloqueado: existe uma baixa financeira registrada.",
       );
       return;
     }
 
-    if (documentValue && customer) {
-      customer.salesperson = orderSalesperson || customer.salesperson || "";
-      customer.payment = orderPayment || customer.payment || "";
-      customer.paymentTerm = orderPaymentTerm || customer.paymentTerm || "";
-      customer.updatedAt = new Date().toISOString();
-    }
+    commitCustomerSelection();
     resetSaleForm();
     saveState();
     const cloudSaved = await saveStateToCloudNow();
@@ -944,6 +968,7 @@ async function handleSale(event) {
     return;
   }
 
+  const customer = commitCustomerSelection();
   const id = nextOrderId(sourceEntry ? "PVN" : "PV");
   state.reusableOrderIds = (state.reusableOrderIds || []).filter(
     (reusableId) => reusableId !== id,
@@ -1016,12 +1041,6 @@ async function handleSale(event) {
   if (isDirectLoad) {
     order.distributionPending = hasPendingDirectDistribution;
     order.distributionComplete = !hasPendingDirectDistribution;
-  }
-  if (documentValue && customer) {
-    customer.salesperson = orderSalesperson || customer.salesperson || "";
-    customer.payment = orderPayment || customer.payment || "";
-    customer.paymentTerm = orderPaymentTerm || customer.paymentTerm || "";
-    customer.updatedAt = new Date().toISOString();
   }
   resetSaleForm();
   saveState();

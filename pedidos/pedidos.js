@@ -1,8 +1,9 @@
-import { orderItems } from "./regras.js";
+import { orderItems, orderStockDate } from "./regras.js";
+import { deletePreparedOrder } from "./edicao.js";
 import { cleanDriverName } from "../configuracoes/regras.js";
 import { renderInvoiceDestinationsSummary } from "../estoque/distribuicao.js";
-import { updateInvoiceDistributionStatus } from "../estoque/alocacoes.js";
-import { changeOrderItemsStock, normalizeLocation } from "../estoque/regras.js";
+import { assertStockDateUnlocked } from "../estoque/guards.js";
+import { normalizeLocation } from "../estoque/regras.js";
 import {
   orderFinancialStatus,
   orderHasFinancialPayment,
@@ -13,6 +14,7 @@ import { qs, showToast, statusClass } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/sync.js";
 import {
   cleanDocument,
+  escapeAttr,
   escapeHtml,
   formatDateBR,
   formatDocument,
@@ -82,22 +84,22 @@ export function renderOrders() {
     .map(
       (order) => `
     <tr>
-      <td><strong>${order.id}</strong></td>
-      <td>${order.date.split("-").reverse().join("/")}</td>
-      <td>${order.customer}</td>
+      <td><strong>${escapeHtml(order.id)}</strong></td>
+      <td>${escapeHtml(order.date.split("-").reverse().join("/"))}</td>
+      <td>${escapeHtml(order.customer)}</td>
       <td>${orderItemsHtml(order)}</td>
-      <td>${order.salesperson || "Nao informado"}</td>
-      <td>${order.sellerName || "Nao informado"}</td>
+      <td>${escapeHtml(order.salesperson || "Nao informado")}</td>
+      <td>${escapeHtml(order.sellerName || "Nao informado")}</td>
       <td class="right">${money.format(order.value)}</td>
-      <td><span class="status ${statusClass(orderFinancialStatus(order))}">${orderFinancialStatus(order)}</span></td>
+      <td><span class="status ${statusClass(orderFinancialStatus(order))}">${escapeHtml(orderFinancialStatus(order))}</span></td>
       <td class="right">
         <div class="order-actions">
           ${
             orderHasFinancialPayment(order.id)
               ? `<button class="print-btn" type="button" disabled title="Pedido bloqueado porque possui baixa financeira">Bloqueado</button>`
-              : `<button class="print-btn" type="button" data-edit-order="${order.id}">Editar</button>`
+              : `<button class="print-btn" type="button" data-edit-order="${escapeAttr(order.id)}">Editar</button>`
           }
-          <button class="print-btn" type="button" data-print-order="${order.id}">Imprimir</button>
+          <button class="print-btn" type="button" data-print-order="${escapeAttr(order.id)}">Imprimir</button>
         </div>
       </td>
     </tr>
@@ -120,64 +122,40 @@ export function deleteOrder(orderId, reasonValue = "") {
     showToast("Informe a observacao da exclusão.");
     return;
   }
-  const orderIndex = state.orders.findIndex((item) => item.id === orderId);
-  if (orderIndex < 0) return;
-  const order = state.orders[orderIndex];
+  const order = state.orders.find((item) => item.id === orderId);
+  if (!order) return;
+  if (orderHasFinancialPayment(order.id)) {
+    showToast("Nao e possivel excluir: pedido possui baixa financeira registrada.");
+    return;
+  }
+  if (
+    order.stockPosted &&
+    !order.directLoad &&
+    !assertStockDateUnlocked(
+      orderStockDate(order),
+      "excluir este pedido entregando devolucao ao estoque",
+    )
+  ) {
+    return;
+  }
   if (
     !window.confirm(`Excluir o pedido ${orderId}? Esta acao ficara registrada.`)
   )
     return;
 
-  if (order.stockPosted && !order.directLoad) {
-    changeOrderItemsStock(order, 1, "Exclusao de pedido");
-    order.stockPosted = false;
-  }
-
-  state.deletedOrders.unshift({
-    id: `EXC-${Date.now()}`,
-    orderId: order.id,
-    orderDate: order.date,
-    customer: order.customer,
-    value: Number(order.value || 0),
+  const result = deletePreparedOrder(
+    orderId,
     reason,
-    deletedAt: new Date().toISOString(),
-    deletedBy: getLoggedUser()?.name || "Operador do sistema",
-    order: { ...order },
-  });
-  state.orders.splice(orderIndex, 1);
-  state.stockEntries.forEach((entry) => {
-    if (Array.isArray(entry.allocations)) {
-      entry.allocations = entry.allocations.filter(
-        (allocation) => allocation.orderId !== orderId,
-      );
-      const firstOrderAllocation = entry.allocations.find(
-        (allocation) => allocation.type === "order",
-      );
-      if (entry.generatedOrderId === orderId)
-        entry.generatedOrderId = firstOrderAllocation?.orderId || "";
-      if (entry.linkedOrderId === orderId)
-        entry.linkedOrderId = firstOrderAllocation?.orderId || "";
-      if (
-        entry.sourceEntryId === order.sourceEntryId ||
-        entry.id === order.sourceEntryId
-      ) {
-        updateInvoiceDistributionStatus(entry);
-      }
-    }
-    if (entry.generatedOrderId === orderId) entry.generatedOrderId = "";
-    if (entry.linkedOrderId === orderId) entry.linkedOrderId = "";
-  });
-  state.notes.forEach((note) => {
-    if (Array.isArray(note.linkedOrderIds)) {
-      note.linkedOrderIds = note.linkedOrderIds.filter((id) => id !== orderId);
-    }
-    if (note.linkedOrderId === orderId) {
-      note.linkedOrderId = note.linkedOrderIds?.[0] || "";
-    }
-  });
-  state.receivables = state.receivables.filter(
-    (item) => item.origin !== orderId,
+    getLoggedUser()?.name || "Operador do sistema",
   );
+  if (!result.ok) {
+    showToast(
+      result.reason === "financial"
+        ? "Nao e possivel excluir: pedido possui baixa financeira registrada."
+        : "Nao foi possivel excluir o pedido.",
+    );
+    return;
+  }
   saveState();
   saveStateToCloudNow();
   renderAll();
@@ -205,7 +183,7 @@ function orderPrintHtml(order) {
     <html lang="pt-BR">
       <head>
         <meta charset="utf-8">
-        <title>Pedido ${order.id}</title>
+        <title>Pedido ${escapeHtml(order.id)}</title>
         <style>
           @page { size: A4 portrait; margin: 8mm; }
           body { font-family: Arial, sans-serif; color: #17211b; margin: 0; text-transform: uppercase; }
@@ -227,15 +205,15 @@ function orderPrintHtml(order) {
         <button onclick="window.print()">Imprimir agora</button>
         <div class="receipt">
           <div class="head">
-            <img class="print-logo" src="${logoSrc}" alt="Cimento & Cia">
-            <div class="order-title">Pedido de venda ${order.id} | Data: ${date}</div>
+            <img class="print-logo" src="${escapeAttr(logoSrc)}" alt="Cimento & Cia">
+            <div class="order-title">Pedido de venda ${escapeHtml(order.id)} | Data: ${escapeHtml(date)}</div>
           </div>
           <section class="box">
             <strong>Cliente</strong><br>
-            ${order.customer}<br>
-            CPF/CNPJ: ${formatDocument(order.customerDoc)}<br>
-            Endereco: ${order.address || "-"}<br>
-            Telefone: ${order.phone || "-"}
+            ${escapeHtml(order.customer)}<br>
+            CPF/CNPJ: ${escapeHtml(formatDocument(order.customerDoc))}<br>
+            Endereco: ${escapeHtml(order.address || "-")}<br>
+            Telefone: ${escapeHtml(order.phone || "-")}
           </section>
           <section class="box">
             <strong>Itens do pedido</strong>
@@ -251,12 +229,12 @@ function orderPrintHtml(order) {
           </section>
           <section class="box">
             <strong>Informações internas</strong><br>
-            Vendedor: ${order.salesperson || "Nao informado"}<br>
-            Motorista: ${cleanDriverName(order.driver) || "Nao informado"}<br>
-            Unidade do estoque: ${order.directLoad ? "Carga direta vinculada a NF" : normalizeLocation(order.stockLocation)}<br>
-            Forma de pagamento: ${order.payment || "-"}${order.paymentTerm ? ` - Prazo ${order.paymentTerm}` : ""}<br>
-            NF vinculada: ${order.sourceInvoice || "-"}<br>
-            Observação: ${order.observation || "-"}
+            Vendedor: ${escapeHtml(order.salesperson || "Nao informado")}<br>
+            Motorista: ${escapeHtml(cleanDriverName(order.driver) || "Nao informado")}<br>
+            Unidade do estoque: ${escapeHtml(order.directLoad ? "Carga direta vinculada a NF" : normalizeLocation(order.stockLocation))}<br>
+            Forma de pagamento: ${escapeHtml(order.payment || "-")}${order.paymentTerm ? ` - Prazo ${escapeHtml(order.paymentTerm)}` : ""}<br>
+            NF vinculada: ${escapeHtml(order.sourceInvoice || "-")}<br>
+            Observação: ${escapeHtml(order.observation || "-")}
           </section>
           <div class="signatures">
             <div class="line">Assinatura do cliente</div>

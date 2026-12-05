@@ -34,6 +34,7 @@ import {
 } from "../shared/sync.js";
 import {
   escapeAttr,
+  escapeHtml,
   formatQty,
   normalizeSearch,
   today,
@@ -89,14 +90,14 @@ function renderStockEntryDestination(entry) {
 
   return `
     <div class="entry-destination">
-      <span class="status ${stockEntryDestinationClass(entry)}">${stockEntryDestinationLabel(entry)}</span>
+      <span class="status ${stockEntryDestinationClass(entry)}">${escapeHtml(stockEntryDestinationLabel(entry))}</span>
       ${
         complete
           ? ""
           : `
-        <select class="table-select" data-stock-entry-destination="${entry.id}">
+        <select class="table-select" data-stock-entry-destination="${escapeAttr(entry.id)}">
           <option value=""></option>
-          ${stockLocations.map((location) => `<option value="${location}">${location}</option>`).join("")}
+          ${stockLocations.map((location) => `<option value="${escapeAttr(location)}">${escapeHtml(location)}</option>`).join("")}
         </select>
       `
       }
@@ -158,7 +159,7 @@ function renderStockEntryProducts(entries) {
         .map(
           (entry) => `
         <div>
-          <strong>${entry.product}</strong>
+          <strong>${escapeHtml(entry.product)}</strong>
           <span>${formatQty(entry.quantity)}</span>
         </div>
       `,
@@ -175,7 +176,7 @@ function renderStockEntryGroupDestinations(entries) {
         .map(
           (entry) => `
         <div class="entry-group-destination-item">
-          ${entries.length > 1 ? `<strong>${entry.product}</strong>` : ""}
+          ${entries.length > 1 ? `<strong>${escapeHtml(entry.product)}</strong>` : ""}
           ${renderStockEntryDestination(entry)}
         </div>
       `,
@@ -245,7 +246,7 @@ function renderStockEntryGroupActions(entries) {
         ${reversibleEntries
           .map(
             (entry) => `
-          <button class="danger-btn" type="button" data-reverse-stock-entry="${entry.id}">
+          <button class="danger-btn" type="button" data-reverse-stock-entry="${escapeAttr(entry.id)}">
             Estornar unidade
           </button>
         `,
@@ -273,9 +274,9 @@ function renderStockEntryGroupActions(entries) {
         .map(
           (entry) => `
         <div class="entry-action-line">
-          ${entries.length > 1 ? `<strong>${entry.product}</strong>` : ""}
+          ${entries.length > 1 ? `<strong>${escapeHtml(entry.product)}</strong>` : ""}
           <span class="tag">Saldo ${formatQty(entryRemainingQuantity(entry))}</span>
-          <button class="stage-btn" type="button" data-direct-order-entry="${entry.id}">
+          <button class="stage-btn" type="button" data-direct-order-entry="${escapeAttr(entry.id)}">
             Criar pedido deste produto
           </button>
         </div>
@@ -312,11 +313,11 @@ export function renderInvoiceDestinationsSummary() {
         destinations.push(`
           <span class="unit-destination-control">
             <strong>Estoque</strong>
-            <select class="table-select" data-unit-destination-select="${item.id}:${allocation.id}">
-              ${stockLocations.map((location) => `<option value="${location}" ${location === allocation.location ? "selected" : ""}>${location}</option>`).join("")}
+            <select class="table-select" data-unit-destination-select="${escapeAttr(item.id)}:${escapeAttr(allocation.id)}">
+              ${stockLocations.map((location) => `<option value="${escapeAttr(location)}" ${location === allocation.location ? "selected" : ""}>${escapeHtml(location)}</option>`).join("")}
             </select>
             <strong>${formatQty(allocation.qty)}</strong>
-            <button class="print-btn" type="button" data-update-unit-destination="${item.id}:${allocation.id}">Alterar</button>
+            <button class="print-btn" type="button" data-update-unit-destination="${escapeAttr(item.id)}:${escapeAttr(allocation.id)}">Alterar</button>
           </span>
         `);
       }
@@ -325,11 +326,11 @@ export function renderInvoiceDestinationsSummary() {
       destinations.push(`
         <span class="unit-destination-control">
           <strong>Estoque</strong>
-          <select class="table-select" data-unit-destination-select="${item.id}:legacy">
-            ${stockLocations.map((location) => `<option value="${location}" ${location === item.location ? "selected" : ""}>${location}</option>`).join("")}
+          <select class="table-select" data-unit-destination-select="${escapeAttr(item.id)}:legacy">
+            ${stockLocations.map((location) => `<option value="${escapeAttr(location)}" ${location === item.location ? "selected" : ""}>${escapeHtml(location)}</option>`).join("")}
           </select>
           <strong>${formatQty(item.quantity)}</strong>
-          <button class="print-btn" type="button" data-update-unit-destination="${item.id}:legacy">Alterar</button>
+          <button class="print-btn" type="button" data-update-unit-destination="${escapeAttr(item.id)}:legacy">Alterar</button>
         </span>
       `);
     }
@@ -487,19 +488,19 @@ export function renderStockEntries() {
         ) || "-";
       return `
     <tr>
-      <td>${entry.date.split("-").reverse().join("/")}</td>
+      <td>${escapeHtml(entry.date.split("-").reverse().join("/"))}</td>
       <td>
-        <button class="invoice-link-btn" type="button" title="Ver pedidos desta nota" data-stock-entry-orders="${entry.id}">
-          ${entry.invoice}
+        <button class="invoice-link-btn" type="button" title="Ver pedidos desta nota" data-stock-entry-orders="${escapeAttr(entry.id)}">
+          ${escapeHtml(entry.invoice)}
         </button>
       </td>
-      <td>${cleanOvNumber(entry.factoryOrder) || entry.factoryOrder || "-"}</td>
+      <td>${escapeHtml(cleanOvNumber(entry.factoryOrder) || entry.factoryOrder || "-")}</td>
       <td>${renderStockEntryGroupDestinations(group.entries)}</td>
       <td>${renderStockEntryProducts(group.entries)}</td>
-      <td>${brands}</td>
-      <td>${drivers}</td>
+      <td>${escapeHtml(brands)}</td>
+      <td>${escapeHtml(drivers)}</td>
       <td class="right">${formatQty(group.totalQty)}</td>
-      <td>${suppliers}</td>
+      <td>${escapeHtml(suppliers)}</td>
       <td>${renderStockEntryGroupActions(group.entries)}</td>
     </tr>
   `;

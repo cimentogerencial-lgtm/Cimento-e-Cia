@@ -92,8 +92,8 @@ export function buildReceivablesForOrder(order) {
 
 export function replaceOpenReceivablesForOrder(order) {
   const existing = state.receivables.filter((item) => item.origin === order.id);
-  const paidTotal = existing.reduce(
-    (sum, item) => sum + Number(item.paidValue || 0),
+  const paidTotalCents = existing.reduce(
+    (sum, item) => sum + Math.round(Number(item.paidValue || 0) * 100),
     0,
   );
   const lastPaymentDate =
@@ -108,23 +108,24 @@ export function replaceOpenReceivablesForOrder(order) {
     (item) => item.origin !== order.id,
   );
 
-  let remainingPaid = paidTotal;
+  let remainingPaidCents = paidTotalCents;
   const rebuilt = buildReceivablesForOrder(order).map((item) => {
-    const value = Number(item.value || 0);
-    const paidValue = Math.min(value, Math.max(0, remainingPaid));
-    remainingPaid -= paidValue;
+    const valueCents = Math.round(Number(item.value || 0) * 100);
+    const paidCents = Math.min(valueCents, Math.max(0, remainingPaidCents));
+    remainingPaidCents -= paidCents;
+    const paidValue = paidCents / 100;
 
     return {
       ...item,
       billingStatus,
       paidValue,
-      paymentDate: paidValue > 0 ? lastPaymentDate || today : "",
-      receivedBy: paidValue > 0 ? lastReceivedBy : "",
+      paymentDate: paidCents > 0 ? lastPaymentDate || today : "",
+      receivedBy: paidCents > 0 ? lastReceivedBy : "",
       updatedAt: new Date().toISOString(),
       status:
-        paidValue >= value - 0.01 && value > 0
+        paidCents >= valueCents && valueCents > 0
           ? "Recebido"
-          : paidValue > 0
+          : paidCents > 0
             ? "Parcial"
             : "Aberto",
     };

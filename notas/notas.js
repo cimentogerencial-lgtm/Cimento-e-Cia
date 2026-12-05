@@ -21,6 +21,8 @@ import {
 import {
   cleanDocument,
   daysBetweenDates,
+  escapeAttr,
+  escapeHtml,
   formatDateBR,
   normalizeDateForCompare,
   normalizeSearch,
@@ -143,17 +145,17 @@ export function renderNotes() {
         .map(
           (note) => `
     <tr>
-      <td><strong>${note.number}</strong></td>
-      <td>${note.supplier}</td>
-      <td>${String(note.issue || "")
+      <td><strong>${escapeHtml(note.number)}</strong></td>
+      <td>${escapeHtml(note.supplier)}</td>
+      <td>${escapeHtml(String(note.issue || "")
         .split("-")
         .reverse()
-        .join("/")}</td>
-      <td>${note.ovNumber || "-"}</td>
-      <td>${note.destination}</td>
-      <td class="right">${note.items}</td>
-      <td><span class="status ${statusClass(note.status)}">${note.status}</span></td>
-      <td class="right"><button class="danger-btn" type="button" data-delete-note="${note.noteIndex}" data-delete-note-number="${note.number}" data-delete-note-supplier="${note.supplier}">Excluir</button></td>
+        .join("/"))}</td>
+      <td>${escapeHtml(note.ovNumber || "-")}</td>
+      <td>${escapeHtml(note.destination)}</td>
+      <td class="right">${escapeHtml(note.items)}</td>
+      <td><span class="status ${statusClass(note.status)}">${escapeHtml(note.status)}</span></td>
+      <td class="right"><button class="danger-btn" type="button" data-delete-note="${escapeAttr(note.noteIndex)}" data-delete-note-number="${escapeAttr(note.number)}" data-delete-note-supplier="${escapeAttr(note.supplier)}">Excluir</button></td>
     </tr>
   `,
         )

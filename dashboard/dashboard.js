@@ -17,7 +17,14 @@ import { receivableBalance } from "../financeiro/regras.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
 import { saveState } from "../shared/sync.js";
-import { formatQty, money, normalizeSearch, today } from "../shared/format.js";
+import {
+  escapeAttr,
+  escapeHtml,
+  formatQty,
+  money,
+  normalizeSearch,
+  today,
+} from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
@@ -399,21 +406,21 @@ function renderDailyLoadBoard() {
         : null;
       const customerLabel =
         load.isWarehouseOrder && order
-          ? `${order.id} ${order.customer}`
-          : dailyLoadDestinationLabels(load).join("<br>");
+          ? escapeHtml(`${order.id} ${order.customer}`)
+          : dailyLoadDestinationLabels(load).map(escapeHtml).join("<br>");
       return `
-      <article class="load-card ${dailyLoadCardClass(load)}" draggable="${locked ? "false" : "true"}" data-load-entry="${load.id}" data-load-slot="${index}">
+      <article class="load-card ${dailyLoadCardClass(load)}" draggable="${locked ? "false" : "true"}" data-load-entry="${escapeAttr(load.id)}" data-load-slot="${index}">
         <div class="load-card-head">
           <strong>Carga ${String(index + 1).padStart(2, "0")}</strong>
-          <span>${load.isWarehouseOrder ? `Estoque ${entry.location}` : `NF ${entry.invoice || "-"}`}</span>
+          <span>${escapeHtml(load.isWarehouseOrder ? `Estoque ${entry.location}` : `NF ${entry.invoice || "-"}`)}</span>
         </div>
         <dl>
-          <div><dt>Data</dt><dd>${entry.date.split("-").reverse().join("/")}</dd></div>
-          <div><dt>Data painel</dt><dd><input class="load-date-input" type="date" value="${entry.panelDate || entry.date}" data-load-panel-date="${load.id}" ${locked ? "disabled" : ""} /></dd></div>
-          <div><dt>Pedido fabrica</dt><dd>${cleanOvNumber(entry.factoryOrder) || entry.factoryOrder || "-"}</dd></div>
-          <div><dt>Produto</dt><dd>${load.products?.join("<br>") || entry.product || "-"}</dd></div>
+          <div><dt>Data</dt><dd>${escapeHtml(entry.date.split("-").reverse().join("/"))}</dd></div>
+          <div><dt>Data painel</dt><dd><input class="load-date-input" type="date" value="${escapeAttr(entry.panelDate || entry.date)}" data-load-panel-date="${escapeAttr(load.id)}" ${locked ? "disabled" : ""} /></dd></div>
+          <div><dt>Pedido fabrica</dt><dd>${escapeHtml(cleanOvNumber(entry.factoryOrder) || entry.factoryOrder || "-")}</dd></div>
+          <div><dt>Produto</dt><dd>${load.products?.length ? load.products.map(escapeHtml).join("<br>") : escapeHtml(entry.product || "-")}</dd></div>
           <div><dt>Qtd.</dt><dd>${formatQty(load.quantity || entry.quantity)}</dd></div>
-          <div><dt>Motorista</dt><dd>${cleanDriverName(entry.loadedBy) || "Nao informado"}</dd></div>
+          <div><dt>Motorista</dt><dd>${escapeHtml(cleanDriverName(entry.loadedBy) || "Nao informado")}</dd></div>
           <div><dt>Cliente/Pedido</dt><dd>${customerLabel}</dd></div>
         </dl>
       </article>

@@ -16,7 +16,7 @@ import {
   saveStateToCloudNow,
   showCloudError,
 } from "../shared/sync.js";
-import { formatQty, today } from "../shared/format.js";
+import { escapeAttr, escapeHtml, formatQty, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
@@ -28,14 +28,14 @@ export function renderProducts() {
     .map(
       (item) => `
     <tr>
-      <td><strong>${item.product}</strong></td>
-      <td>${item.factory}</td>
-      <td>${item.batch}</td>
+      <td><strong>${escapeHtml(item.product)}</strong></td>
+      <td>${escapeHtml(item.factory)}</td>
+      <td>${escapeHtml(item.batch)}</td>
       <td class="right">${formatQty(item.qty)}</td>
       <td class="right">${formatQty(item.min)}</td>
       <td class="right">
-        <button class="print-btn" type="button" data-edit-product="${item.id}">Editar</button>
-        <button class="danger-btn" type="button" data-delete-product="${item.id}">Excluir</button>
+        <button class="print-btn" type="button" data-edit-product="${escapeAttr(item.id)}">Editar</button>
+        <button class="danger-btn" type="button" data-delete-product="${escapeAttr(item.id)}">Excluir</button>
       </td>
     </tr>
   `,
