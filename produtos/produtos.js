@@ -21,6 +21,7 @@ import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
 let editingProductId = "";
+let savingProduct = false;
 
 export function renderProducts() {
   qs("#products-count").textContent = `${state.stock.length} produtos`;
@@ -101,132 +102,140 @@ function deleteProduct(productId) {
 
 async function handleProductForm(event) {
   event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const productName = String(data.get("product")).trim();
-  const factory = String(data.get("factory")).trim();
-  const batch =
-    String(data.get("batch")).trim() ||
-    `CAD-${Date.now().toString().slice(-4)}`;
-  const qty = Number(data.get("qty"));
-  const min = Number(data.get("min"));
+  if (savingProduct) return;
+  const form = event.currentTarget;
+  const submitButton = qs("#product-submit-btn");
+  savingProduct = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const data = new FormData(form);
+    const productName = String(data.get("product")).trim();
+    const factory = String(data.get("factory")).trim();
+    const batch =
+      String(data.get("batch")).trim() ||
+      `CAD-${Date.now().toString().slice(-4)}`;
+    const qty = Number(data.get("qty"));
+    const min = Number(data.get("min"));
 
-  if (editingProductId) {
-    const product = state.stock.find((item) => item.id === editingProductId);
-    if (!product) {
+    if (editingProductId) {
+      const product = state.stock.find((item) => item.id === editingProductId);
+      if (!product) {
+        resetProductForm();
+        showToast("Produto nao encontrado para edicao.");
+        return;
+      }
+
+      const duplicate = state.stock.find((item) => {
+        return (
+          item.id !== editingProductId &&
+          item.product.toLowerCase() === productName.toLowerCase() &&
+          item.factory.toLowerCase() === factory.toLowerCase()
+        );
+      });
+
+      if (duplicate) {
+        showToast("Ja existe outro produto com esse nome e marca.");
+        return;
+      }
+
+      const oldProductName = product.product;
+      const oldFactory = product.factory;
+      const updatedAt = new Date().toISOString();
+      product.product = productName;
+      product.factory = factory;
+      product.batch = batch;
+      if (qty !== Number(form.elements.qty.dataset.editInitialQty)) {
+        product.locations = { ...makeEmptyLocations(), Divinopolis: qty };
+        syncProductTotal(product);
+      }
+      product.min = min;
+      product.updatedAt = updatedAt;
+
+      state.orders.forEach((order) => {
+        if (order.productId === product.id) {
+          order.product = productName;
+          order.updatedAt = updatedAt;
+        }
+      });
+
+      state.stockEntries.forEach((entry) => {
+        if (entry.product === oldProductName) {
+          entry.product = productName;
+          if (entry.brand === oldFactory) entry.brand = factory;
+          if (entry.supplier === oldFactory) entry.supplier = factory;
+          entry.updatedAt = updatedAt;
+        }
+      });
+
+      state.movements.forEach((movement) => {
+        if (movement.product === oldProductName) {
+          movement.product = productName;
+        }
+      });
+
       resetProductForm();
-      showToast("Produto nao encontrado para edicao.");
+      saveState();
+      const cloudSaved = await saveStateToCloudNow();
+      renderAll();
+      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+        showCloudError(
+          "Alteração do produto ainda não confirmada pelo Supabase.",
+        );
+        return;
+      }
+      showToast("Produto atualizado.");
       return;
     }
 
-    const duplicate = state.stock.find((item) => {
+    const existing = state.stock.find((item) => {
       return (
-        item.id !== editingProductId &&
         item.product.toLowerCase() === productName.toLowerCase() &&
         item.factory.toLowerCase() === factory.toLowerCase()
       );
     });
 
-    if (duplicate) {
-      showToast("Ja existe outro produto com esse nome e marca.");
-      return;
+    if (existing) {
+      forgetDeletedProduct(existing);
+      existing.batch = batch;
+      changeProductLocationQty(existing, "Divinopolis", qty);
+      existing.min = min;
+    } else {
+      forgetDeletedProduct({ product: productName, factory });
+      const locations = makeEmptyLocations();
+      locations["Divinopolis"] = qty;
+      state.stock.push({
+        id: makeProductId(productName, factory),
+        product: productName,
+        factory,
+        batch,
+        qty,
+        locations,
+        min,
+      });
     }
 
-    const oldProductName = product.product;
-    const oldFactory = product.factory;
-    const updatedAt = new Date().toISOString();
-    product.product = productName;
-    product.factory = factory;
-    product.batch = batch;
-    if (
-      qty !== Number(event.currentTarget.elements.qty.dataset.editInitialQty)
-    ) {
-      product.locations = { ...makeEmptyLocations(), Divinopolis: qty };
-      syncProductTotal(product);
+    if (qty > 0) {
+      state.stockEntries.unshift({
+        date: today,
+        invoice: "CADASTRO",
+        factoryOrder: "Saldo inicial",
+        product: productName,
+        quantity: qty,
+        brand: factory,
+        loadedBy: "Cadastro de produto",
+        supplier: factory,
+        location: "Divinopolis",
+      });
     }
-    product.min = min;
-    product.updatedAt = updatedAt;
 
-    state.orders.forEach((order) => {
-      if (order.productId === product.id) {
-        order.product = productName;
-        order.updatedAt = updatedAt;
-      }
-    });
-
-    state.stockEntries.forEach((entry) => {
-      if (entry.product === oldProductName) {
-        entry.product = productName;
-        if (entry.brand === oldFactory) entry.brand = factory;
-        if (entry.supplier === oldFactory) entry.supplier = factory;
-        entry.updatedAt = updatedAt;
-      }
-    });
-
-    state.movements.forEach((movement) => {
-      if (movement.product === oldProductName) {
-        movement.product = productName;
-      }
-    });
-
-    resetProductForm();
+    form.reset();
     saveState();
-    const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-      showCloudError(
-        "Alteração do produto ainda não confirmada pelo Supabase.",
-      );
-      return;
-    }
-    showToast("Produto atualizado.");
-    return;
+    showToast("Produto salvo.");
+  } finally {
+    savingProduct = false;
+    if (submitButton) submitButton.disabled = false;
   }
-
-  const existing = state.stock.find((item) => {
-    return (
-      item.product.toLowerCase() === productName.toLowerCase() &&
-      item.factory.toLowerCase() === factory.toLowerCase()
-    );
-  });
-
-  if (existing) {
-    forgetDeletedProduct(existing);
-    existing.batch = batch;
-    changeProductLocationQty(existing, "Divinopolis", qty);
-    existing.min = min;
-  } else {
-    forgetDeletedProduct({ product: productName, factory });
-    const locations = makeEmptyLocations();
-    locations["Divinopolis"] = qty;
-    state.stock.push({
-      id: makeProductId(productName, factory),
-      product: productName,
-      factory,
-      batch,
-      qty,
-      locations,
-      min,
-    });
-  }
-
-  if (qty > 0) {
-    state.stockEntries.unshift({
-      date: today,
-      invoice: "CADASTRO",
-      factoryOrder: "Saldo inicial",
-      product: productName,
-      quantity: qty,
-      brand: factory,
-      loadedBy: "Cadastro de produto",
-      supplier: factory,
-      location: "Divinopolis",
-    });
-  }
-
-  event.currentTarget.reset();
-  saveState();
-  renderAll();
-  showToast("Produto salvo.");
 }
 
 export function detectBrand(productName, supplier = "") {

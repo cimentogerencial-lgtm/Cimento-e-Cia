@@ -368,7 +368,9 @@ test("exclusão de pedido bloqueia baixa financeira e período travado, e estorn
 test("edição de carga direta valida saldo disponível da nota e reemissão de parcelas preserva centavos exatos", async () => {
   const app = await loadApplication();
   const { applyPreparedOrderEdit } = await app.load("pedidos/edicao.js");
-  const { replaceOpenReceivablesForOrder } = await app.load("financeiro/regras.js");
+  const { replaceOpenReceivablesForOrder } = await app.load(
+    "financeiro/regras.js",
+  );
   const p = product("cimento", 0);
   app.state.stock.push(p);
   const entry = {
@@ -416,8 +418,20 @@ test("edição de carga direta valida saldo disponível da nota e reemissão de 
   assert.equal(order.qty, 30);
 
   app.state.receivables.push(
-    { id: "PVN-01-P1", origin: "PVN-01", value: 0.1, paidValue: 0.1, status: "Recebido" },
-    { id: "PVN-01-P2", origin: "PVN-01", value: 0.2, paidValue: 0.2, status: "Recebido" },
+    {
+      id: "PVN-01-P1",
+      origin: "PVN-01",
+      value: 0.1,
+      paidValue: 0.1,
+      status: "Recebido",
+    },
+    {
+      id: "PVN-01-P2",
+      origin: "PVN-01",
+      value: 0.2,
+      paidValue: 0.2,
+      status: "Recebido",
+    },
   );
   order.value = 0.3;
   replaceOpenReceivablesForOrder(order);
@@ -429,6 +443,147 @@ test("edição de carga direta valida saldo disponível da nota e reemissão de 
     plain(app.state.receivables.map((item) => item.status)),
     ["Recebido", "Recebido", "Recebido"],
   );
+});
+
+test("edição de carga direta agrupada atualiza preços por item, directLoadItems e parcelas sem alterar alocações da nota", async () => {
+  const app = await loadApplication();
+  const { applyPreparedOrderEdit } = await app.load("pedidos/edicao.js");
+  const p1 = product("cp2", 0);
+  const p2 = product("cp3", 0);
+  app.state.stock.push(p1, p2);
+  const entry1 = {
+    id: "ENT-1",
+    invoice: "500",
+    supplier: "Fabrica",
+    productId: p1.id,
+    product: p1.product,
+    quantity: 100,
+    distributionStarted: true,
+    allocations: [{ id: "A-1", type: "order", orderId: "PVN-10", qty: 100 }],
+  };
+  const entry2 = {
+    id: "ENT-2",
+    invoice: "500",
+    supplier: "Fabrica",
+    productId: p2.id,
+    product: p2.product,
+    quantity: 50,
+    distributionStarted: true,
+    allocations: [{ id: "A-2", type: "order", orderId: "PVN-10", qty: 50 }],
+  };
+  app.state.stockEntries.push(entry1, entry2);
+  const order = {
+    id: "PVN-10",
+    date: "2026-12-01",
+    directLoad: true,
+    sourceEntryId: "ENT-1",
+    sourceEntryIds: ["ENT-1", "ENT-2"],
+    productId: p1.id,
+    product: "cp2 100 R$ 30,00 / cp3 50 R$ 40,00",
+    qty: 150,
+    price: 5000 / 150,
+    value: 5000,
+    payment: "Boleto",
+    paymentTerm: "28",
+    items: [
+      { productId: p1.id, product: p1.product, qty: 100, price: 30, value: 3000 },
+      { productId: p2.id, product: p2.product, qty: 50, price: 40, value: 2000 },
+    ],
+    directLoadItems: [
+      {
+        sourceEntryId: "ENT-1",
+        productId: p1.id,
+        product: p1.product,
+        qty: 100,
+        price: 30,
+        value: 3000,
+      },
+      {
+        sourceEntryId: "ENT-2",
+        productId: p2.id,
+        product: p2.product,
+        qty: 50,
+        price: 40,
+        value: 2000,
+      },
+    ],
+  };
+  app.state.orders.push(order);
+
+  const basePayload = {
+    customer: { document: "123", name: "Cliente", address: "Rua", phone: "" },
+    product: p1,
+    qty: 150,
+    price: 5000 / 150,
+    standardOrderItems: [],
+    stockLocation: "",
+    orderUnitPrice: 5000 / 150,
+    value: 5000,
+    orderPayment: "Boleto",
+    orderPaymentTerm: "28",
+    orderSalesperson: "Edmilson",
+    sourceEntry: entry1,
+    editingGroupedDirect: true,
+  };
+
+  const invalid = applyPreparedOrderEdit(order, {
+    ...basePayload,
+    editedDirectItems: [
+      { productId: p1.id, product: p1.product, qty: 100, price: 0, value: 0 },
+      { productId: p2.id, product: p2.product, qty: 50, price: 42, value: 2100 },
+    ],
+  });
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.reason, "direct-price");
+  assert.equal(order.value, 5000);
+
+  const edited = applyPreparedOrderEdit(order, {
+    ...basePayload,
+    editedDirectItems: [
+      {
+        productId: p1.id,
+        product: p1.product,
+        qty: 100,
+        price: 36.5,
+        value: 3650,
+      },
+      {
+        productId: p2.id,
+        product: p2.product,
+        qty: 50,
+        price: 42.25,
+        value: 2112.5,
+      },
+    ],
+  });
+  assert.equal(edited.ok, true);
+  assert.equal(order.qty, 150);
+  assert.equal(order.value, 5762.5);
+  assert.equal(order.price, 5762.5 / 150);
+  assert.deepEqual(
+    plain(order.items.map((item) => ({ price: item.price, value: item.value }))),
+    [
+      { price: 36.5, value: 3650 },
+      { price: 42.25, value: 2112.5 },
+    ],
+  );
+  assert.deepEqual(
+    plain(
+      order.directLoadItems.map((item) => ({
+        sourceEntryId: item.sourceEntryId,
+        price: item.price,
+        value: item.value,
+      })),
+    ),
+    [
+      { sourceEntryId: "ENT-1", price: 36.5, value: 3650 },
+      { sourceEntryId: "ENT-2", price: 42.25, value: 2112.5 },
+    ],
+  );
+  assert.equal(entry1.allocations[0].qty, 100);
+  assert.equal(entry2.allocations[0].qty, 50);
+  assert.equal(app.state.receivables.length, 1);
+  assert.equal(app.state.receivables[0].value, 5762.5);
 });
 
 test("isAdministratorUser não concede acesso administrativo por chave ou e-mail legado", async () => {

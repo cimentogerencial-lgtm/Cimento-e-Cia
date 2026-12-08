@@ -42,6 +42,8 @@ import {
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
+const updatingDestinationEntryIds = new Set();
+
 function getStockEntryFilters() {
   const dateInput = qs("#stock-entry-date-filter");
   if (dateInput && !dateInput.value) dateInput.value = today;
@@ -508,64 +510,76 @@ export function renderStockEntries() {
     .join("");
 }
 
-async function updateStockEntryDestination(entryId, nextLocationValue) {
-  const entry = state.stockEntries.find((item) => item.id === entryId);
-  if (!entry) return;
-  if (!nextLocationValue || !stockLocations.includes(nextLocationValue)) {
-    renderStockEntries();
-    return;
-  }
-  const remaining = entryRemainingQuantity(entry);
-  if (remaining <= 0.009) {
-    showToast("A quantidade desta nota ja foi totalmente distribuida.");
-    renderStockEntries();
-    return;
-  }
-  if (!assertStockDateUnlocked(entry.date, "lancar esta nota no estoque")) {
-    renderStockEntries();
-    return;
-  }
+async function updateStockEntryDestination(
+  entryId,
+  nextLocationValue,
+  select = null,
+) {
+  if (!entryId || updatingDestinationEntryIds.has(entryId)) return;
+  updatingDestinationEntryIds.add(entryId);
+  if (select) select.disabled = true;
+  try {
+    const entry = state.stockEntries.find((item) => item.id === entryId);
+    if (!entry) return;
+    if (!nextLocationValue || !stockLocations.includes(nextLocationValue)) {
+      renderStockEntries();
+      return;
+    }
+    const remaining = entryRemainingQuantity(entry);
+    if (remaining <= 0.009) {
+      showToast("A quantidade desta nota ja foi totalmente distribuida.");
+      renderStockEntries();
+      return;
+    }
+    if (!assertStockDateUnlocked(entry.date, "lancar esta nota no estoque")) {
+      renderStockEntries();
+      return;
+    }
 
-  beginEntryDistribution(entry);
-  let product = findStockProductForEntry(entry);
-  if (product) {
-    changeProductLocationQty(product, nextLocationValue, remaining);
-  } else {
-    product = ensureStockProduct(
-      entry.product,
-      entry.supplier || entry.brand || "Fornecedor importado",
-      entry.invoice,
-    );
-    changeProductLocationQty(product, nextLocationValue, remaining);
-  }
-  entryAllocations(entry).push({
-    id: `ALOC-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
-    type: "stock",
-    location: nextLocationValue,
-    qty: remaining,
-  });
-  state.movements.unshift({
-    date: today,
-    op: `Saldo da NF ${entry.invoice} para ${nextLocationValue}`,
-    product: entry.product,
-    qty: remaining,
-  });
-  updateInvoiceDistributionStatus(entry);
-  entry.updatedAt = new Date().toISOString();
+    beginEntryDistribution(entry);
+    let product = findStockProductForEntry(entry);
+    if (product) {
+      changeProductLocationQty(product, nextLocationValue, remaining);
+    } else {
+      product = ensureStockProduct(
+        entry.product,
+        entry.supplier || entry.brand || "Fornecedor importado",
+        entry.invoice,
+      );
+      changeProductLocationQty(product, nextLocationValue, remaining);
+    }
+    entryAllocations(entry).push({
+      id: `ALOC-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+      type: "stock",
+      location: nextLocationValue,
+      qty: remaining,
+    });
+    state.movements.unshift({
+      date: today,
+      op: `Saldo da NF ${entry.invoice} para ${nextLocationValue}`,
+      product: entry.product,
+      qty: remaining,
+    });
+    updateInvoiceDistributionStatus(entry);
+    entry.updatedAt = new Date().toISOString();
 
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "Entrada de estoque mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+    saveState();
+    const cloudSaved = await saveStateToCloudNow();
+    renderAll();
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      showCloudError(
+        "Entrada de estoque mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+      );
+      showToast("Entrada ainda não confirmada pelo Supabase.");
+      return;
+    }
+    showToast(
+      `Saldo de ${formatQty(remaining)} lancado no estoque de ${nextLocationValue}.`,
     );
-    showToast("Entrada ainda não confirmada pelo Supabase.");
-    return;
+  } finally {
+    updatingDestinationEntryIds.delete(entryId);
+    if (select) select.disabled = false;
   }
-  showToast(
-    `Saldo de ${formatQty(remaining)} lancado no estoque de ${nextLocationValue}.`,
-  );
 }
 
 export function reverseStockEntryToAvailable(entryId) {
@@ -813,6 +827,7 @@ export function bindDistributionEvents() {
     updateStockEntryDestination(
       select.dataset.stockEntryDestination,
       select.value,
+      select,
     );
   });
   qs("#invoice-destinations-summary").addEventListener("click", (event) => {

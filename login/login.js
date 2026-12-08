@@ -17,6 +17,7 @@ import { users } from "../shared/users.js";
 import { getLoggedUser, setLoggedUser } from "../shared/session.js";
 
 let busy = false;
+let loggingOut = false;
 
 export function showLogin() {
   document.body.classList.add("login-active");
@@ -81,14 +82,21 @@ async function handleLogin(event) {
 }
 
 async function logout() {
-  if (!(await saveStateToCloudNow())) return;
+  if (loggingOut) return;
+  const button = qs("#logout-btn");
+  loggingOut = true;
+  if (button) button.disabled = true;
   try {
+    if (!(await saveStateToCloudNow())) return;
     await signOut();
     stopSync();
     setLoggedUser(null);
     showLogin();
   } catch (error) {
     showCloudError(error.message);
+  } finally {
+    loggingOut = false;
+    if (button) button.disabled = false;
   }
 }
 

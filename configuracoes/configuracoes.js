@@ -649,16 +649,19 @@ export function bindSettingsEvents() {
     savingAccess = true;
     const form = event.currentTarget;
     const button = form.querySelector('button[type="submit"]');
-    button.disabled = true;
-    const created = await createAccessUser(
-      qs("#new-user-name").value,
-      qs("#new-user-email").value,
-      qs("#new-user-password").value,
-      qs("#new-user-role").value,
-    );
-    button.disabled = false;
-    savingAccess = false;
-    if (created) form.reset();
+    if (button) button.disabled = true;
+    try {
+      const created = await createAccessUser(
+        qs("#new-user-name").value,
+        qs("#new-user-email").value,
+        qs("#new-user-password").value,
+        qs("#new-user-role").value,
+      );
+      if (created) form.reset();
+    } finally {
+      if (button) button.disabled = false;
+      savingAccess = false;
+    }
   });
   qs("#users-settings-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-user]");
@@ -666,38 +669,42 @@ export function bindSettingsEvents() {
     const user = users.find((item) => item.user === button.dataset.saveUser);
     if (!user) return;
     savingAccess = true;
+    button.disabled = true;
+    try {
+      const escapedUser = CSS.escape(user.user);
+      const nameInput = qs(`[data-config-name="${escapedUser}"]`);
+      const roleInput = qs(`[data-config-role="${escapedUser}"]`);
+      const wasAdministrator = isAdministratorUser(user);
+      const nextRole = roleInput?.value.trim() || "Usuario";
+      const nextAdmin = isAdministratorRole(nextRole);
+      const candidateUser = {
+        ...user,
+        name: nameInput?.value.trim() || user.user,
+        role: nextRole,
+        administrator: nextAdmin,
+        updatedAt: new Date().toISOString(),
+      };
+      candidateUser.permissions =
+        wasAdministrator && !nextAdmin
+          ? defaultPermissions()
+          : permissionsForUser(candidateUser);
 
-    const escapedUser = CSS.escape(user.user);
-    const nameInput = qs(`[data-config-name="${escapedUser}"]`);
-    const roleInput = qs(`[data-config-role="${escapedUser}"]`);
-    const wasAdministrator = isAdministratorUser(user);
-    const nextRole = roleInput?.value.trim() || "Usuario";
-    const nextAdmin = isAdministratorRole(nextRole);
-    const candidateUser = {
-      ...user,
-      name: nameInput?.value.trim() || user.user,
-      role: nextRole,
-      administrator: nextAdmin,
-      updatedAt: new Date().toISOString(),
-    };
-    candidateUser.permissions =
-      wasAdministrator && !nextAdmin
-        ? defaultPermissions()
-        : permissionsForUser(candidateUser);
-
-    const cloudSaved = await saveUsersConfig([candidateUser]);
-    savingAccess = false;
-    if (!cloudSaved) {
-      if (window.CIMENTO_SUPABASE?.enabled) {
-        showCloudError(
-          `Alteração do acesso de ${candidateUser.name} ainda não foi confirmada pelo Supabase.`,
-        );
+      const cloudSaved = await saveUsersConfig([candidateUser]);
+      if (!cloudSaved) {
+        if (window.CIMENTO_SUPABASE?.enabled) {
+          showCloudError(
+            `Alteração do acesso de ${candidateUser.name} ainda não foi confirmada pelo Supabase.`,
+          );
+        }
+        return;
       }
-      return;
+      Object.assign(user, candidateUser);
+      refreshCurrentUserLabel();
+      showToast(`Acesso de ${user.name} salvo.`);
+    } finally {
+      button.disabled = false;
+      savingAccess = false;
     }
-    Object.assign(user, candidateUser);
-    refreshCurrentUserLabel();
-    showToast(`Acesso de ${user.name} salvo.`);
   });
   qs("#user-permissions-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-permissions]");
@@ -707,33 +714,38 @@ export function bindSettingsEvents() {
     );
     if (!user) return;
     savingAccess = true;
-    const nextPermissions = defaultPermissions();
-    permissionModules.forEach((module) => {
-      const checkbox = qs(
-        `[data-permission-user="${CSS.escape(user.user)}"][data-permission-view="${CSS.escape(module.id)}"]`,
-      );
-      nextPermissions[module.id] = Boolean(checkbox?.checked);
-    });
-    const candidateUser = {
-      ...user,
-      permissions: nextPermissions,
-      updatedAt: new Date().toISOString(),
-    };
-    const cloudSaved = await saveUsersConfig([candidateUser]);
-    savingAccess = false;
-    if (!cloudSaved) {
-      if (window.CIMENTO_SUPABASE?.enabled) {
-        showCloudError(
-          `Permissões de ${candidateUser.name} ainda não foram confirmadas pelo Supabase.`,
+    button.disabled = true;
+    try {
+      const nextPermissions = defaultPermissions();
+      permissionModules.forEach((module) => {
+        const checkbox = qs(
+          `[data-permission-user="${CSS.escape(user.user)}"][data-permission-view="${CSS.escape(module.id)}"]`,
         );
+        nextPermissions[module.id] = Boolean(checkbox?.checked);
+      });
+      const candidateUser = {
+        ...user,
+        permissions: nextPermissions,
+        updatedAt: new Date().toISOString(),
+      };
+      const cloudSaved = await saveUsersConfig([candidateUser]);
+      if (!cloudSaved) {
+        if (window.CIMENTO_SUPABASE?.enabled) {
+          showCloudError(
+            `Permissões de ${candidateUser.name} ainda não foram confirmadas pelo Supabase.`,
+          );
+        }
+        return;
       }
-      return;
+      user.permissions = nextPermissions;
+      user.updatedAt = candidateUser.updatedAt;
+      refreshCurrentUserLabel();
+      applyUserPermissions(getLoggedUser());
+      showToast(`Permissoes de ${user.name} salvas.`);
+    } finally {
+      button.disabled = false;
+      savingAccess = false;
     }
-    user.permissions = nextPermissions;
-    user.updatedAt = candidateUser.updatedAt;
-    refreshCurrentUserLabel();
-    applyUserPermissions(getLoggedUser());
-    showToast(`Permissoes de ${user.name} salvas.`);
   });
   qs("#salesperson-form").addEventListener("submit", (event) => {
     event.preventDefault();

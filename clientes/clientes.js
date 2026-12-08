@@ -38,6 +38,12 @@ let activeCustomerSearch = "";
 
 let customerImportMode = "merge";
 
+let savingCustomer = false;
+let importingCustomers = false;
+let registerLookupToken = 0;
+let registerLookupController = null;
+let registerLookupDocInFlight = "";
+
 function shortCityName(city) {
   const words = plainCustomerText(city)
     .split(/\s+/)
@@ -208,23 +214,62 @@ function fillCustomerRegisterForm(customer) {
 async function lookupCustomerRegister() {
   const form = qs("#customer-form");
   const doc = cleanDocument(form.elements.document.value);
+  const button = qs("#lookup-customer-register-btn");
   if (![11, 14].includes(doc.length)) {
+    registerLookupToken += 1;
+    registerLookupController?.abort();
+    registerLookupController = null;
+    registerLookupDocInFlight = "";
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Buscar dados";
+    }
     showToast("Digite CPF ou CNPJ completo, somente numeros.");
     return;
   }
 
   let customer = findCustomer(doc);
 
-  const button = qs("#lookup-customer-register-btn");
   if (!customer && doc.length === 14) {
-    button.disabled = true;
-    button.textContent = "Buscando";
+    if (registerLookupDocInFlight === doc) return;
+    const requestToken = ++registerLookupToken;
+    registerLookupController?.abort();
+    const controller =
+      typeof AbortController === "function" ? new AbortController() : null;
+    registerLookupController = controller;
+    registerLookupDocInFlight = doc;
+
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Buscando";
+    }
     try {
-      customer = upsertCustomer(await fetchCnpjData(doc));
+      const cnpjData = await fetchCnpjData(doc, {
+        signal: controller?.signal,
+      });
+      if (requestToken !== registerLookupToken) return;
+      customer = upsertCustomer(cnpjData);
     } catch (error) {
+      if (error?.name === "AbortError" || requestToken !== registerLookupToken)
+        return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
       return;
     } finally {
+      if (requestToken === registerLookupToken) {
+        registerLookupController = null;
+        registerLookupDocInFlight = "";
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Buscar dados";
+        }
+      }
+    }
+  } else {
+    registerLookupToken += 1;
+    registerLookupController?.abort();
+    registerLookupController = null;
+    registerLookupDocInFlight = "";
+    if (button) {
       button.disabled = false;
       button.textContent = "Buscar dados";
     }
@@ -246,109 +291,146 @@ async function lookupCustomerRegister() {
 
 async function handleCustomerForm(event) {
   event.preventDefault();
-  const data = new FormData(event.currentTarget);
-  const documentValue = cleanDocument(data.get("document"));
-  const name = String(data.get("name")).trim();
-  const fantasy = String(data.get("fantasy") || "").trim();
-  const street = String(data.get("street") || "").trim();
-  const number = String(data.get("number") || "").trim();
-  const neighborhood = String(data.get("neighborhood") || "").trim();
-  const city = String(data.get("city") || "").trim();
-  const uf = String(data.get("uf") || "")
-    .trim()
-    .toUpperCase();
-  const address = customerFullAddress({
-    street,
-    number,
-    neighborhood,
-    city,
-    uf,
-  });
-  const phone = String(data.get("phone")).trim();
-  const typedCustomerSalesperson = plainCustomerText(
-    data.get("customerSalesperson") || "",
-  );
-  const customerSalesperson =
-    normalizeSalespersonName(typedCustomerSalesperson) ||
-    typedCustomerSalesperson;
-  const typedCustomerPayment = plainCustomerText(
-    data.get("customerPayment") || "",
-  );
-  const customerPayment =
-    canonicalPaymentMethod(typedCustomerPayment) || typedCustomerPayment;
-  const customerPaymentTerm = plainCustomerText(
-    data.get("customerPaymentTerm") || "",
-  );
-  if (![11, 14].includes(documentValue.length)) {
-    showToast("Informe CPF ou CNPJ valido.");
-    return;
-  }
+  if (savingCustomer) return;
+  const form = event.currentTarget;
+  const submitButton = qs("#customer-submit-btn");
+  savingCustomer = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const data = new FormData(form);
+    const documentValue = cleanDocument(data.get("document"));
+    const name = String(data.get("name")).trim();
+    const fantasy = String(data.get("fantasy") || "").trim();
+    const street = String(data.get("street") || "").trim();
+    const number = String(data.get("number") || "").trim();
+    const neighborhood = String(data.get("neighborhood") || "").trim();
+    const city = String(data.get("city") || "").trim();
+    const uf = String(data.get("uf") || "")
+      .trim()
+      .toUpperCase();
+    const address = customerFullAddress({
+      street,
+      number,
+      neighborhood,
+      city,
+      uf,
+    });
+    const phone = String(data.get("phone")).trim();
+    const typedCustomerSalesperson = plainCustomerText(
+      data.get("customerSalesperson") || "",
+    );
+    const customerSalesperson =
+      normalizeSalespersonName(typedCustomerSalesperson) ||
+      typedCustomerSalesperson;
+    const typedCustomerPayment = plainCustomerText(
+      data.get("customerPayment") || "",
+    );
+    const customerPayment =
+      canonicalPaymentMethod(typedCustomerPayment) || typedCustomerPayment;
+    const customerPaymentTerm = plainCustomerText(
+      data.get("customerPaymentTerm") || "",
+    );
+    if (![11, 14].includes(documentValue.length)) {
+      showToast("Informe CPF ou CNPJ valido.");
+      return;
+    }
 
-  if (customerPaymentTerm && !customerPayment) {
-    showToast("Selecione a forma de pagamento do cliente.");
-    return;
-  }
+    if (customerPaymentTerm && !customerPayment) {
+      showToast("Selecione a forma de pagamento do cliente.");
+      return;
+    }
 
-  if (editingCustomerDocument) {
-    const customer = findCustomer(editingCustomerDocument);
-    if (!customer) {
+    if (editingCustomerDocument) {
+      const customer = findCustomer(editingCustomerDocument);
+      if (!customer) {
+        resetCustomerForm();
+        showToast("Cliente nao encontrado para edicao.");
+        return;
+      }
+
+      const duplicate = state.customers.find((item) => {
+        return (
+          item.document !== editingCustomerDocument &&
+          item.document === documentValue
+        );
+      });
+
+      if (duplicate) {
+        showToast("Ja existe outro cliente com esse CPF/CNPJ.");
+        return;
+      }
+
+      const oldDocument = customer.document;
+      const oldName = customer.name;
+      const savedCustomerSalesperson = customer.salesperson || "";
+      const savedCustomerPayment = customer.payment || "";
+      const savedCustomerPaymentTerm = customer.paymentTerm || "";
+      customer.document = documentValue;
+      customer.name = name;
+      customer.fantasy = plainCustomerText(fantasy);
+      customer.address = address;
+      customer.street = plainCustomerText(street);
+      customer.number = plainCustomerText(number);
+      customer.neighborhood = plainCustomerText(neighborhood);
+      customer.city = plainCustomerText(city);
+      customer.uf = plainCustomerText(uf);
+      customer.phone = phone;
+      customer.salesperson = customerSalesperson || savedCustomerSalesperson;
+      customer.payment = customerPayment || savedCustomerPayment;
+      customer.paymentTerm = customerPaymentTerm || savedCustomerPaymentTerm;
+      customer.lastPrices = customer.lastPrices || {};
+      customer.updatedAt = new Date().toISOString();
+
+      state.orders.forEach((order) => {
+        if (order.customerDoc === oldDocument) {
+          order.customerDoc = customer.document;
+          order.customer = customer.name;
+          order.address = customer.address;
+          order.phone = customer.phone;
+        }
+      });
+
+      state.receivables.forEach((receivable) => {
+        const order = state.orders.find(
+          (item) => item.id === receivable.origin,
+        );
+        if (
+          order?.customerDoc === customer.document ||
+          receivable.customer === oldName
+        ) {
+          receivable.customer = customer.name;
+        }
+      });
+
       resetCustomerForm();
-      showToast("Cliente nao encontrado para edicao.");
+      saveState();
+      const cloudSaved = await saveStateToCloudNow();
+      renderAll();
+      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+        showCloudError(
+          "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
+        );
+        return;
+      }
+      showToast("Cliente atualizado.");
       return;
     }
 
-    const duplicate = state.customers.find((item) => {
-      return (
-        item.document !== editingCustomerDocument &&
-        item.document === documentValue
-      );
+    upsertCustomer({
+      document: documentValue,
+      name,
+      fantasy,
+      address,
+      street,
+      number,
+      neighborhood,
+      city,
+      uf,
+      phone,
+      salesperson: customerSalesperson,
+      payment: customerPayment,
+      paymentTerm: customerPaymentTerm,
     });
-
-    if (duplicate) {
-      showToast("Ja existe outro cliente com esse CPF/CNPJ.");
-      return;
-    }
-
-    const oldDocument = customer.document;
-    const oldName = customer.name;
-    const savedCustomerSalesperson = customer.salesperson || "";
-    const savedCustomerPayment = customer.payment || "";
-    const savedCustomerPaymentTerm = customer.paymentTerm || "";
-    customer.document = documentValue;
-    customer.name = name;
-    customer.fantasy = plainCustomerText(fantasy);
-    customer.address = address;
-    customer.street = plainCustomerText(street);
-    customer.number = plainCustomerText(number);
-    customer.neighborhood = plainCustomerText(neighborhood);
-    customer.city = plainCustomerText(city);
-    customer.uf = plainCustomerText(uf);
-    customer.phone = phone;
-    customer.salesperson = customerSalesperson || savedCustomerSalesperson;
-    customer.payment = customerPayment || savedCustomerPayment;
-    customer.paymentTerm = customerPaymentTerm || savedCustomerPaymentTerm;
-    customer.lastPrices = customer.lastPrices || {};
-    customer.updatedAt = new Date().toISOString();
-
-    state.orders.forEach((order) => {
-      if (order.customerDoc === oldDocument) {
-        order.customerDoc = customer.document;
-        order.customer = customer.name;
-        order.address = customer.address;
-        order.phone = customer.phone;
-      }
-    });
-
-    state.receivables.forEach((receivable) => {
-      const order = state.orders.find((item) => item.id === receivable.origin);
-      if (
-        order?.customerDoc === customer.document ||
-        receivable.customer === oldName
-      ) {
-        receivable.customer = customer.name;
-      }
-    });
-
     resetCustomerForm();
     saveState();
     const cloudSaved = await saveStateToCloudNow();
@@ -359,36 +441,11 @@ async function handleCustomerForm(event) {
       );
       return;
     }
-    showToast("Cliente atualizado.");
-    return;
+    showToast("Cliente salvo.");
+  } finally {
+    savingCustomer = false;
+    if (submitButton) submitButton.disabled = false;
   }
-
-  upsertCustomer({
-    document: documentValue,
-    name,
-    fantasy,
-    address,
-    street,
-    number,
-    neighborhood,
-    city,
-    uf,
-    phone,
-    salesperson: customerSalesperson,
-    payment: customerPayment,
-    paymentTerm: customerPaymentTerm,
-  });
-  resetCustomerForm();
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
-    );
-    return;
-  }
-  showToast("Cliente salvo.");
 }
 
 function deleteCustomer(documentValue) {
@@ -534,8 +591,11 @@ function parseCustomersImport(text, fileName = "") {
 }
 
 async function importCustomersFile(event) {
-  const file = event.target.files[0];
-  if (!file) return;
+  const input = event.target;
+  const file = input.files[0];
+  if (!file || importingCustomers) return;
+  importingCustomers = true;
+  input.disabled = true;
   try {
     const customers = parseCustomersImport(await file.text(), file.name);
     const replaceCustomers = customerImportMode === "replace";
@@ -577,8 +637,10 @@ async function importCustomersFile(event) {
   } catch (error) {
     showToast("Nao foi possivel importar o arquivo de clientes.");
   } finally {
+    importingCustomers = false;
     customerImportMode = "merge";
-    event.target.value = "";
+    input.disabled = false;
+    input.value = "";
   }
 }
 

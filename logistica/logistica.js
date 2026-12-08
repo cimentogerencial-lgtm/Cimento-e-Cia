@@ -22,6 +22,8 @@ import {
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
+const updatingOrderIds = new Set();
+
 export function renderLogistics() {
   const startDateInput = qs("#logistics-date-start-filter");
   const endDateInput = qs("#logistics-date-end-filter");
@@ -86,43 +88,51 @@ export function renderLogistics() {
   `;
 }
 
-async function updateOrderStage(orderId, nextStage) {
-  const order = state.orders.find((item) => item.id === orderId);
-  if (!order) return;
-  const result = transitionOrderStage(order, nextStage);
-  if (!result.ok) {
-    if (result.reason === "locked")
-      assertStockDateUnlocked(
-        orderStockDate(order),
-        result.nextStage === "Entregue"
-          ? "baixar este pedido"
-          : "estornar a baixa deste pedido",
+async function updateOrderStage(orderId, nextStage, button = null) {
+  if (!orderId || updatingOrderIds.has(orderId)) return;
+  updatingOrderIds.add(orderId);
+  if (button) button.disabled = true;
+  try {
+    const order = state.orders.find((item) => item.id === orderId);
+    if (!order) return;
+    const result = transitionOrderStage(order, nextStage);
+    if (!result.ok) {
+      if (result.reason === "locked")
+        assertStockDateUnlocked(
+          orderStockDate(order),
+          result.nextStage === "Entregue"
+            ? "baixar este pedido"
+            : "estornar a baixa deste pedido",
+        );
+      if (result.reason === "stock")
+        showToast(
+          `Estoque insuficiente para concluir a entrega. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`,
+        );
+      return;
+    }
+    saveState();
+    const cloudSaved = await saveStateToCloudNow();
+    renderAll();
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      showCloudError(
+        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-    if (result.reason === "stock")
-      showToast(
-        `Estoque insuficiente para concluir a entrega. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`,
-      );
-    return;
-  }
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+      showToast("Alteração logística ainda não confirmada pelo Supabase.");
+      return;
+    }
+    showToast(
+      result.stockReversed
+        ? "Baixa estornada e quantidade devolvida ao estoque."
+        : result.nextStage === "Entregue"
+          ? order.directLoad
+            ? "Pedido de carga direta marcado como entregue."
+            : "Pedido entregue e estoque baixado."
+          : `Pedido marcado como ${result.nextStage}.`,
     );
-    showToast("Alteração logística ainda não confirmada pelo Supabase.");
-    return;
+  } finally {
+    updatingOrderIds.delete(orderId);
+    if (button) button.disabled = false;
   }
-  showToast(
-    result.stockReversed
-      ? "Baixa estornada e quantidade devolvida ao estoque."
-      : result.nextStage === "Entregue"
-        ? order.directLoad
-          ? "Pedido de carga direta marcado como entregue."
-          : "Pedido entregue e estoque baixado."
-        : `Pedido marcado como ${result.nextStage}.`,
-  );
 }
 
 function updateOrderLogisticsField(orderId, field, value) {
@@ -147,7 +157,11 @@ export function bindLogisticsEvents() {
   qs("#logistics-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-logistics-action]");
     if (!button) return;
-    updateOrderStage(button.dataset.logisticsAction, button.dataset.stage);
+    updateOrderStage(
+      button.dataset.logisticsAction,
+      button.dataset.stage,
+      button,
+    );
   });
   qs("#logistics-table").addEventListener("change", (event) => {
     const field = event.target.closest("[data-logistics-field]");

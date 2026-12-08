@@ -33,6 +33,7 @@ import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
 const acceptedRecipientDocument = "04152053000189";
+let importingXml = false;
 
 function buildRecentImportedNotes(daysBack = 4) {
   refreshToday();
@@ -475,50 +476,59 @@ function deleteImportedNote(
   showToast(`NF-e ${note.number} excluida.`);
 }
 
-async function importXmlFiles(files) {
+async function importXmlFiles(files, input = null) {
   const xmlFiles = Array.from(files || []);
-  if (!xmlFiles.length) return;
-  let imported = 0;
-  let duplicated = 0;
-  let refused = 0;
-  let failed = 0;
+  if (!xmlFiles.length || importingXml) return;
+  importingXml = true;
+  if (input) input.disabled = true;
+  try {
+    let imported = 0;
+    let duplicated = 0;
+    let refused = 0;
+    let failed = 0;
 
-  for (const file of xmlFiles) {
-    try {
-      const result = importNote(await file.text(), {
-        loadedBy: qs("#note-loader").value,
-        factoryOrder: qs("#factory-order").value,
-        silent: true,
-      });
-      if (result?.ok) imported += 1;
-      else if (result?.reason === "duplicada") duplicated += 1;
-      else refused += 1;
-    } catch (error) {
-      failed += 1;
+    for (const file of xmlFiles) {
+      try {
+        const result = importNote(await file.text(), {
+          loadedBy: qs("#note-loader").value,
+          factoryOrder: qs("#factory-order").value,
+          silent: true,
+        });
+        if (result?.ok) imported += 1;
+        else if (result?.reason === "duplicada") duplicated += 1;
+        else refused += 1;
+      } catch (error) {
+        failed += 1;
+      }
+    }
+
+    saveState();
+    const cloudSaved = await saveStateToCloudNow();
+    renderAll();
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      showCloudError(
+        "Notas e entradas mantidas neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+      );
+      showToast(
+        `${imported} XML processados, mas o Supabase ainda não confirmou o salvamento.`,
+      );
+      return;
+    }
+    showToast(
+      `${imported} XML importados. ${duplicated} duplicados, ${refused} recusados, ${failed} com erro.`,
+    );
+  } finally {
+    importingXml = false;
+    if (input) {
+      input.disabled = false;
+      input.value = "";
     }
   }
-
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "Notas e entradas mantidas neste computador e aguardando confirmação do Supabase. Não feche esta página.",
-    );
-    showToast(
-      `${imported} XML processados, mas o Supabase ainda não confirmou o salvamento.`,
-    );
-    return;
-  }
-  showToast(
-    `${imported} XML importados. ${duplicated} duplicados, ${refused} recusados, ${failed} com erro.`,
-  );
 }
 
 export function bindInvoiceEvents() {
   qs("#xml-file").addEventListener("change", async (event) => {
-    await importXmlFiles(event.target.files);
-    event.target.value = "";
+    await importXmlFiles(event.target.files, event.target);
   });
   qs("#notes-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-delete-note]");

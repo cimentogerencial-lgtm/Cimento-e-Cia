@@ -30,6 +30,9 @@ import {
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
+let savingStockAdjustment = false;
+const reversingTransferDocs = new Set();
+
 export function renderStockAdjustmentOptions() {
   const adjustmentOptions = state.stock.length
     ? state.stock
@@ -411,191 +414,215 @@ export function stockMovementSyncKey(item) {
 
 async function handleStockAdjustment(event) {
   event.preventDefault();
-  const productId = qs("#adjust-stock-product").value;
-  const product = state.stock.find((item) => item.id === productId);
-  if (!product) {
-    showToast("Selecione um produto para transferir.");
-    return;
-  }
+  if (savingStockAdjustment) return;
+  const form = event.currentTarget;
+  const submitButton = form.querySelector('button[type="submit"]');
+  savingStockAdjustment = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    const productId = qs("#adjust-stock-product").value;
+    const product = state.stock.find((item) => item.id === productId);
+    if (!product) {
+      showToast("Selecione um produto para transferir.");
+      return;
+    }
 
-  const origin = normalizeLocation(qs("#adjust-stock-origin").value);
-  const destination = normalizeLocation(qs("#adjust-stock-destination").value);
-  const quantity = Number(qs("#adjust-stock-quantity").value || 0);
-  const transferDate = qs("#adjust-stock-date").value || today;
-  const reason =
-    qs("#adjust-stock-reason").value.trim() || "Transferencia entre unidades";
-  if (quantity <= 0) {
-    showToast("Informe uma quantidade maior que zero.");
-    return;
-  }
-  if (origin === destination) {
-    showToast("A origem e o destino precisam ser diferentes.");
-    return;
-  }
-  if (!assertStockDateUnlocked(transferDate, "salvar transferencia de estoque"))
-    return;
-
-  if (Number(product.locations?.[origin] || 0) < quantity) {
-    showToast(
-      "Saldo insuficiente na unidade de origem para fazer a transferencia.",
+    const origin = normalizeLocation(qs("#adjust-stock-origin").value);
+    const destination = normalizeLocation(
+      qs("#adjust-stock-destination").value,
     );
-    return;
-  }
+    const quantity = Number(qs("#adjust-stock-quantity").value || 0);
+    const transferDate = qs("#adjust-stock-date").value || today;
+    const reason =
+      qs("#adjust-stock-reason").value.trim() || "Transferencia entre unidades";
+    if (quantity <= 0) {
+      showToast("Informe uma quantidade maior que zero.");
+      return;
+    }
+    if (origin === destination) {
+      showToast("A origem e o destino precisam ser diferentes.");
+      return;
+    }
+    if (
+      !assertStockDateUnlocked(transferDate, "salvar transferencia de estoque")
+    )
+      return;
 
-  changeProductLocationQty(product, origin, -quantity);
-  changeProductLocationQty(product, destination, quantity);
-  const document = `TR-${Date.now().toString().slice(-6)}`;
-  const operator = getLoggedUser()?.name || "Operador do sistema";
-  state.stockEntries.unshift(
-    {
-      id: `ENT-${document}-DEST-${Math.random().toString(16).slice(2, 6)}`,
-      date: transferDate,
-      invoice: document,
-      factoryOrder: reason,
-      product: product.product,
-      quantity,
-      brand: product.factory || "Transferencia",
-      loadedBy: operator,
-      supplier: `${reason} / Origem ${origin}`,
-      location: destination,
-    },
-    {
-      id: `ENT-${document}-ORIG-${Math.random().toString(16).slice(2, 6)}`,
-      date: transferDate,
-      invoice: document,
-      factoryOrder: reason,
-      product: product.product,
-      quantity: -quantity,
-      brand: product.factory || "Transferencia",
-      loadedBy: operator,
-      supplier: `${reason} / Destino ${destination}`,
-      location: origin,
-    },
-  );
-  state.movements.unshift({
-    date: transferDate,
-    sourceInvoice: document,
-    op: `Transferencia ${origin} para ${destination}`,
-    product: product.product,
-    qty: quantity,
-  });
+    if (Number(product.locations?.[origin] || 0) < quantity) {
+      showToast(
+        "Saldo insuficiente na unidade de origem para fazer a transferencia.",
+      );
+      return;
+    }
 
-  qs("#stock-adjustment-form").reset();
-  qs("#adjust-stock-date").value = today;
-  qs("#stock-adjustment-panel").hidden = true;
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "A transferencia foi registrada localmente, mas ainda nao foi confirmada pelo Supabase.",
+    changeProductLocationQty(product, origin, -quantity);
+    changeProductLocationQty(product, destination, quantity);
+    const document = `TR-${Date.now().toString().slice(-6)}`;
+    const operator = getLoggedUser()?.name || "Operador do sistema";
+    state.stockEntries.unshift(
+      {
+        id: `ENT-${document}-DEST-${Math.random().toString(16).slice(2, 6)}`,
+        date: transferDate,
+        invoice: document,
+        factoryOrder: reason,
+        product: product.product,
+        quantity,
+        brand: product.factory || "Transferencia",
+        loadedBy: operator,
+        supplier: `${reason} / Origem ${origin}`,
+        location: destination,
+      },
+      {
+        id: `ENT-${document}-ORIG-${Math.random().toString(16).slice(2, 6)}`,
+        date: transferDate,
+        invoice: document,
+        factoryOrder: reason,
+        product: product.product,
+        quantity: -quantity,
+        brand: product.factory || "Transferencia",
+        loadedBy: operator,
+        supplier: `${reason} / Destino ${destination}`,
+        location: origin,
+      },
     );
-    return;
+    state.movements.unshift({
+      date: transferDate,
+      sourceInvoice: document,
+      op: `Transferencia ${origin} para ${destination}`,
+      product: product.product,
+      qty: quantity,
+    });
+
+    form.reset();
+    qs("#adjust-stock-date").value = today;
+    qs("#stock-adjustment-panel").hidden = true;
+    saveState();
+    const cloudSaved = await saveStateToCloudNow();
+    renderAll();
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      showCloudError(
+        "A transferencia foi registrada localmente, mas ainda nao foi confirmada pelo Supabase.",
+      );
+      return;
+    }
+    showToast("Transferencia de estoque salva.");
+  } finally {
+    savingStockAdjustment = false;
+    if (submitButton) submitButton.disabled = false;
   }
-  showToast("Transferencia de estoque salva.");
 }
 
 export async function reverseStockTransfer(documentNumber) {
-  const transferEntries = state.stockEntries.filter(
-    (entry) => entry.invoice === documentNumber,
-  );
-  if (transferEntries.length < 2) {
-    showToast("Transferencia nao encontrada para estorno.");
-    return;
-  }
-
-  const destinationEntry = transferEntries.find(
-    (entry) => Number(entry.quantity || 0) > 0,
-  );
-  const originEntry = transferEntries.find(
-    (entry) => Number(entry.quantity || 0) < 0,
-  );
-  if (!destinationEntry || !originEntry) {
-    showToast("Transferencia incompleta para estorno.");
-    return;
-  }
-
-  const quantity = Number(destinationEntry.quantity || 0);
-  const destination = normalizeStockLocationOrBlank(destinationEntry.location);
-  const origin = normalizeStockLocationOrBlank(originEntry.location);
-  if (!quantity || quantity <= 0 || !destination || !origin) {
-    showToast("Transferencia invalida para estorno.");
-    return;
-  }
-  if (
-    !assertStockDateUnlocked(
-      destinationEntry.date,
-      "estornar esta transferencia",
-    )
-  )
-    return;
-
-  const product =
-    findStockProductForEntry(destinationEntry) ||
-    findStockProductByName(destinationEntry.product);
-  if (product && productAvailableQty(product, destination) < quantity) {
-    showToast(
-      "Saldo insuficiente no destino para estornar esta transferencia.",
+  if (!documentNumber || reversingTransferDocs.has(documentNumber)) return;
+  reversingTransferDocs.add(documentNumber);
+  try {
+    const transferEntries = state.stockEntries.filter(
+      (entry) => entry.invoice === documentNumber,
     );
-    return;
-  }
-  if (
-    !window.confirm(
-      `Estornar a transferencia ${documentNumber} de ${formatQty(quantity)}?`,
-    )
-  )
-    return;
+    if (transferEntries.length < 2) {
+      showToast("Transferencia nao encontrada para estorno.");
+      return;
+    }
 
-  if (product) {
-    changeProductLocationQty(product, destination, -quantity);
-    changeProductLocationQty(product, origin, quantity);
-  }
-  state.deletedManualStockEntryIds = Array.isArray(
-    state.deletedManualStockEntryIds,
-  )
-    ? state.deletedManualStockEntryIds
-    : [];
-  transferEntries.forEach((entry) => {
-    if (entry.id && !state.deletedManualStockEntryIds.includes(entry.id))
-      state.deletedManualStockEntryIds.push(entry.id);
-  });
-  state.stockEntries = state.stockEntries.filter(
-    (entry) => entry.invoice !== documentNumber,
-  );
-  const transferMovements = state.movements.filter(
-    (movement) =>
-      normalizeSearch(movement.op).includes("transferencia") &&
-      normalizeSearch(movement.op).includes(normalizeSearch(origin)) &&
-      normalizeSearch(movement.op).includes(normalizeSearch(destination)) &&
-      normalizeSearch(movement.product) ===
-        normalizeSearch(destinationEntry.product) &&
-      Number(movement.qty || 0) === quantity,
-  );
-  state.deletedStockMovementKeys = Array.isArray(state.deletedStockMovementKeys)
-    ? state.deletedStockMovementKeys
-    : [];
-  transferMovements.forEach((movement) => {
-    const key = stockMovementSyncKey(movement);
-    if (key && !state.deletedStockMovementKeys.includes(key))
-      state.deletedStockMovementKeys.push(key);
-  });
-  const deletedMovementKeys = new Set(state.deletedStockMovementKeys);
-  state.movements = state.movements.filter(
-    (movement) => !deletedMovementKeys.has(stockMovementSyncKey(movement)),
-  );
-
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderAll();
-  if (stockView.selectedProductId)
-    renderStockLedger(stockView.selectedProductId);
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      `A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Supabase.`,
+    const destinationEntry = transferEntries.find(
+      (entry) => Number(entry.quantity || 0) > 0,
     );
-    return;
+    const originEntry = transferEntries.find(
+      (entry) => Number(entry.quantity || 0) < 0,
+    );
+    if (!destinationEntry || !originEntry) {
+      showToast("Transferencia incompleta para estorno.");
+      return;
+    }
+
+    const quantity = Number(destinationEntry.quantity || 0);
+    const destination = normalizeStockLocationOrBlank(
+      destinationEntry.location,
+    );
+    const origin = normalizeStockLocationOrBlank(originEntry.location);
+    if (!quantity || quantity <= 0 || !destination || !origin) {
+      showToast("Transferencia invalida para estorno.");
+      return;
+    }
+    if (
+      !assertStockDateUnlocked(
+        destinationEntry.date,
+        "estornar esta transferencia",
+      )
+    )
+      return;
+
+    const product =
+      findStockProductForEntry(destinationEntry) ||
+      findStockProductByName(destinationEntry.product);
+    if (product && productAvailableQty(product, destination) < quantity) {
+      showToast(
+        "Saldo insuficiente no destino para estornar esta transferencia.",
+      );
+      return;
+    }
+    if (
+      !window.confirm(
+        `Estornar a transferencia ${documentNumber} de ${formatQty(quantity)}?`,
+      )
+    )
+      return;
+
+    if (product) {
+      changeProductLocationQty(product, destination, -quantity);
+      changeProductLocationQty(product, origin, quantity);
+    }
+    state.deletedManualStockEntryIds = Array.isArray(
+      state.deletedManualStockEntryIds,
+    )
+      ? state.deletedManualStockEntryIds
+      : [];
+    transferEntries.forEach((entry) => {
+      if (entry.id && !state.deletedManualStockEntryIds.includes(entry.id))
+        state.deletedManualStockEntryIds.push(entry.id);
+    });
+    state.stockEntries = state.stockEntries.filter(
+      (entry) => entry.invoice !== documentNumber,
+    );
+    const transferMovements = state.movements.filter(
+      (movement) =>
+        normalizeSearch(movement.op).includes("transferencia") &&
+        normalizeSearch(movement.op).includes(normalizeSearch(origin)) &&
+        normalizeSearch(movement.op).includes(normalizeSearch(destination)) &&
+        normalizeSearch(movement.product) ===
+          normalizeSearch(destinationEntry.product) &&
+        Number(movement.qty || 0) === quantity,
+    );
+    state.deletedStockMovementKeys = Array.isArray(
+      state.deletedStockMovementKeys,
+    )
+      ? state.deletedStockMovementKeys
+      : [];
+    transferMovements.forEach((movement) => {
+      const key = stockMovementSyncKey(movement);
+      if (key && !state.deletedStockMovementKeys.includes(key))
+        state.deletedStockMovementKeys.push(key);
+    });
+    const deletedMovementKeys = new Set(state.deletedStockMovementKeys);
+    state.movements = state.movements.filter(
+      (movement) => !deletedMovementKeys.has(stockMovementSyncKey(movement)),
+    );
+
+    saveState();
+    const cloudSaved = await saveStateToCloudNow();
+    renderAll();
+    if (stockView.selectedProductId)
+      renderStockLedger(stockView.selectedProductId);
+    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      showCloudError(
+        `A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Supabase.`,
+      );
+      return;
+    }
+    showToast(`Transferencia ${documentNumber} estornada.`);
+  } finally {
+    reversingTransferDocs.delete(documentNumber);
   }
-  showToast(`Transferencia ${documentNumber} estornada.`);
 }
 
 export function bindStockMovementEvents() {

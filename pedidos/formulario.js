@@ -19,6 +19,7 @@ import {
   directLoadGroupedItems,
   directLoadGroupedRows,
   directLoadStockDestination,
+  renderDirectLoadDistributionLedger,
   renderDirectLoadItems,
   sendDirectLoadQuantityToStock,
   setSaleProductLocked,
@@ -79,6 +80,11 @@ export const distributionDraft = {
 };
 
 export let saleExtraItemDrafts = [];
+
+let savingSale = false;
+let customerLookupToken = 0;
+let customerLookupController = null;
+let customerLookupDocInFlight = "";
 
 function currentSaleCustomerForSalesperson() {
   const documentValue = qs("#customer-document")?.value || "";
@@ -255,6 +261,14 @@ function renderSaleExtraItems() {
 }
 
 function calculateSaleFormTotal() {
+  const order =
+    editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  if (order && qs("[data-direct-edit-price]")) {
+    return directLoadPriceEdits(order).reduce(
+      (sum, item) => sum + (item.value || 0),
+      0,
+    );
+  }
   const quantity = Number(qs('[name="quantity"]')?.value || 0);
   const price = parseMoneyInput(qs('[name="price"]')?.value || "");
   let total = quantity * price;
@@ -345,7 +359,7 @@ export function renderCustomerOptions(searchValue = "") {
           (customer) => `
     <button class="customer-result-row" type="button" data-select-customer="${escapeAttr(customer.document)}">
       <strong>${escapeHtml(customer.name || "Cliente sem nome")}</strong>
-      <span>${formatDocument(customer.document)}${customer.phone ? ` a€¢ ${escapeHtml(customer.phone)}` : ""}</span>
+      <span>${formatDocument(customer.document)}${customer.phone ? ` • ${escapeHtml(customer.phone)}` : ""}</span>
       <small>${escapeHtml(customer.address || "Endereco nao informado")}</small>
     </button>
   `,
@@ -384,16 +398,47 @@ async function lookupCustomer() {
   let customer = findCustomerByTerm(searchTerm);
 
   if (!customer && doc.length === 14) {
+    if (customerLookupDocInFlight === doc) return;
+    const requestToken = ++customerLookupToken;
+    customerLookupController?.abort();
+    const controller =
+      typeof AbortController === "function" ? new AbortController() : null;
+    customerLookupController = controller;
+    customerLookupDocInFlight = doc;
+
     const button = qs("#lookup-customer-btn");
-    button.disabled = true;
-    button.textContent = "Buscando";
+    if (button) {
+      button.disabled = true;
+      button.textContent = "Buscando";
+    }
     try {
-      const cnpjData = await fetchCnpjData(doc);
+      const cnpjData = await fetchCnpjData(doc, {
+        signal: controller?.signal,
+      });
+      if (requestToken !== customerLookupToken) return;
       customer = upsertCustomer(cnpjData);
     } catch (error) {
+      if (error?.name === "AbortError" || requestToken !== customerLookupToken)
+        return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
       return;
     } finally {
+      if (requestToken === customerLookupToken) {
+        customerLookupController = null;
+        customerLookupDocInFlight = "";
+        if (button) {
+          button.disabled = false;
+          button.textContent = "Buscar";
+        }
+      }
+    }
+  } else {
+    customerLookupToken += 1;
+    customerLookupController?.abort();
+    customerLookupController = null;
+    customerLookupDocInFlight = "";
+    const button = qs("#lookup-customer-btn");
+    if (button) {
       button.disabled = false;
       button.textContent = "Buscar";
     }
@@ -458,7 +503,25 @@ export function applyLastPrice() {
   updateSaleTotalPreview();
 }
 
+function directLoadPriceEdits(order) {
+  return orderItems(order).map((item, index) => {
+    const price = Number(qs(`[data-direct-edit-price="${index}"]`)?.value);
+    const value = Math.round(Number(item.qty) * price * 100) / 100;
+    return { ...item, price, value };
+  });
+}
+
 export function updateDirectLoadItemTotals() {
+  const order =
+    editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  if (order && qs("[data-direct-edit-price]")) {
+    directLoadPriceEdits(order).forEach((item, index) => {
+      const cell = qs(`[data-direct-edit-total="${index}"]`);
+      if (cell) cell.textContent = money.format(item.value || 0);
+    });
+    updateSaleTotalPreview();
+    return;
+  }
   const items = directLoadGroupedItems();
   items.forEach((item) => {
     const cell = qs(
@@ -503,6 +566,8 @@ function setSalePickupOrder(marked = false) {
 }
 
 export function resetSaleForm() {
+  qs('[name="quantity"]').readOnly = false;
+  qs('[name="price"]').readOnly = false;
   editingOrderId = "";
   distributionDraft.entryId = "";
   distributionDraft.enabled = false;
@@ -547,6 +612,9 @@ export function startEditOrder(orderId) {
     return;
   }
   editingOrderId = orderId;
+  renderDirectLoadItems();
+  qs('[name="quantity"]').readOnly = false;
+  qs('[name="price"]').readOnly = false;
   distributionDraft.entryId = "";
   distributionDraft.enabled = false;
   distributionDraft.entryIds = [];
@@ -603,6 +671,44 @@ export function startEditOrder(orderId) {
     order.sourceFactoryOrder || sourceEntry?.factoryOrder || "",
     sourceEntry || null,
   );
+  const directItems =
+    order.directLoad || order.sourceEntryId ? orderItems(order) : [];
+  if (directItems.length > 1) {
+    const entryIds = new Set(
+      [
+        order.sourceEntryId,
+        ...(order.sourceEntryIds || []),
+        ...(order.directLoadItems || []).map((item) => item.sourceEntryId),
+      ].filter(Boolean),
+    );
+    const invoiceEntries = state.stockEntries.filter(
+      (entry) =>
+        entryIds.has(entry.id) ||
+        entryAllocations(entry).some(
+          (allocation) =>
+            allocation.type === "order" && allocation.orderId === order.id,
+        ),
+    );
+    if (invoiceEntries.length)
+      renderDirectLoadDistributionLedger(invoiceEntries);
+    qs("#enable-load-distribution").hidden = true;
+    qs("#direct-load-distribution-status").textContent =
+      "Altere o preço unitário de cada produto. As quantidades continuam vinculadas à nota.";
+    qs('[name="quantity"]').readOnly = true;
+    qs('[name="price"]').readOnly = true;
+    qs("#direct-load-info").hidden = false;
+    qs("#direct-load-items-panel").hidden = false;
+    qs("#direct-load-items-table").innerHTML = directItems
+      .map(
+        (item, index) => `
+      <tr><td>${escapeHtml(item.product)}</td><td>${formatQty(item.qty)}</td>
+        <td><input aria-label="Preço unitário: ${escapeAttr(item.product)}" type="number" min="0.01" step="0.01" value="${Number(item.price || 0).toFixed(2)}" data-direct-edit-price="${index}" /></td>
+        <td class="right" data-direct-edit-total="${index}"></td></tr>
+    `,
+      )
+      .join("");
+    updateDirectLoadItemTotals();
+  }
   qs("#sale-form-title").textContent = `Editar pedido ${order.id}`;
   qs("#sale-edit-tag").textContent = "Editando";
   qs("#sale-submit-btn").textContent = "Salvar alterações";
@@ -612,465 +718,518 @@ export function startEditOrder(orderId) {
 
 async function handleSale(event) {
   event.preventDefault();
-  refreshToday();
-  const loggedUser = getLoggedUser();
-  if (!loggedUser) {
-    showLogin();
-    showToast("Faca login para emitir o pedido.");
-    return;
-  }
-  const data = new FormData(event.currentTarget);
-  let product = state.stock.find((item) => item.id === data.get("product"));
-  let qty = Number(data.get("quantity"));
-  const price = Number(data.get("price"));
-  const directStockLocation = directLoadStockDestination();
-  const documentValue = cleanDocument(data.get("document"));
-  const editingOrder = editingOrderId
-    ? state.orders.find((item) => item.id === editingOrderId)
-    : null;
-  if (editingOrder && orderHasFinancialPayment(editingOrder.id)) {
-    resetSaleForm();
-    renderAll();
-    showToast("Pedido bloqueado: existe uma baixa financeira registrada.");
-    return;
-  }
-  const sourceEntryGroup = distributionDraft.entryIds
-    .map((entryId) => state.stockEntries.find((entry) => entry.id === entryId))
-    .filter(Boolean);
-  const sourceEntry = distributionDraft.entryId
-    ? state.stockEntries.find((entry) => entry.id === distributionDraft.entryId)
-    : editingOrder?.sourceEntryId
-      ? state.stockEntries.find(
-          (entry) => entry.id === editingOrder.sourceEntryId,
-        )
+  if (savingSale) return;
+  const submitButton = qs("#sale-submit-btn");
+  savingSale = true;
+  if (submitButton) submitButton.disabled = true;
+  try {
+    refreshToday();
+    const loggedUser = getLoggedUser();
+    if (!loggedUser) {
+      showLogin();
+      showToast("Faca login para emitir o pedido.");
+      return;
+    }
+    const data = new FormData(event.currentTarget);
+    let product = state.stock.find((item) => item.id === data.get("product"));
+    let qty = Number(data.get("quantity"));
+    const price = Number(data.get("price"));
+    const directStockLocation = directLoadStockDestination();
+    const documentValue = cleanDocument(data.get("document"));
+    const editingOrder = editingOrderId
+      ? state.orders.find((item) => item.id === editingOrderId)
       : null;
-  const sourceEntryProduct = findStockProductForEntry(sourceEntry);
-  if (sourceEntryProduct) product = sourceEntryProduct;
-  const isDirectLoad = Boolean(sourceEntry || editingOrder?.directLoad);
-  const stockLocation = isDirectLoad
-    ? ""
-    : normalizeLocation(data.get("stockLocation"));
-  const stockQtyBeforeOrder = isDirectLoad
-    ? null
-    : productAvailableQty(product, stockLocation);
-  const observation = String(data.get("observation") || "").trim();
-  const driver = cleanDriverName(data.get("driver"));
-  const freightType =
-    data.get("freightType") === "retorno" ? "retorno" : "entrega";
-  const pickupOrder = data.get("pickupOrder") === "true";
-  const paymentInput = qs('[name="payment"]');
+    if (editingOrder && orderHasFinancialPayment(editingOrder.id)) {
+      resetSaleForm();
+      renderAll();
+      showToast("Pedido bloqueado: existe uma baixa financeira registrada.");
+      return;
+    }
+    const sourceEntryGroup = distributionDraft.entryIds
+      .map((entryId) =>
+        state.stockEntries.find((entry) => entry.id === entryId),
+      )
+      .filter(Boolean);
+    const sourceEntry = distributionDraft.entryId
+      ? state.stockEntries.find(
+          (entry) => entry.id === distributionDraft.entryId,
+        )
+      : editingOrder?.sourceEntryId
+        ? state.stockEntries.find(
+            (entry) => entry.id === editingOrder.sourceEntryId,
+          )
+        : null;
+    const sourceEntryProduct = findStockProductForEntry(sourceEntry);
+    if (sourceEntryProduct) product = sourceEntryProduct;
+    const isDirectLoad = Boolean(
+      sourceEntry || editingOrder?.directLoad || editingOrder?.sourceEntryId,
+    );
+    const stockLocation = isDirectLoad
+      ? ""
+      : normalizeLocation(data.get("stockLocation"));
+    const stockQtyBeforeOrder = isDirectLoad
+      ? null
+      : productAvailableQty(product, stockLocation);
+    const observation = String(data.get("observation") || "").trim();
+    const driver = cleanDriverName(data.get("driver"));
+    const freightType =
+      data.get("freightType") === "retorno" ? "retorno" : "entrega";
+    const pickupOrder = data.get("pickupOrder") === "true";
+    const paymentInput = qs('[name="payment"]');
 
-  if (!product) {
-    showToast("Produto nao encontrado.");
-    return;
-  }
-  if (!qty || qty <= 0) {
-    showToast("Informe uma quantidade maior que zero.");
-    return;
-  }
-  const isGroupedDirectMode = sourceEntryGroup.length > 1 && !editingOrderId;
-  const groupedDirectRows = isGroupedDirectMode ? directLoadGroupedRows() : [];
-  const groupedDirectItems = isGroupedDirectMode
-    ? groupedDirectRows.filter((item) => item.qty > 0.009)
-    : [];
-  if (isGroupedDirectMode && !groupedDirectItems.length) {
-    showToast("Informe a quantidade de pelo menos um produto da nota.");
-    return;
-  }
-  if (isGroupedDirectMode) {
-    const invalidGroupedQty = groupedDirectRows.find(
-      (item) => item.qty < 0 || item.qty > item.remaining + 0.009,
+    const editingGroupedDirect = Boolean(
+      editingOrder && isDirectLoad && orderItems(editingOrder).length > 1,
     );
-    if (invalidGroupedQty) {
+    const editedDirectItems = editingGroupedDirect
+      ? directLoadPriceEdits(editingOrder)
+      : [];
+    if (editingGroupedDirect) {
+      if (
+        editedDirectItems.some(
+          (item) =>
+            !Number.isFinite(item.price) ||
+            item.price <= 0 ||
+            !Number.isFinite(item.value),
+        )
+      ) {
+        showToast("Informe um preço unitário válido para cada produto.");
+        return;
+      }
+      qty = editedDirectItems.reduce((sum, item) => sum + Number(item.qty), 0);
+    }
+    if (!product && !editingGroupedDirect) {
+      showToast("Produto nao encontrado.");
+      return;
+    }
+    if (!qty || qty <= 0) {
+      showToast("Informe uma quantidade maior que zero.");
+      return;
+    }
+    const isGroupedDirectMode = sourceEntryGroup.length > 1 && !editingOrderId;
+    const groupedDirectRows = isGroupedDirectMode
+      ? directLoadGroupedRows()
+      : [];
+    const groupedDirectItems = isGroupedDirectMode
+      ? groupedDirectRows.filter((item) => item.qty > 0.009)
+      : [];
+    if (isGroupedDirectMode && !groupedDirectItems.length) {
+      showToast("Informe a quantidade de pelo menos um produto da nota.");
+      return;
+    }
+    if (isGroupedDirectMode) {
+      const invalidGroupedQty = groupedDirectRows.find(
+        (item) => item.qty < 0 || item.qty > item.remaining + 0.009,
+      );
+      if (invalidGroupedQty) {
+        showToast(
+          `Quantidade invalida para ${invalidGroupedQty.product}. Saldo disponivel: ${formatQty(invalidGroupedQty.remaining)}.`,
+        );
+        return;
+      }
+      const distributionActive = Boolean(
+        distributionDraft.enabled ||
+        sourceEntryGroup.some((entry) => entry.distributionStarted),
+      );
+      const partialWithoutDistribution =
+        !distributionActive &&
+        groupedDirectRows.some(
+          (item) =>
+            Math.abs(Number(item.qty || 0) - Number(item.remaining || 0)) >
+            0.009,
+        );
+      if (partialWithoutDistribution) {
+        showToast(
+          "Para usar apenas parte da nota, clique em Distribuir carga. Sem distribuicao, todos os produtos devem fechar o saldo total da NF.",
+        );
+        return;
+      }
+    }
+    if (isGroupedDirectMode) {
+      qty = groupedDirectItems.reduce((sum, item) => sum + item.qty, 0);
+    }
+    if (
+      isGroupedDirectMode &&
+      !directStockLocation &&
+      groupedDirectItems.some((item) => !item.price || item.price <= 0)
+    ) {
       showToast(
-        `Quantidade invalida para ${invalidGroupedQty.product}. Saldo disponivel: ${formatQty(invalidGroupedQty.remaining)}.`,
+        "Informe o preco unitario dos produtos que serao salvos nesta parte.",
       );
       return;
     }
-    const distributionActive = Boolean(
-      distributionDraft.enabled ||
-      sourceEntryGroup.some((entry) => entry.distributionStarted),
-    );
-    const partialWithoutDistribution =
-      !distributionActive &&
-      groupedDirectRows.some(
-        (item) =>
-          Math.abs(Number(item.qty || 0) - Number(item.remaining || 0)) > 0.009,
-      );
-    if (partialWithoutDistribution) {
+    syncSaleExtraItemDrafts();
+    const standardOrderItems = !isDirectLoad
+      ? buildStandardOrderItems(
+          product,
+          qty,
+          price,
+          stockLocation,
+          saleExtraItemDrafts,
+        )
+      : [];
+    if (standardOrderItems.length) {
+      if (
+        standardOrderItems.some(
+          (item) =>
+            !item.productId ||
+            !item.qty ||
+            item.qty <= 0 ||
+            !item.price ||
+            item.price <= 0,
+        )
+      ) {
+        showToast(
+          "Informe produto, quantidade e preco unitario de todos os itens.",
+        );
+        return;
+      }
+    }
+    const currentDirectAllocation =
+      sourceEntry && editingOrderId
+        ? entryAllocations(sourceEntry).find(
+            (allocation) => allocation.orderId === editingOrderId,
+          )
+        : null;
+    const directAvailable = sourceEntryGroup.length
+      ? sourceEntryGroup.reduce(
+          (sum, entry) => sum + entryRemainingQuantity(entry),
+          0,
+        )
+      : sourceEntry
+        ? entryRemainingQuantity(sourceEntry) +
+          Number(currentDirectAllocation?.qty || 0)
+        : 0;
+    if (
+      isDirectLoad &&
+      !editingGroupedDirect &&
+      sourceEntry &&
+      qty > directAvailable + 0.009
+    ) {
       showToast(
-        "Para usar apenas parte da nota, clique em Distribuir carga. Sem distribuicao, todos os produtos devem fechar o saldo total da NF.",
+        `Quantidade maior que o saldo disponivel da nota: ${formatQty(directAvailable)}.`,
       );
       return;
     }
-  }
-  if (isGroupedDirectMode) {
-    qty = groupedDirectItems.reduce((sum, item) => sum + item.qty, 0);
-  }
-  if (
-    isGroupedDirectMode &&
-    !directStockLocation &&
-    groupedDirectItems.some((item) => !item.price || item.price <= 0)
-  ) {
-    showToast(
-      "Informe o preco unitario dos produtos que serao salvos nesta parte.",
+    if (isDirectLoad && directStockLocation && !editingOrderId) {
+      sendDirectLoadQuantityToStock(directStockLocation, qty);
+      return;
+    }
+    if (
+      isDirectLoad &&
+      !editingGroupedDirect &&
+      sourceEntry &&
+      !distributionDraft.enabled &&
+      !sourceEntry.distributionStarted &&
+      Math.abs(qty - directAvailable) > 0.009
+    ) {
+      showToast(
+        "Para usar apenas parte da quantidade, clique em Distribuir carga dentro do pedido.",
+      );
+      return;
+    }
+    if (!isDirectLoad) {
+      const stockCheck = hasStockForOrderItems(
+        standardOrderItems,
+        stockLocation,
+        { creditOrder: editingOrder },
+      );
+      if (!stockCheck.ok) {
+        showToast(
+          `Estoque insuficiente em ${stockLocation}. Saldo disponivel para ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
+        );
+        return;
+      }
+      qty = standardOrderItems.reduce((sum, item) => sum + item.qty, 0);
+    }
+
+    if (
+      !directStockLocation &&
+      (!documentValue || !String(data.get("customer") || "").trim())
+    ) {
+      showToast(
+        "Informe o cliente ou deixe CPF/CNPJ e cliente em branco para enviar para Arcos/Divinopolis.",
+      );
+      return;
+    }
+
+    const existingCustomer = documentValue
+      ? state.customers.find((item) => item.document === documentValue)
+      : null;
+    const candidateCustomer = {
+      document: documentValue,
+      name: plainCustomerText(
+        data.get("customer") || existingCustomer?.name || "",
+      ),
+      address: plainCustomerText(
+        data.get("address") || existingCustomer?.address || "",
+      ),
+      phone: data.get("phone") || existingCustomer?.phone || "",
+      city: existingCustomer?.city || "",
+      uf: existingCustomer?.uf || "",
+      salesperson: existingCustomer?.salesperson || "",
+      payment: existingCustomer?.payment || "",
+      paymentTerm: existingCustomer?.paymentTerm || "",
+    };
+    const orderSalesperson =
+      normalizeSalespersonName(data.get("salesperson")) ||
+      linkedCustomerSalesperson(candidateCustomer);
+    if (!directStockLocation && !orderSalesperson) {
+      showToast("Selecione o vendedor do pedido.");
+      return;
+    }
+    const salespersonField = qs('[name="salesperson"]');
+    if (salespersonField && orderSalesperson) {
+      salespersonField.value = orderSalesperson;
+      delete salespersonField.dataset.lockedValue;
+      salespersonField.disabled = false;
+    }
+    const paymentRule = resolvePaymentRule(candidateCustomer);
+    const paymentTermInput = qs("#sale-payment-term");
+    const selectedPayment = paymentInput?.value || data.get("payment") || "";
+    const typedPaymentTerm = String(
+      paymentTermInput?.value || data.get("paymentTerm") || "",
+    ).trim();
+    const orderPayment =
+      selectedPayment ||
+      paymentRule?.payment ||
+      state.paymentMethods[0] ||
+      "Boleto";
+    const orderPaymentTerm =
+      typedPaymentTerm || paymentInput?.dataset.term || paymentRule?.term || "";
+    if (paymentTermInput) paymentTermInput.value = orderPaymentTerm || "";
+
+    const commitCustomerSelection = () => {
+      const customer = upsertCustomer({
+        document: documentValue,
+        name: data.get("customer"),
+        address: data.get("address"),
+        phone: data.get("phone"),
+        salesperson: orderSalesperson || data.get("salesperson"),
+      });
+      if (editedDirectItems.length || groupedDirectItems.length) {
+        (editingGroupedDirect ? editedDirectItems : groupedDirectItems).forEach(
+          (item) => {
+            const itemProduct = findStockProductByName(item.product);
+            if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
+          },
+        );
+      } else if (standardOrderItems.length) {
+        standardOrderItems.forEach((item) => {
+          customer.lastPrices[item.productId] = item.price;
+        });
+      } else if (product) {
+        customer.lastPrices[product.id] = price;
+      }
+      if (documentValue && customer) {
+        customer.salesperson = orderSalesperson || customer.salesperson || "";
+        customer.payment = orderPayment || customer.payment || "";
+        customer.paymentTerm = orderPaymentTerm || customer.paymentTerm || "";
+        customer.updatedAt = new Date().toISOString();
+      }
+      return customer;
+    };
+
+    const value = groupedDirectItems.length
+      ? groupedDirectItems.reduce((sum, item) => sum + item.value, 0)
+      : standardOrderItems.length
+        ? standardOrderItems.reduce((sum, item) => sum + item.value, 0)
+        : qty * price;
+    const orderUnitPrice =
+      (groupedDirectItems.length || standardOrderItems.length) && qty
+        ? value / qty
+        : price;
+    const isGroupedDirectOrder = Boolean(
+      sourceEntry && sourceEntryGroup.length > 1 && !editingOrderId,
     );
-    return;
-  }
-  syncSaleExtraItemDrafts();
-  const standardOrderItems = !isDirectLoad
-    ? buildStandardOrderItems(
+    const groupedProductsLabel = isGroupedDirectOrder
+      ? groupedDirectItems
+          .map(
+            (item) =>
+              `${item.product} ${formatQty(item.qty)} ${money.format(item.price)}`,
+          )
+          .join(" / ")
+      : "";
+    const groupedOrderItems = groupedDirectItems.map((item) => ({
+      productId: item.productId || "",
+      product: item.product || "",
+      qty: Number(item.qty || 0),
+      price: Number(item.price || 0),
+      value: Number(item.value || 0),
+      stockLocation,
+    }));
+    const standardProductsLabel =
+      standardOrderItems.length > 1
+        ? standardOrderItems
+            .map((item) => `${item.product} ${formatQty(item.qty)}`)
+            .join(" / ")
+        : "";
+
+    if (editingOrderId) {
+      const order = editingOrder;
+      if (!order) {
+        resetSaleForm();
+        showToast("Pedido nao encontrado para edicao.");
+        return;
+      }
+
+      const result = applyPreparedOrderEdit(order, {
+        customer: candidateCustomer,
         product,
         qty,
         price,
+        standardOrderItems,
+        standardProductsLabel,
         stockLocation,
-        saleExtraItemDrafts,
-      )
-    : [];
-  if (standardOrderItems.length) {
-    if (
-      standardOrderItems.some(
-        (item) =>
-          !item.productId ||
-          !item.qty ||
-          item.qty <= 0 ||
-          !item.price ||
-          item.price <= 0,
-      )
-    ) {
-      showToast(
-        "Informe produto, quantidade e preco unitario de todos os itens.",
-      );
-      return;
-    }
-  }
-  const currentDirectAllocation =
-    sourceEntry && editingOrderId
-      ? entryAllocations(sourceEntry).find(
-          (allocation) => allocation.orderId === editingOrderId,
-        )
-      : null;
-  const directAvailable = sourceEntryGroup.length
-    ? sourceEntryGroup.reduce(
-        (sum, entry) => sum + entryRemainingQuantity(entry),
-        0,
-      )
-    : sourceEntry
-      ? entryRemainingQuantity(sourceEntry) +
-        Number(currentDirectAllocation?.qty || 0)
-      : 0;
-  if (isDirectLoad && sourceEntry && qty > directAvailable + 0.009) {
-    showToast(
-      `Quantidade maior que o saldo disponivel da nota: ${formatQty(directAvailable)}.`,
-    );
-    return;
-  }
-  if (isDirectLoad && directStockLocation && !editingOrderId) {
-    sendDirectLoadQuantityToStock(directStockLocation, qty);
-    return;
-  }
-  if (
-    isDirectLoad &&
-    sourceEntry &&
-    !distributionDraft.enabled &&
-    !sourceEntry.distributionStarted &&
-    Math.abs(qty - directAvailable) > 0.009
-  ) {
-    showToast(
-      "Para usar apenas parte da quantidade, clique em Distribuir carga dentro do pedido.",
-    );
-    return;
-  }
-  if (!isDirectLoad) {
-    const stockCheck = hasStockForOrderItems(
-      standardOrderItems,
-      stockLocation,
-      { creditOrder: editingOrder },
-    );
-    if (!stockCheck.ok) {
-      showToast(
-        `Estoque insuficiente em ${stockLocation}. Saldo disponivel para ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
-      );
-      return;
-    }
-    qty = standardOrderItems.reduce((sum, item) => sum + item.qty, 0);
-  }
-
-  if (
-    !directStockLocation &&
-    (!documentValue || !String(data.get("customer") || "").trim())
-  ) {
-    showToast(
-      "Informe o cliente ou deixe CPF/CNPJ e cliente em branco para enviar para Arcos/Divinopolis.",
-    );
-    return;
-  }
-
-  const existingCustomer = documentValue
-    ? state.customers.find((item) => item.document === documentValue)
-    : null;
-  const candidateCustomer = {
-    document: documentValue,
-    name: plainCustomerText(data.get("customer") || existingCustomer?.name || ""),
-    address: plainCustomerText(
-      data.get("address") || existingCustomer?.address || "",
-    ),
-    phone: data.get("phone") || existingCustomer?.phone || "",
-    city: existingCustomer?.city || "",
-    uf: existingCustomer?.uf || "",
-    salesperson: existingCustomer?.salesperson || "",
-    payment: existingCustomer?.payment || "",
-    paymentTerm: existingCustomer?.paymentTerm || "",
-  };
-  const orderSalesperson =
-    normalizeSalespersonName(data.get("salesperson")) ||
-    linkedCustomerSalesperson(candidateCustomer);
-  if (!directStockLocation && !orderSalesperson) {
-    showToast("Selecione o vendedor do pedido.");
-    return;
-  }
-  const salespersonField = qs('[name="salesperson"]');
-  if (salespersonField && orderSalesperson) {
-    salespersonField.value = orderSalesperson;
-    delete salespersonField.dataset.lockedValue;
-    salespersonField.disabled = false;
-  }
-  const paymentRule = resolvePaymentRule(candidateCustomer);
-  const paymentTermInput = qs("#sale-payment-term");
-  const selectedPayment = paymentInput?.value || data.get("payment") || "";
-  const typedPaymentTerm = String(
-    paymentTermInput?.value || data.get("paymentTerm") || "",
-  ).trim();
-  const orderPayment =
-    selectedPayment ||
-    paymentRule?.payment ||
-    state.paymentMethods[0] ||
-    "Boleto";
-  const orderPaymentTerm =
-    typedPaymentTerm || paymentInput?.dataset.term || paymentRule?.term || "";
-  if (paymentTermInput) paymentTermInput.value = orderPaymentTerm || "";
-
-  const commitCustomerSelection = () => {
-    const customer = upsertCustomer({
-      document: documentValue,
-      name: data.get("customer"),
-      address: data.get("address"),
-      phone: data.get("phone"),
-      salesperson: orderSalesperson || data.get("salesperson"),
-    });
-    if (groupedDirectItems.length) {
-      groupedDirectItems.forEach((item) => {
-        const itemProduct = findStockProductByName(item.product);
-        if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
+        orderUnitPrice,
+        value,
+        orderPayment,
+        orderPaymentTerm,
+        orderSalesperson,
+        driver,
+        freightType,
+        pickupOrder,
+        observation,
+        sourceEntry,
+        editingGroupedDirect,
+        editedDirectItems,
       });
-    } else if (standardOrderItems.length) {
-      standardOrderItems.forEach((item) => {
-        customer.lastPrices[item.productId] = item.price;
-      });
-    } else {
-      customer.lastPrices[product.id] = price;
-    }
-    if (documentValue && customer) {
-      customer.salesperson = orderSalesperson || customer.salesperson || "";
-      customer.payment = orderPayment || customer.payment || "";
-      customer.paymentTerm = orderPaymentTerm || customer.paymentTerm || "";
-      customer.updatedAt = new Date().toISOString();
-    }
-    return customer;
-  };
+      if (!result.ok) {
+        showToast(
+          result.reason === "stock"
+            ? `Estoque insuficiente para salvar pedido entregue. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`
+            : result.reason === "direct-stock"
+              ? `Quantidade maior que o saldo disponivel da nota: ${formatQty(result.availableQty)}.`
+              : result.reason === "direct-price"
+                ? "Informe um preço unitário válido para cada produto."
+                : "Pedido bloqueado: existe uma baixa financeira registrada.",
+        );
+        return;
+      }
 
-  const value = groupedDirectItems.length
-    ? groupedDirectItems.reduce((sum, item) => sum + item.value, 0)
-    : standardOrderItems.length
-      ? standardOrderItems.reduce((sum, item) => sum + item.value, 0)
-      : qty * price;
-  const orderUnitPrice =
-    (groupedDirectItems.length || standardOrderItems.length) && qty
-      ? value / qty
-      : price;
-  const isGroupedDirectOrder = Boolean(
-    sourceEntry && sourceEntryGroup.length > 1 && !editingOrderId,
-  );
-  const groupedProductsLabel = isGroupedDirectOrder
-    ? groupedDirectItems
-        .map(
-          (item) =>
-            `${item.product} ${formatQty(item.qty)} ${money.format(item.price)}`,
-        )
-        .join(" / ")
-    : "";
-  const groupedOrderItems = groupedDirectItems.map((item) => ({
-    productId: item.productId || "",
-    product: item.product || "",
-    qty: Number(item.qty || 0),
-    price: Number(item.price || 0),
-    value: Number(item.value || 0),
-    stockLocation,
-  }));
-  const standardProductsLabel =
-    standardOrderItems.length > 1
-      ? standardOrderItems
-          .map((item) => `${item.product} ${formatQty(item.qty)}`)
-          .join(" / ")
-      : "";
-
-  if (editingOrderId) {
-    const order = editingOrder;
-    if (!order) {
+      commitCustomerSelection();
       resetSaleForm();
-      showToast("Pedido nao encontrado para edicao.");
+      saveState();
+      const cloudSaved = await saveStateToCloudNow();
+      renderAll();
+      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+        showCloudError(
+          "Alteração mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+        );
+        showToast("Alteração ainda não confirmada pelo Supabase.");
+        return;
+      }
+      showToast("Pedido atualizado.");
       return;
     }
 
-    const result = applyPreparedOrderEdit(order, {
-      customer: candidateCustomer,
-      product,
+    const customer = commitCustomerSelection();
+    const id = nextOrderId(sourceEntry ? "PVN" : "PV");
+    state.reusableOrderIds = (state.reusableOrderIds || []).filter(
+      (reusableId) => reusableId !== id,
+    );
+    const order = {
+      id,
+      customerDoc: customer.document,
+      customer: customer.name,
+      address: customer.address,
+      phone: customer.phone,
+      productId: product.id,
+      product:
+        groupedProductsLabel || standardProductsLabel || product.product,
       qty,
-      price,
-      standardOrderItems,
-      standardProductsLabel,
-      stockLocation,
-      orderUnitPrice,
+      price: orderUnitPrice,
       value,
-      orderPayment,
-      orderPaymentTerm,
-      orderSalesperson,
-      driver,
+      date: today,
+      payment: orderPayment,
+      paymentTerm: orderPaymentTerm,
+      salesperson: orderSalesperson,
       freightType,
       pickupOrder,
       observation,
+      status: "Aberto",
+      deliveryStatus: isDirectLoad ? "Entregue" : "Pedido",
+      stockPosted: isDirectLoad,
+      driver:
+        driver || (sourceEntry ? cleanDriverName(sourceEntry.loadedBy) : ""),
+      deliveryForecast: sourceEntry?.date || "",
+      deliveryNote: sourceEntry
+        ? `Pedido vinculado a NF-e ${sourceEntry.invoice}. Pedido fabrica ${sourceEntry.factoryOrder || "-"}.`
+        : "",
+      stockLocation,
+      directLoad: isDirectLoad,
+      sourceEntryId: sourceEntry?.id || "",
+      sourceEntryIds: sourceEntryGroup.length
+        ? sourceEntryGroup.map((entry) => entry.id)
+        : [],
+      directLoadItems: groupedDirectItems,
+      items: isGroupedDirectOrder ? groupedOrderItems : standardOrderItems,
+      sourceInvoice: sourceEntry?.invoice || "",
+      sourceFactoryOrder: sourceEntry?.factoryOrder || "",
+      issuedAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      sellerUser: loggedUser.user,
+      sellerName: loggedUser.name,
+      sellerRole: loggedUser.role,
+    };
+    postPreparedOrder(order, {
+      product,
+      stockQtyBeforeOrder,
       sourceEntry,
+      sourceEntryGroup,
+      groupedDirectItems,
     });
-    if (!result.ok) {
-      showToast(
-        result.reason === "stock"
-          ? `Estoque insuficiente para salvar pedido entregue. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`
-          : result.reason === "direct-stock"
-            ? `Quantidade maior que o saldo disponivel da nota: ${formatQty(result.availableQty)}.`
-            : "Pedido bloqueado: existe uma baixa financeira registrada.",
-      );
-      return;
+    const remainingGroupEntryIds = sourceEntryGroup.length
+      ? sourceEntryGroup
+          .filter((entry) => entryRemainingQuantity(entry) > 0.009)
+          .map((entry) => entry.id)
+      : [];
+    const directEntryId = sourceEntryGroup.length ? "" : sourceEntry?.id || "";
+    const directRemaining = sourceEntryGroup.length
+      ? 0
+      : sourceEntry
+        ? entryRemainingQuantity(sourceEntry)
+        : 0;
+    const hasPendingDirectDistribution = Boolean(
+      (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
+      directRemaining > 0.009,
+    );
+    if (isDirectLoad) {
+      order.distributionPending = hasPendingDirectDistribution;
+      order.distributionComplete = !hasPendingDirectDistribution;
     }
-
-    commitCustomerSelection();
     resetSaleForm();
     saveState();
     const cloudSaved = await saveStateToCloudNow();
+    renderCustomerOptions();
     renderAll();
     if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
       showCloudError(
-        "Alteração mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
+        "Pedido mantido neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-      showToast("Alteração ainda não confirmada pelo Supabase.");
+    }
+    if (directEntryId && directRemaining > 0.009) {
+      createDirectOrderFromEntry(directEntryId);
+      showToast(
+        `Parte salva. Ainda falta distribuir ${formatQty(directRemaining)} desta nota.`,
+      );
       return;
     }
-    showToast("Pedido atualizado.");
-    return;
-  }
-
-  const customer = commitCustomerSelection();
-  const id = nextOrderId(sourceEntry ? "PVN" : "PV");
-  state.reusableOrderIds = (state.reusableOrderIds || []).filter(
-    (reusableId) => reusableId !== id,
-  );
-  const order = {
-    id,
-    customerDoc: customer.document,
-    customer: customer.name,
-    address: customer.address,
-    phone: customer.phone,
-    productId: product.id,
-    product: groupedProductsLabel || standardProductsLabel || product.product,
-    qty,
-    price: orderUnitPrice,
-    value,
-    date: today,
-    payment: orderPayment,
-    paymentTerm: orderPaymentTerm,
-    salesperson: orderSalesperson,
-    freightType,
-    pickupOrder,
-    observation,
-    status: "Aberto",
-    deliveryStatus: isDirectLoad ? "Entregue" : "Pedido",
-    stockPosted: isDirectLoad,
-    driver:
-      driver || (sourceEntry ? cleanDriverName(sourceEntry.loadedBy) : ""),
-    deliveryForecast: sourceEntry?.date || "",
-    deliveryNote: sourceEntry
-      ? `Pedido vinculado a NF-e ${sourceEntry.invoice}. Pedido fabrica ${sourceEntry.factoryOrder || "-"}.`
-      : "",
-    stockLocation,
-    directLoad: isDirectLoad,
-    sourceEntryId: sourceEntry?.id || "",
-    sourceEntryIds: sourceEntryGroup.length
-      ? sourceEntryGroup.map((entry) => entry.id)
-      : [],
-    directLoadItems: groupedDirectItems,
-    items: isGroupedDirectOrder ? groupedOrderItems : standardOrderItems,
-    sourceInvoice: sourceEntry?.invoice || "",
-    sourceFactoryOrder: sourceEntry?.factoryOrder || "",
-    issuedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-    sellerUser: loggedUser.user,
-    sellerName: loggedUser.name,
-    sellerRole: loggedUser.role,
-  };
-  postPreparedOrder(order, {
-    product,
-    stockQtyBeforeOrder,
-    sourceEntry,
-    sourceEntryGroup,
-    groupedDirectItems,
-  });
-  const remainingGroupEntryIds = sourceEntryGroup.length
-    ? sourceEntryGroup
-        .filter((entry) => entryRemainingQuantity(entry) > 0.009)
-        .map((entry) => entry.id)
-    : [];
-  const directEntryId = sourceEntryGroup.length ? "" : sourceEntry?.id || "";
-  const directRemaining = sourceEntryGroup.length
-    ? 0
-    : sourceEntry
-      ? entryRemainingQuantity(sourceEntry)
-      : 0;
-  const hasPendingDirectDistribution = Boolean(
-    (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
-    directRemaining > 0.009,
-  );
-  if (isDirectLoad) {
-    order.distributionPending = hasPendingDirectDistribution;
-    order.distributionComplete = !hasPendingDirectDistribution;
-  }
-  resetSaleForm();
-  saveState();
-  const cloudSaved = await saveStateToCloudNow();
-  renderCustomerOptions();
-  renderAll();
-  if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-    showCloudError(
-      "Pedido mantido neste computador e aguardando confirmação do Supabase. Não feche esta página.",
-    );
-  }
-  if (directEntryId && directRemaining > 0.009) {
-    createDirectOrderFromEntry(directEntryId);
+    if (remainingGroupEntryIds.length) {
+      createDirectOrderFromEntryGroup(remainingGroupEntryIds.join(","));
+      showToast(
+        "Parte salva. A nota ainda tem produto com saldo para distribuir.",
+      );
+      return;
+    }
     showToast(
-      `Parte salva. Ainda falta distribuir ${formatQty(directRemaining)} desta nota.`,
+      isDirectLoad
+        ? "Distribuicao concluida. Pedido salvo."
+        : "Pedido salvo. Estoque sera baixado somente na entrega.",
     );
-    return;
+  } finally {
+    savingSale = false;
+    if (submitButton) submitButton.disabled = false;
   }
-  if (remainingGroupEntryIds.length) {
-    createDirectOrderFromEntryGroup(remainingGroupEntryIds.join(","));
-    showToast(
-      "Parte salva. A nota ainda tem produto com saldo para distribuir.",
-    );
-    return;
-  }
-  showToast(
-    isDirectLoad
-      ? "Distribuicao concluida. Pedido salvo."
-      : "Pedido salvo. Estoque sera baixado somente na entrega.",
-  );
 }
 
 export function bindOrderFormEvents() {

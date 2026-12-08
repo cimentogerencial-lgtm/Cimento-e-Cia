@@ -6,7 +6,7 @@
   "modules": [
     {
       "file": "app.js",
-      "bytes": 3791,
+      "bytes": 3683,
       "lines": 109,
       "imports": [
         "shared/screens.js",
@@ -37,8 +37,8 @@
     },
     {
       "file": "clientes/cadastro.js",
-      "bytes": 3516,
-      "lines": 113,
+      "bytes": 3467,
+      "lines": 116,
       "imports": [
         "configuracoes/regras.js",
         "shared/format.js",
@@ -51,8 +51,8 @@
     },
     {
       "file": "clientes/clientes.js",
-      "bytes": 22784,
-      "lines": 661,
+      "bytes": 24260,
+      "lines": 723,
       "imports": [
         "clientes/cadastro.js",
         "clientes/consulta.js",
@@ -75,7 +75,7 @@
     },
     {
       "file": "clientes/consulta.js",
-      "bytes": 7190,
+      "bytes": 6974,
       "lines": 217,
       "imports": [
         "shared/format.js",
@@ -89,8 +89,8 @@
     },
     {
       "file": "configuracoes/configuracoes.js",
-      "bytes": 27313,
-      "lines": 801,
+      "bytes": 26882,
+      "lines": 813,
       "imports": [
         "configuracoes/opcoes.js",
         "configuracoes/regras.js",
@@ -121,7 +121,7 @@
     },
     {
       "file": "configuracoes/opcoes.js",
-      "bytes": 369,
+      "bytes": 358,
       "lines": 12,
       "imports": [
         "shared/format.js",
@@ -133,7 +133,7 @@
     },
     {
       "file": "configuracoes/regras.js",
-      "bytes": 3144,
+      "bytes": 3046,
       "lines": 99,
       "imports": [
         "clientes/consulta.js",
@@ -148,7 +148,7 @@
     },
     {
       "file": "dashboard/cargas.js",
-      "bytes": 2775,
+      "bytes": 2683,
       "lines": 93,
       "imports": [
         "configuracoes/regras.js",
@@ -160,7 +160,7 @@
     },
     {
       "file": "dashboard/dashboard.js",
-      "bytes": 19717,
+      "bytes": 19145,
       "lines": 573,
       "imports": [
         "dashboard/cargas.js",
@@ -184,7 +184,7 @@
     },
     {
       "file": "estoque/alocacoes.js",
-      "bytes": 3142,
+      "bytes": 3043,
       "lines": 100,
       "imports": [
         "estoque/quantidades.js",
@@ -201,8 +201,8 @@
     },
     {
       "file": "estoque/distribuicao.js",
-      "bytes": 28387,
-      "lines": 829,
+      "bytes": 28021,
+      "lines": 844,
       "imports": [
         "pedidos/carga-direta.js",
         "pedidos/workflow.js",
@@ -230,7 +230,7 @@
     },
     {
       "file": "estoque/estoque.js",
-      "bytes": 7011,
+      "bytes": 6810,
       "lines": 202,
       "imports": [
         "estoque/saldos.js",
@@ -251,7 +251,7 @@
     },
     {
       "file": "estoque/guards.js",
-      "bytes": 493,
+      "bytes": 478,
       "lines": 16,
       "imports": [
         "estoque/regras.js",
@@ -265,8 +265,8 @@
     },
     {
       "file": "estoque/movimentacoes.js",
-      "bytes": 22804,
-      "lines": 652,
+      "bytes": 23137,
+      "lines": 679,
       "imports": [
         "estoque/razao.js",
         "estoque/view-state.js",
@@ -292,14 +292,14 @@
     },
     {
       "file": "estoque/quantidades.js",
-      "bytes": 466,
+      "bytes": 448,
       "lines": 19,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "estoque/razao.js",
-      "bytes": 5813,
+      "bytes": 5647,
       "lines": 167,
       "imports": [
         "estoque/saldos.js",
@@ -318,7 +318,7 @@
     },
     {
       "file": "estoque/regras.js",
-      "bytes": 13652,
+      "bytes": 13221,
       "lines": 432,
       "imports": [
         "estoque/quantidades.js",
@@ -338,7 +338,7 @@
     },
     {
       "file": "estoque/saldos.js",
-      "bytes": 2849,
+      "bytes": 2765,
       "lines": 85,
       "imports": [
         "shared/store.js",
@@ -354,14 +354,14 @@
     },
     {
       "file": "estoque/view-state.js",
-      "bytes": 53,
+      "bytes": 52,
       "lines": 2,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "financeiro/financeiro.js",
-      "bytes": 15722,
+      "bytes": 15300,
       "lines": 423,
       "imports": [
         "financeiro/regras.js",
@@ -382,7 +382,7 @@
     },
     {
       "file": "financeiro/regras.js",
-      "bytes": 5448,
+      "bytes": 5279,
       "lines": 170,
       "imports": [
         "shared/session.js",
@@ -396,7 +396,7 @@
     },
     {
       "file": "fretes/fretes.js",
-      "bytes": 13727,
+      "bytes": 13334,
       "lines": 394,
       "imports": [
         "fretes/regras.js",
@@ -423,7 +423,7 @@
     },
     {
       "file": "fretes/migracoes.js",
-      "bytes": 4674,
+      "bytes": 4502,
       "lines": 173,
       "imports": [
         "shared/sync.js",
@@ -437,7 +437,7 @@
     },
     {
       "file": "fretes/regras.js",
-      "bytes": 1094,
+      "bytes": 1056,
       "lines": 39,
       "imports": [
         "shared/format.js",
@@ -449,8 +449,8 @@
     },
     {
       "file": "login/login.js",
-      "bytes": 3088,
-      "lines": 116,
+      "bytes": 3199,
+      "lines": 124,
       "imports": [
         "shared/dom.js",
         "shared/sync.js",
@@ -463,8 +463,8 @@
     },
     {
       "file": "logistica/logistica.js",
-      "bytes": 6397,
-      "lines": 163,
+      "bytes": 6625,
+      "lines": 177,
       "imports": [
         "logistica/regras.js",
         "estoque/guards.js",
@@ -484,7 +484,7 @@
     },
     {
       "file": "logistica/regras.js",
-      "bytes": 1524,
+      "bytes": 1482,
       "lines": 43,
       "imports": [
         "estoque/regras.js",
@@ -494,8 +494,8 @@
     },
     {
       "file": "notas/notas.js",
-      "bytes": 17240,
-      "lines": 533,
+      "bytes": 17003,
+      "lines": 543,
       "imports": [
         "notas/regras.js",
         "configuracoes/regras.js",
@@ -518,7 +518,7 @@
     },
     {
       "file": "notas/regras.js",
-      "bytes": 574,
+      "bytes": 558,
       "lines": 17,
       "imports": [
         "configuracoes/regras.js"
@@ -527,7 +527,7 @@
     },
     {
       "file": "pedidos/carga-direta.js",
-      "bytes": 21379,
+      "bytes": 20786,
       "lines": 594,
       "imports": [
         "pedidos/workflow.js",
@@ -550,8 +550,8 @@
     },
     {
       "file": "pedidos/edicao.js",
-      "bytes": 6500,
-      "lines": 202,
+      "bytes": 7825,
+      "lines": 249,
       "imports": [
         "pedidos/regras.js",
         "estoque/regras.js",
@@ -570,7 +570,7 @@
     },
     {
       "file": "pedidos/emissao.js",
-      "bytes": 2993,
+      "bytes": 2911,
       "lines": 83,
       "imports": [
         "shared/store.js",
@@ -588,8 +588,8 @@
     },
     {
       "file": "pedidos/formulario.js",
-      "bytes": 42516,
-      "lines": 1209,
+      "bytes": 47537,
+      "lines": 1368,
       "imports": [
         "pedidos/edicao.js",
         "pedidos/emissao.js",
@@ -624,7 +624,7 @@
     },
     {
       "file": "pedidos/pedidos.js",
-      "bytes": 11613,
+      "bytes": 11313,
       "lines": 301,
       "imports": [
         "pedidos/regras.js",
@@ -648,7 +648,7 @@
     },
     {
       "file": "pedidos/regras.js",
-      "bytes": 3859,
+      "bytes": 3741,
       "lines": 119,
       "imports": [
         "clientes/consulta.js",
@@ -665,15 +665,15 @@
     },
     {
       "file": "pedidos/workflow.js",
-      "bytes": 229,
+      "bytes": 221,
       "lines": 9,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "produtos/produtos.js",
-      "bytes": 8274,
-      "lines": 258,
+      "bytes": 8506,
+      "lines": 267,
       "imports": [
         "produtos/regras.js",
         "estoque/regras.js",
@@ -693,7 +693,7 @@
     },
     {
       "file": "produtos/regras.js",
-      "bytes": 1567,
+      "bytes": 1521,
       "lines": 47,
       "imports": [
         "shared/format.js",
@@ -706,7 +706,7 @@
     },
     {
       "file": "relatorios/consultas.js",
-      "bytes": 3327,
+      "bytes": 3221,
       "lines": 107,
       "imports": [
         "pedidos/regras.js",
@@ -717,7 +717,7 @@
     },
     {
       "file": "relatorios/exportacao.js",
-      "bytes": 3250,
+      "bytes": 3165,
       "lines": 86,
       "imports": [
         "shared/dom.js",
@@ -727,7 +727,7 @@
     },
     {
       "file": "relatorios/relatorios.js",
-      "bytes": 35549,
+      "bytes": 34552,
       "lines": 998,
       "imports": [
         "relatorios/consultas.js",
@@ -746,21 +746,21 @@
     },
     {
       "file": "shared/change-set.js",
-      "bytes": 1533,
+      "bytes": 1478,
       "lines": 56,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/dom.js",
-      "bytes": 1264,
+      "bytes": 1212,
       "lines": 53,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/drafts.js",
-      "bytes": 1703,
+      "bytes": 1652,
       "lines": 52,
       "imports": [],
       "stateKeys": []
@@ -774,7 +774,7 @@
     },
     {
       "file": "shared/migrations.js",
-      "bytes": 4987,
+      "bytes": 4809,
       "lines": 179,
       "imports": [
         "clientes/consulta.js",
@@ -792,7 +792,7 @@
     },
     {
       "file": "shared/navigation.js",
-      "bytes": 2338,
+      "bytes": 2260,
       "lines": 79,
       "imports": [
         "shared/dom.js",
@@ -804,7 +804,7 @@
     },
     {
       "file": "shared/payments.js",
-      "bytes": 23806,
+      "bytes": 23086,
       "lines": 721,
       "imports": [
         "clientes/consulta.js",
@@ -830,7 +830,7 @@
     },
     {
       "file": "shared/screens.js",
-      "bytes": 3472,
+      "bytes": 3344,
       "lines": 129,
       "imports": [
         "pedidos/workflow.js",
@@ -854,14 +854,14 @@
     },
     {
       "file": "shared/session.js",
-      "bytes": 161,
+      "bytes": 152,
       "lines": 10,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/state.js",
-      "bytes": 14304,
+      "bytes": 13898,
       "lines": 407,
       "imports": [
         "clientes/cadastro.js",
@@ -911,21 +911,21 @@
     },
     {
       "file": "shared/store.js",
-      "bytes": 1171,
+      "bytes": 1122,
       "lines": 50,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/supabase-client.js",
-      "bytes": 3957,
+      "bytes": 3814,
       "lines": 144,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/sync.js",
-      "bytes": 9191,
+      "bytes": 8890,
       "lines": 302,
       "imports": [
         "shared/dom.js",
@@ -942,7 +942,7 @@
     },
     {
       "file": "shared/users.js",
-      "bytes": 3965,
+      "bytes": 3842,
       "lines": 124,
       "imports": [
         "shared/format.js",
@@ -961,7 +961,7 @@
     },
     {
       "file": "supabase-config.js",
-      "bytes": 269,
+      "bytes": 263,
       "lines": 7,
       "imports": [],
       "stateKeys": []

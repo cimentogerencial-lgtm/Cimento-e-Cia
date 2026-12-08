@@ -32,11 +32,16 @@ export function applyPreparedOrderEdit(
     pickupOrder,
     observation,
     sourceEntry,
+    editingGroupedDirect = false,
+    editedDirectItems = [],
   },
 ) {
   if (orderHasFinancialPayment(order.id))
     return { ok: false, reason: "financial" };
   const editingDirectLoad = Boolean(order.directLoad || order.sourceEntryId);
+  const isEditingGroupedDirect = Boolean(
+    editingGroupedDirect && editingDirectLoad,
+  );
   const originalDirectItems = editingDirectLoad ? orderItems(order) : [];
   const originalDirectProductId = order.productId;
   const originalDirectProduct = order.product;
@@ -44,7 +49,22 @@ export function applyPreparedOrderEdit(
     ? order.directLoadItems.map((item) => ({ ...item }))
     : [];
 
-  if (editingDirectLoad && sourceEntry) {
+  if (isEditingGroupedDirect) {
+    if (
+      !Array.isArray(editedDirectItems) ||
+      !editedDirectItems.length ||
+      editedDirectItems.some(
+        (item) =>
+          !Number.isFinite(item.price) ||
+          item.price <= 0 ||
+          !Number.isFinite(item.value),
+      )
+    ) {
+      return { ok: false, reason: "direct-price" };
+    }
+  }
+
+  if (editingDirectLoad && sourceEntry && !isEditingGroupedDirect) {
     const existingAllocation = entryAllocations(sourceEntry).find(
       (item) => item.orderId === order.id,
     );
@@ -74,7 +94,34 @@ export function applyPreparedOrderEdit(
   order.customer = customer.name;
   order.address = customer.address;
   order.phone = customer.phone;
-  if (editingDirectLoad) {
+  if (isEditingGroupedDirect) {
+    const groupedQty = editedDirectItems.reduce(
+      (sum, item) => sum + Number(item.qty),
+      0,
+    );
+    order.items = editedDirectItems.map((item) => ({ ...item }));
+    order.qty = groupedQty;
+    order.value =
+      Math.round(
+        editedDirectItems.reduce((sum, item) => sum + item.value, 0) * 100,
+      ) / 100;
+    order.price = groupedQty ? order.value / groupedQty : 0;
+    order.directLoadItems = originalDirectLoadItems.map((item) => {
+      const edited =
+        editedDirectItems.find(
+          (row) => row.sourceEntryId && row.sourceEntryId === item.sourceEntryId,
+        ) ||
+        editedDirectItems.find(
+          (row) =>
+            row.productId === item.productId &&
+            row.product === item.product &&
+            Number(row.qty) === Number(item.qty),
+        );
+      return edited
+        ? { ...item, price: edited.price, value: edited.value }
+        : item;
+    });
+  } else if (editingDirectLoad) {
     const directValue = qty * price;
     order.productId = originalDirectProductId || product.id;
     order.product = originalDirectProduct || product.product;
@@ -114,7 +161,7 @@ export function applyPreparedOrderEdit(
   order.stockLocation = editingDirectLoad ? order.stockLocation : stockLocation;
   order.updatedAt = new Date().toISOString();
 
-  if (order.directLoad && sourceEntry) {
+  if (order.directLoad && sourceEntry && !isEditingGroupedDirect) {
     const allocation = entryAllocations(sourceEntry).find(
       (item) => item.orderId === order.id,
     );

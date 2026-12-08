@@ -16,6 +16,7 @@ async function loadApplication(overrides = {}) {
   const context = vm.createContext({
     console,
     structuredClone,
+    AbortController,
     localStorage: storage(),
     sessionStorage: storage(),
     crypto: { randomUUID },

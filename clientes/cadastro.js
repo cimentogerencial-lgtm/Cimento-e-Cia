@@ -28,8 +28,11 @@ export function normalizeCustomerRecord(customer, onChange) {
   return customer;
 }
 
-export async function fetchCnpjData(cnpj) {
-  const response = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`);
+export async function fetchCnpjData(cnpj, { signal } = {}) {
+  const response = await fetch(
+    `https://brasilapi.com.br/api/cnpj/v1/${cnpj}`,
+    signal ? { signal } : undefined,
+  );
   if (!response.ok) {
     throw new Error("CNPJ nao encontrado.");
   }

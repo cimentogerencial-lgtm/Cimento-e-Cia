@@ -14,7 +14,16 @@ async function until(predicate) {
   throw new Error("A interface não concluiu a operação esperada.");
 }
 
-test("inicialização, navegação e emissão pela interface com rede simulada", async (t) => {
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
   const errors = [];
   const root = path.resolve(__dirname, "..");
   const virtualConsole = new VirtualConsole();
@@ -81,11 +90,14 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
         assert.ok(file.startsWith(root + path.sep) && file.endsWith(".html"));
         return { ok: true, text: () => readFile(file, "utf8") };
       }
-      assert.equal(
-        target.origin,
-        "https://database.example.test",
-        "teste não pode acessar rede externa",
-      );
+      if (target.origin !== "https://database.example.test") {
+        if (onExternalFetch) return onExternalFetch(target, options);
+        assert.equal(
+          target.origin,
+          "https://database.example.test",
+          "teste não pode acessar rede externa",
+        );
+      }
       if (target.pathname === "/auth/v1/token")
         return response({
           user: { id: profile.authId },
@@ -102,6 +114,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
         });
       assert.equal(target.pathname, "/rest/v1/rpc/cimento_save");
       assert.equal(params.p_expected_revision, revision);
+      if (onSave) await onSave(params);
       for (const [key, value] of Object.entries(params.p_changes)) {
         if (
           value &&
@@ -153,6 +166,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
       salesperson: "Edmilson",
     },
   ];
+  if (seedRemote) seedRemote(remote);
   await app.load("app.js");
   await until(() => !window.document.querySelector("#startup-screen"));
   const login = window.document.querySelector("#login-form");
@@ -162,6 +176,17 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
     new window.Event("submit", { bubbles: true, cancelable: true }),
   );
   await until(() => !window.document.body.classList.contains("login-active"));
+  return {
+    app,
+    window,
+    remote,
+    errors,
+    getSaves: () => saves,
+  };
+}
+
+test("inicialização, navegação e emissão pela interface com rede simulada", async (t) => {
+  const { app, window, remote, errors, getSaves } = await bootInterface(t);
   for (const button of window.document.querySelectorAll(
     ".nav-item[data-view]",
   )) {
@@ -189,7 +214,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
   sale.dispatchEvent(
     new window.Event("submit", { bubbles: true, cancelable: true }),
   );
-  await until(() => saves === 1);
+  await until(() => getSaves() === 1);
   assert.equal(remote.orders.length, 1);
   assert.equal(remote.orders[0].value, 20);
   assert.equal(remote.receivables.length, 1);
@@ -209,11 +234,290 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
   sale.dispatchEvent(
     new window.Event("submit", { bubbles: true, cancelable: true }),
   );
-  await until(() => saves === 2);
+  await until(() => getSaves() === 2);
   assert.equal(remote.orders.length, 2);
   assert.equal(remote.orders[0].directLoad, true);
   assert.equal(remote.orders[0].value, 1200);
   assert.equal(remote.stockEntries[0].allocations[0].qty, 100);
+  await new Promise(setImmediate);
+  assert.deepEqual(errors, []);
+});
+
+test("edição de preços de carga direta agrupada pela interface preserva paridade com a main", async (t) => {
+  const { app, window, remote, errors, getSaves } = await bootInterface(t, {
+    seedRemote(remote) {
+      remote.stock.push({
+        id: "argamassa",
+        product: "Argamassa",
+        factory: "Teste",
+        batch: "Fictício",
+        qty: 0,
+        min: 0,
+        locations: { Divinopolis: 0, Arcos: 0 },
+      });
+      remote.stockEntries = [
+        {
+          id: "ENT-A",
+          productId: "cimento",
+          product: "Cimento",
+          date: "2026-12-01",
+          quantity: 100,
+          location: "",
+          invoice: "500",
+          supplier: "Teste",
+          distributionStarted: true,
+          allocations: [
+            { id: "ALOC-1", type: "order", orderId: "PVN-10", qty: 100 },
+          ],
+        },
+        {
+          id: "ENT-B",
+          productId: "argamassa",
+          product: "Argamassa",
+          date: "2026-12-01",
+          quantity: 50,
+          location: "",
+          invoice: "500",
+          supplier: "Teste",
+          distributionStarted: true,
+          allocations: [
+            { id: "ALOC-2", type: "order", orderId: "PVN-10", qty: 50 },
+          ],
+        },
+      ];
+      remote.orders = [
+        {
+          id: "PVN-10",
+          date: "2026-12-01",
+          customerDoc: "12345678901",
+          customer: "CLIENTE TESTE",
+          address: "RUA TESTE",
+          phone: "",
+          productId: "cimento",
+          product: "Cimento 100 R$ 30,00 / Argamassa 50 R$ 20,00",
+          qty: 150,
+          price: 4000 / 150,
+          value: 4000,
+          payment: "Pix",
+          paymentTerm: "",
+          salesperson: "Edmilson",
+          directLoad: true,
+          stockPosted: true,
+          deliveryStatus: "Entregue",
+          sourceInvoice: "500",
+          sourceEntryId: "ENT-A",
+          sourceEntryIds: ["ENT-A", "ENT-B"],
+          items: [
+            {
+              productId: "cimento",
+              product: "Cimento",
+              qty: 100,
+              price: 30,
+              value: 3000,
+            },
+            {
+              productId: "argamassa",
+              product: "Argamassa",
+              qty: 50,
+              price: 20,
+              value: 1000,
+            },
+          ],
+          directLoadItems: [
+            {
+              sourceEntryId: "ENT-A",
+              productId: "cimento",
+              product: "Cimento",
+              qty: 100,
+              price: 30,
+              value: 3000,
+            },
+            {
+              sourceEntryId: "ENT-B",
+              productId: "argamassa",
+              product: "Argamassa",
+              qty: 50,
+              price: 20,
+              value: 1000,
+            },
+          ],
+        },
+      ];
+      remote.receivables = [
+        {
+          id: "PVN-10-P1",
+          origin: "PVN-10",
+          customer: "CLIENTE TESTE",
+          value: 4000,
+          paidValue: 0,
+          status: "Aberto",
+          due: "2026-12-01",
+        },
+      ];
+    },
+  });
+
+  const formulario = await app.load("pedidos/formulario.js");
+  formulario.startEditOrder("PVN-10");
+
+  const sale = window.document.querySelector("#sale-form");
+  assert.equal(sale.elements.quantity.readOnly, true);
+  assert.equal(sale.elements.price.readOnly, true);
+  assert.equal(
+    window.document.querySelector("#enable-load-distribution").hidden,
+    true,
+  );
+  assert.equal(
+    window.document.querySelector("#direct-load-items-panel").hidden,
+    false,
+  );
+
+  const firstPrice = window.document.querySelector('[data-direct-edit-price="0"]');
+  const secondPrice = window.document.querySelector(
+    '[data-direct-edit-price="1"]',
+  );
+  assert.ok(firstPrice && secondPrice);
+  firstPrice.value = "35.50";
+  secondPrice.value = "25.00";
+  window.document
+    .querySelector("#direct-load-items-table")
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+  assert.match(
+    window.document.querySelector("#sale-total-preview").textContent,
+    /4\.800,00/,
+  );
+
+  sale.dispatchEvent(
+    new window.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  await until(() => getSaves() === 1);
+
+  assert.equal(remote.orders[0].value, 4800);
+  assert.equal(remote.orders[0].items[0].price, 35.5);
+  assert.equal(remote.orders[0].items[1].price, 25);
+  assert.equal(remote.orders[0].directLoadItems[0].value, 3550);
+  assert.equal(remote.orders[0].directLoadItems[1].value, 1250);
+  assert.equal(remote.receivables[0].value, 4800);
+  assert.equal(remote.customers[0].lastPrices.cimento, 35.5);
+  assert.equal(remote.customers[0].lastPrices.argamassa, 25);
+  assert.equal(sale.elements.quantity.readOnly, false);
+  assert.equal(sale.elements.price.readOnly, false);
+  await new Promise(setImmediate);
+  assert.deepEqual(errors, []);
+});
+
+test("duplo envio simultâneo no formulário de pedido bloqueia botão e evita duplicação", async (t) => {
+  const pendingSave = deferred();
+  let saveAttempts = 0;
+  const { window, remote, errors, getSaves } = await bootInterface(t, {
+    async onSave() {
+      saveAttempts++;
+      await pendingSave.promise;
+    },
+  });
+
+  window.document.querySelector('[data-view="pedidos"]').click();
+  const sale = window.document.querySelector("#sale-form");
+  const submitButton = window.document.querySelector("#sale-submit-btn");
+  for (const [name, value] of Object.entries({
+    document: "12345678901",
+    customer: "CLIENTE TESTE",
+    address: "RUA TESTE",
+    product: "cimento",
+    quantity: "3",
+    price: "15",
+    stockLocation: "Divinopolis",
+    salesperson: "Edmilson",
+    payment: "Pix",
+  }))
+    sale.elements[name].value = value;
+
+  sale.dispatchEvent(
+    new window.Event("submit", { bubbles: true, cancelable: true }),
+  );
+  assert.equal(submitButton.disabled, true);
+  sale.dispatchEvent(
+    new window.Event("submit", { bubbles: true, cancelable: true }),
+  );
+
+  await new Promise(setImmediate);
+  assert.equal(saveAttempts, 1);
+
+  pendingSave.resolve();
+  await until(() => getSaves() === 1 && !submitButton.disabled);
+  assert.equal(remote.orders.length, 1);
+  assert.equal(remote.orders[0].value, 45);
+  assert.equal(submitButton.disabled, false);
+  await new Promise(setImmediate);
+  assert.deepEqual(errors, []);
+});
+
+test("consulta concorrente de CNPJ aborta requisição anterior, deduplica em voo e descarta resposta atrasada", async (t) => {
+  const cnpjA = "11222333000181";
+  const cnpjB = "99888777000166";
+  const pending = {
+    [cnpjA]: deferred(),
+    [cnpjB]: deferred(),
+  };
+  const calls = [];
+  const signals = {};
+
+  const { window, errors } = await bootInterface(t, {
+    async onExternalFetch(target, options) {
+      assert.equal(target.origin, "https://brasilapi.com.br");
+      const doc = target.pathname.split("/").pop();
+      calls.push(doc);
+      signals[doc] = options?.signal || null;
+      const data = await pending[doc].promise;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => data,
+      };
+    },
+  });
+
+  window.document.querySelector('[data-view="pedidos"]').click();
+  const searchInput = window.document.querySelector("#customer-search");
+  const nameInput = window.document.querySelector("#customer-name");
+  const lookupBtn = window.document.querySelector("#lookup-customer-btn");
+
+  searchInput.value = cnpjA;
+  lookupBtn.click();
+  // Segunda chamada imediata para o mesmo CNPJ em voo não dispara novo fetch
+  lookupBtn.click();
+  await until(() => calls.length === 1);
+  assert.deepEqual(calls, [cnpjA]);
+  assert.equal(lookupBtn.disabled, true);
+
+  // Nova busca para CNPJ B aborta CNPJ A e inicia apenas uma requisição para B
+  searchInput.value = cnpjB;
+  lookupBtn.disabled = false;
+  lookupBtn.click();
+  await until(() => calls.length === 2);
+  assert.deepEqual(calls, [cnpjA, cnpjB]);
+  assert.equal(signals[cnpjA]?.aborted, true);
+
+  // Resposta de B chega primeiro e preenche o formulário
+  pending[cnpjB].resolve({
+    razao_social: "EMPRESA NOVA B",
+    municipio: "DIVINOPOLIS",
+    uf: "MG",
+  });
+  await until(() => nameInput.value === "EMPRESA NOVA B");
+  assert.equal(lookupBtn.disabled, false);
+  assert.equal(lookupBtn.textContent, "Buscar");
+
+  // Resposta atrasada de A chega depois e NÃO pode sobrescrever B
+  pending[cnpjA].resolve({
+    razao_social: "EMPRESA ANTIGA A",
+    municipio: "ARCOS",
+    uf: "MG",
+  });
+  await new Promise(setImmediate);
+  assert.equal(nameInput.value, "EMPRESA NOVA B");
+  assert.equal(lookupBtn.disabled, false);
+  assert.equal(lookupBtn.textContent, "Buscar");
   await new Promise(setImmediate);
   assert.deepEqual(errors, []);
 });
