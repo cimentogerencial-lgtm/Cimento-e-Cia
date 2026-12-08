@@ -14,7 +14,8 @@
   "scripts": {
     "test": "node --experimental-vm-modules --test tests/*.test.cjs",
     "test:unit": "node --experimental-vm-modules --test tests/arquitetura.test.cjs tests/concorrencia.test.cjs tests/negocio.test.cjs tests/saldos.test.cjs tests/interface.test.cjs",
-    "test:postgres": "node --experimental-vm-modules --test tests/postgres.test.cjs",
+    "test:postgres": "node --experimental-vm-modules --test tests/postgres.test.cjs tests/relacional.test.cjs",
+    "migrate:relational": "node scripts/migrar-dados-relacional.cjs",
     "check:structure": "node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs",
     "benchmark": "node --experimental-vm-modules scripts/medir-desempenho.cjs"
   }
