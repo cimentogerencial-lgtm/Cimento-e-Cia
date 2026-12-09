@@ -13,9 +13,10 @@ Você atua como Principal Database & Security Architect (PostgreSQL / Supabase),
 - **Antiduplicidade no Banco (Aditivo Comercial):** A tabela de cotações/pesquisas de preço deve impor unicidade pela combinação `(cliente_id, data_pesquisa, marca_id, preco_coletado, concorrente_id)` alinhada à validação do backend.
 - **Indexação Estratégica:** Crie índices para FKs, filtros recorrentes (`data_pesquisa`, `vendedor_id`, `cidade_id`, `regiao_id`, `produto_id`, `marca_id`) e consultas de agregação regional.
 - **Migração Legada Segura:** Scripts de migração devem ser idempotentes, rodar em transação ou lotes verificáveis, preservar os dados e regras legadas e gerar relatório de conferência (registros lidos vs. migrados vs. rejeitados).
+- **Estado efetivo do legado:** Considere as normalizações do frontend ao migrar condições de pagamento e exclusões. Reconcilie saldos derivados por produto/unidade com o razão; a igualdade da soma global não comprova essa paridade. Cadastros excluídos preservados para referência histórica devem permanecer inativos e identificados no relatório.
 
 ## 2. Saneamento de Segredos & Controle de Acesso (Etapa 3)
-- **Zero Credenciais no Frontend:** Varra todo HTML/JS/CSS buscando chaves de API, `service_role`, strings de conexão, senhas hardcoded ou tokens. Tudo deve sair do cliente e ir para `.env` no servidor (`.env` obrigatoriamente listado no `.gitignore`, mantendo `.env.example` sem valores reais).
+- **Segredos restritos ao servidor:** Varra HTML/JS/CSS buscando chaves administrativas (`service_role`, `sb_secret_...`), strings de conexão, senhas e tokens administrativos. Esses segredos ficam em variáveis de ambiente no servidor (`.env` listado no `.gitignore`, com `.env.example` sem valores reais). A URL do projeto e a chave `sb_publishable_...` são configuração pública do cliente; a proteção dos dados depende de autenticação, autorização e RLS, conforme o [guia do projeto](../../../supabase/README.md).
 - **Row Level Security (RLS) Obrigatório:**
   - Ative `ALTER TABLE ... ENABLE ROW LEVEL SECURITY;` em **todas** as tabelas da aplicação.
   - Crie políticas granulares por operação (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) vinculadas ao usuário autenticado e ao seu perfil/território sem alterar as regras de negócio do domínio.

@@ -44,6 +44,18 @@ let registerLookupToken = 0;
 let registerLookupController = null;
 let registerLookupDocInFlight = "";
 
+function cancelRegisterLookup() {
+  registerLookupToken += 1;
+  registerLookupController?.abort();
+  registerLookupController = null;
+  registerLookupDocInFlight = "";
+  const button = qs("#lookup-customer-register-btn");
+  if (button) {
+    button.disabled = false;
+    button.textContent = "Buscar dados";
+  }
+}
+
 function shortCityName(city) {
   const words = plainCustomerText(city)
     .split(/\s+/)
@@ -158,6 +170,7 @@ export function renderCustomers() {
 }
 
 function resetCustomerForm() {
+  cancelRegisterLookup();
   editingCustomerDocument = "";
   qs("#customer-form").reset();
   renderCustomerSalespersonOptions("");
@@ -169,6 +182,7 @@ function resetCustomerForm() {
 }
 
 function startEditCustomer(documentValue) {
+  cancelRegisterLookup();
   const customer = findCustomer(documentValue);
   if (!customer) return;
   const form = qs("#customer-form");
@@ -195,6 +209,7 @@ function startEditCustomer(documentValue) {
 }
 
 function fillCustomerRegisterForm(customer) {
+  cancelRegisterLookup();
   const form = qs("#customer-form");
   form.elements.document.value = formatDocument(customer.document);
   form.elements.name.value = customer.name || "";
@@ -216,14 +231,7 @@ async function lookupCustomerRegister() {
   const doc = cleanDocument(form.elements.document.value);
   const button = qs("#lookup-customer-register-btn");
   if (![11, 14].includes(doc.length)) {
-    registerLookupToken += 1;
-    registerLookupController?.abort();
-    registerLookupController = null;
-    registerLookupDocInFlight = "";
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Buscar dados";
-    }
+    cancelRegisterLookup();
     showToast("Digite CPF ou CNPJ completo, somente numeros.");
     return;
   }
@@ -265,14 +273,7 @@ async function lookupCustomerRegister() {
       }
     }
   } else {
-    registerLookupToken += 1;
-    registerLookupController?.abort();
-    registerLookupController = null;
-    registerLookupDocInFlight = "";
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Buscar dados";
-    }
+    cancelRegisterLookup();
   }
 
   if (!customer && doc.length === 11) {
@@ -657,6 +658,10 @@ function showClientTab(tabName) {
 }
 
 export function bindCustomerEvents() {
+  qs("#customer-form").elements.document.addEventListener(
+    "input",
+    cancelRegisterLookup,
+  );
   qs("#customer-form").addEventListener("submit", handleCustomerForm);
   qs("#customer-form").addEventListener("input", normalizeCustomerFormInput);
   qs("#lookup-customer-register-btn").addEventListener(

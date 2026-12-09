@@ -86,6 +86,18 @@ let customerLookupToken = 0;
 let customerLookupController = null;
 let customerLookupDocInFlight = "";
 
+function cancelCustomerLookup() {
+  customerLookupToken += 1;
+  customerLookupController?.abort();
+  customerLookupController = null;
+  customerLookupDocInFlight = "";
+  const button = qs("#lookup-customer-btn");
+  if (button) {
+    button.disabled = false;
+    button.textContent = "Buscar";
+  }
+}
+
 function currentSaleCustomerForSalesperson() {
   const documentValue = qs("#customer-document")?.value || "";
   const searchValue = qs("#customer-search")?.value || "";
@@ -371,6 +383,7 @@ export function renderCustomerOptions(searchValue = "") {
 }
 
 function fillCustomer(customer) {
+  cancelCustomerLookup();
   qs("#customer-search").value =
     `${customer.name} - ${formatDocument(customer.document)}`;
   qs("#customer-document").value = formatDocument(customer.document);
@@ -433,15 +446,7 @@ async function lookupCustomer() {
       }
     }
   } else {
-    customerLookupToken += 1;
-    customerLookupController?.abort();
-    customerLookupController = null;
-    customerLookupDocInFlight = "";
-    const button = qs("#lookup-customer-btn");
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Buscar";
-    }
+    cancelCustomerLookup();
   }
 
   if (!customer) {
@@ -566,6 +571,7 @@ function setSalePickupOrder(marked = false) {
 }
 
 export function resetSaleForm() {
+  cancelCustomerLookup();
   qs('[name="quantity"]').readOnly = false;
   qs('[name="price"]').readOnly = false;
   editingOrderId = "";
@@ -605,6 +611,7 @@ export function resetSaleForm() {
 }
 
 export function startEditOrder(orderId) {
+  cancelCustomerLookup();
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
   if (orderHasFinancialPayment(orderId)) {
@@ -1134,8 +1141,7 @@ async function handleSale(event) {
       address: customer.address,
       phone: customer.phone,
       productId: product.id,
-      product:
-        groupedProductsLabel || standardProductsLabel || product.product,
+      product: groupedProductsLabel || standardProductsLabel || product.product,
       qty,
       price: orderUnitPrice,
       value,
@@ -1260,6 +1266,8 @@ export function bindOrderFormEvents() {
     showToast("Edicao cancelada.");
   });
   qs("#lookup-customer-btn").addEventListener("click", lookupCustomer);
+  qs("#customer-search").addEventListener("input", cancelCustomerLookup);
+  qs("#customer-document").addEventListener("input", cancelCustomerLookup);
   qs("#customer-search").addEventListener(
     "input",
     debounce(() => {

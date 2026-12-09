@@ -704,7 +704,8 @@ test(
         );
         assert.equal(saldos.rows.length, 2);
         const cp3 = saldos.rows.find((r) => r.codigo_legado === "cp3-50-csn");
-        assert.equal(Number(cp3.quantidade), 80);
+        // O razão desconta as 50 unidades entregues das 80 unidades de entrada.
+        assert.equal(Number(cp3.quantidade), 30);
         assert.equal(cp3.abaixo_minimo, true);
 
         const recAberto = await db.admin.query(

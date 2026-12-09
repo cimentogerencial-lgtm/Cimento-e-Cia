@@ -13,6 +13,8 @@ flowchart TD
     E2 --> E3["E.3 Trava Antiduplicidade & Saneamento de Métricas"]:::pending
     E3 --> E4["E.4 Inteligência Territorial & Médias Ponderadas"]:::pending
     E4 --> E5["E.5 Motor de Exportação Dual (Interna vs. Fábrica Anonimizada)"]:::pending
+    E5 --> QA["5.1 Regressão, Concorrência e Sigilo da Exportação"]:::pending
+    QA --> Aceite["5.2 Documentação e Homologação Final"]:::pending
 ```
 
 ---

@@ -185,6 +185,84 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
   };
 }
 
+test("resposta CNPJ atrasada não substitui seleção local, formulário reiniciado ou busca editada", async (t) => {
+  const calls = [];
+  const { app, window, errors } = await bootInterface(t, {
+    onExternalFetch: async (target, options) => {
+      const operation = deferred();
+      calls.push({ ...operation, signal: options.signal });
+      return { ok: true, json: async () => operation.promise };
+    },
+  });
+  const document = window.document;
+  document.querySelector('[data-view="pedidos"]').click();
+  const form = await app.load("pedidos/formulario.js");
+  const search = document.querySelector("#customer-search");
+  const name = document.querySelector("#customer-name");
+  const button = document.querySelector("#lookup-customer-btn");
+  for (const action of ["selecionar", "reiniciar", "digitar"]) {
+    search.value = "11222333000181";
+    button.click();
+    await until(() => calls.length > 0);
+    const request = calls.pop();
+    if (action === "selecionar") {
+      form.renderCustomerOptions("CLIENTE TESTE");
+      document.querySelector('[data-select-customer="12345678901"]').click();
+    } else if (action === "reiniciar") form.resetSaleForm();
+    else {
+      search.value = "Nova busca";
+      search.dispatchEvent(new window.Event("input", { bubbles: true }));
+    }
+    const selected = { search: search.value, name: name.value };
+    assert.equal(request.signal.aborted, true, action);
+    assert.equal(button.disabled, false, action);
+    request.resolve({
+      cnpj: "11222333000181",
+      razao_social: "RESPOSTA ANTIGA",
+    });
+    await new Promise(setImmediate);
+    assert.deepEqual(
+      { search: search.value, name: name.value },
+      selected,
+      action,
+    );
+    assert.equal(
+      app.state.customers.some((c) => c.document === "11222333000181"),
+      false,
+    );
+  }
+  assert.deepEqual(errors, []);
+});
+
+test("edição de cliente cadastrado invalida consulta CNPJ pendente no cadastro", async (t) => {
+  const response = deferred();
+  let signal;
+  const { window, app, errors } = await bootInterface(t, {
+    onExternalFetch: async (target, options) => {
+      signal = options.signal;
+      return { ok: true, json: async () => response.promise };
+    },
+  });
+  const document = window.document;
+  document.querySelector('[data-view="clientes"]').click();
+  const form = document.querySelector("#customer-form");
+  form.elements.document.value = "11222333000181";
+  document.querySelector("#lookup-customer-register-btn").click();
+  await until(() => signal);
+  document.querySelector('[data-edit-customer="12345678901"]').click();
+  const selected = form.elements.name.value;
+  assert.equal(selected, "CLIENTE TESTE");
+  assert.equal(signal.aborted, true);
+  response.resolve({ cnpj: "11222333000181", razao_social: "RESPOSTA ANTIGA" });
+  await new Promise(setImmediate);
+  assert.equal(form.elements.name.value, selected);
+  assert.equal(
+    app.state.customers.some((c) => c.document === "11222333000181"),
+    false,
+  );
+  assert.deepEqual(errors, []);
+});
+
 test("inicialização, navegação e emissão pela interface com rede simulada", async (t) => {
   const { app, window, remote, errors, getSaves } = await bootInterface(t);
   for (const button of window.document.querySelectorAll(
@@ -372,7 +450,9 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
     false,
   );
 
-  const firstPrice = window.document.querySelector('[data-direct-edit-price="0"]');
+  const firstPrice = window.document.querySelector(
+    '[data-direct-edit-price="0"]',
+  );
   const secondPrice = window.document.querySelector(
     '[data-direct-edit-price="1"]',
   );

@@ -19,9 +19,11 @@ npm run check:structure
 ```
 
 - `npm run test:unit`: regras de negócio, arquitetura, sincronização e interface com rede simulada.
-- `npm run test:postgres`: concorrência real em PostgreSQL local descartável, com dados fictícios e todas as migrações. Não usa o banco remoto.
+- `npm run test:postgres`: concorrência, paridade e preservação dos dados legados em PostgreSQL local descartável, com dados fictícios e todas as migrações. Não usa o banco remoto.
 - `npm run benchmark`: medição do cálculo de saldos com volume fictício semelhante ao migrado.
 
 As dependências npm são exclusivas dos testes. O banco temporário é encerrado e removido ao terminar.
 
 O [diagnóstico da etapa 1](docs/etapa-1-diagnostico.md) descreve a arquitetura, os ajustes, a validação e os limites atuais. O [inventário de módulos](docs/estrutura-modulos.json) é regenerado por `npm run check:structure`, que rejeita dependências circulares.
+
+O [modelo relacional da etapa 2](docs/etapa-2-modelo-relacional.md) documenta as migrações, consultas, conferências e os cuidados de implantação. O frontend continua usando `cimento_app`; o fechamento da implementação local das etapas 1 e 2 permite iniciar a etapa 3.

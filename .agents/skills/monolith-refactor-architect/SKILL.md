@@ -1,6 +1,6 @@
 ---
 name: monolith-refactor-architect
-description: Guardrails para diagnóstico comparativo entre branches main e dev, modularização segura de monolito HTML/CSS/JS (> 16.000 linhas) preservando regras de negócio originais, remoção de código morto e prevenção de condições de corrida no frontend legado da Cimento & Cia. Ative nas etapas 1.x ou ao auditar diferenças entre main e dev.
+description: Guardrails para diagnóstico comparativo entre branches main e dev, modularização segura do monolito HTML/CSS/JS legado preservando regras de negócio originais, remoção de código morto e prevenção de condições de corrida no frontend da Cimento & Cia. Ative nas etapas 1.x ou ao auditar diferenças entre main e dev.
 ---
 
 # Guardrails — Diagnóstico & Modularização do Monólito (`main` vs `dev`)
