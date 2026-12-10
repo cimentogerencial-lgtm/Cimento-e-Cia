@@ -724,40 +724,63 @@ async function readCloudState() {
 async function writeCloudState(extra = {}) {
   const stateJson = JSON.stringify(cloudSafeState());
   const chunks = [];
-  for (let index = 0; index < stateJson.length; index += cloudChunkSize) {
-    chunks.push(stateJson.slice(index, index + cloudChunkSize));
+  for (let index = 0; index < stateJson.length;) {
+    let end = Math.min(index + cloudChunkSize, stateJson.length);
+    // Keep UTF-16 surrogate pairs in the same Firestore string.
+    if (end < stateJson.length && /[\uD800-\uDBFF]/.test(stateJson[end - 1])) end -= 1;
+    chunks.push(stateJson.slice(index, end));
+    index = end;
   }
-  const revision = `${Date.now()}-${chunks.length}-${stateJson.length}-${Math.random().toString(36).slice(2, 10)}`;
-  const nextChunkPrefix = `${cloudDocumentId}-revision-${revision}-chunk`;
+  const updatedAt = new Date().toISOString();
+  const revision = updatedAt.replace(/[^0-9]/g, "") + "-" + Math.random().toString(36).slice(2);
+  const nextChunkPrefix = cloudDocumentId + "-revision-" + revision + "-chunk";
+  const previousRevision = cloudRevision;
   const previousChunkPrefix = cloudChunkPrefix;
   const previousChunkCount = cloudChunkCount;
-  const batch = cloudDb.batch();
-  chunks.forEach((text, index) => {
-    batch.set(cloudChunkDoc(index, nextChunkPrefix), {
-      index,
-      text,
-      revision,
-      updatedAt: new Date().toISOString()
-    });
-  });
-  for (let index = 0; index < previousChunkCount; index += 1) {
-    batch.delete(cloudChunkDoc(index, previousChunkPrefix));
+  const chunksPerBatch = 10;
+
+  for (let start = 0; start < chunks.length; start += chunksPerBatch) {
+    const batch = cloudDb.batch();
+    for (let index = start; index < Math.min(start + chunksPerBatch, chunks.length); index += 1) {
+      batch.set(cloudChunkDoc(index, nextChunkPrefix), { index, text: chunks[index], revision, updatedAt });
+    }
+    await batch.commit();
   }
+
   const deleteOldInlineState = window.firebase?.firestore?.FieldValue?.delete;
-  batch.set(cloudDocRef, {
-    ...extra,
-    updatedAt: new Date().toISOString(),
-    stateFormat: "chunks-v1",
-    chunkCount: chunks.length,
-    chunkPrefix: nextChunkPrefix,
-    stateSize: stateJson.length,
-    revision,
-    ...(deleteOldInlineState ? { state: deleteOldInlineState() } : {})
-  }, { merge: true });
-  await batch.commit();
+  await cloudDb.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(cloudDocRef);
+    if (String(snapshot.data()?.revision || "") !== previousRevision || (extra.createdAt && snapshot.exists)) {
+      throw new Error("Os dados mudaram em outro computador. Aguarde a sincronização e tente novamente.");
+    }
+    transaction.set(cloudDocRef, {
+      ...extra,
+      updatedAt,
+      stateFormat: "chunks-v1",
+      chunkCount: chunks.length,
+      chunkPrefix: nextChunkPrefix,
+      stateSize: stateJson.length,
+      revision,
+      ...(deleteOldInlineState ? { state: deleteOldInlineState() } : {})
+    }, { merge: true });
+  });
   cloudChunkCount = chunks.length;
   cloudChunkPrefix = nextChunkPrefix;
   cloudRevision = revision;
+
+  if (previousChunkPrefix) {
+    try {
+      for (let start = 0; start < previousChunkCount; start += chunksPerBatch) {
+        const batch = cloudDb.batch();
+        for (let index = start; index < Math.min(start + chunksPerBatch, previousChunkCount); index += 1) {
+          batch.delete(cloudChunkDoc(index, previousChunkPrefix));
+        }
+        await batch.commit();
+      }
+    } catch (error) {
+      console.warn("Dados salvos. Não foi possível limpar todos os blocos da versão anterior.", error);
+    }
+  }
 }
 
 function mergeArrayByKey(baseItems, localItems, keyFn) {
