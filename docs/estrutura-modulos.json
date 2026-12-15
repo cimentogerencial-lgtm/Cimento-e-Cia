@@ -1,7 +1,7 @@
 {
-  "moduleCount": 57,
-  "applicationModuleCount": 55,
-  "importCount": 323,
+  "moduleCount": 58,
+  "applicationModuleCount": 56,
+  "importCount": 324,
   "cyclicGroups": [],
   "modules": [
     {
@@ -745,6 +745,15 @@
       ]
     },
     {
+      "file": "shared/api-client.js",
+      "bytes": 2334,
+      "lines": 87,
+      "imports": [
+        "shared/supabase-client.js"
+      ],
+      "stateKeys": []
+    },
+    {
       "file": "shared/change-set.js",
       "bytes": 1478,
       "lines": 56,
@@ -918,20 +927,20 @@
     },
     {
       "file": "shared/supabase-client.js",
-      "bytes": 6925,
-      "lines": 250,
+      "bytes": 8384,
+      "lines": 304,
       "imports": [],
       "stateKeys": []
     },
     {
       "file": "shared/sync.js",
-      "bytes": 9122,
-      "lines": 312,
+      "bytes": 9912,
+      "lines": 338,
       "imports": [
         "shared/dom.js",
         "shared/store.js",
         "shared/users.js",
-        "shared/supabase-client.js",
+        "shared/api-client.js",
         "shared/format.js",
         "shared/change-set.js",
         "shared/drafts.js"
