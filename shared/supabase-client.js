@@ -9,6 +9,21 @@ function settings() {
   if (!config?.enabled || !config.url || !config.publishableKey) {
     throw new Error("Configure a conexão no supabase-config.js.");
   }
+  const key = String(config.publishableKey);
+  let privileged = key.startsWith("sb_secret_");
+  if (key.split(".").length === 3) {
+    try {
+      const payload = key.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      privileged = privileged || JSON.parse(atob(payload)).role !== "anon";
+    } catch {
+      privileged = true;
+    }
+  }
+  if (privileged) {
+    throw new Error(
+      "Configuração pública inválida: use a chave pública do Supabase, nunca uma credencial administrativa.",
+    );
+  }
   return config;
 }
 

@@ -1,6 +1,6 @@
 # Escopo Base — Reestruturação Arquitetural & Backend Seguro (Cimento & Cia)
 
-> **Contexto Git (Atualizado em 08/12/2026):** Branch `main` (`67218c3`) contém o legado monolítico (`app.js` 10.539 linhas, `index.html` 1.522 linhas, `styles.css` 1.897 linhas, `firebase-config.js` 13 linhas + lotes estáticos de clientes totalizando 137.631 linhas) e define o comportamento de negócio vigente. Branch `dev` concluiu a **Etapa 1 (`1.1` a `1.4`)** e a implementação da **Etapa 2 (`2.1` a `2.3`)** com schema relacional normalizado (`cimento_core`), 100% de cobertura de índices em FKs, consultas SQL parametrizadas, motor idempotente de migração legada e suíte de testes (`68/68` passando em `npm test` + `0` ciclos em `npm run check:structure`). As auditorias das Etapas 1 e 2 corrigiram oito divergências e ampliaram os cenários de paridade; a aplicação da migração corretiva no banco remoto permanece pendente. A próxima etapa de implementação é a **`3.1`**.
+> **Contexto Git (Atualizado em 14/12/2026):** Branch `main` (`67218c3`) contém o legado monolítico (`app.js` 10.539 linhas, `index.html` 1.522 linhas, `styles.css` 1.897 linhas, `firebase-config.js` 13 linhas + lotes estáticos de clientes totalizando 137.631 linhas) e define o comportamento de negócio vigente. Branch `dev` concluiu a **Etapa 1 (`1.1` a `1.4`)** e a implementação da **Etapa 2 (`2.1` a `2.3`)** com schema relacional normalizado (`cimento_core`), 100% de cobertura de índices em FKs, consultas SQL parametrizadas e motor idempotente de migração legada. A suíte atual passa com `75/75` testes em `npm test` e `0` ciclos em `npm run check:structure`. As auditorias das Etapas 1 e 2 corrigiram oito divergências e ampliaram os cenários de paridade; a aplicação da migração corretiva no banco remoto permanece pendente. A **`3.1` está implementada e validada localmente**, com homologação pendente da verificação das senhas históricas no projeto Supabase inativo.
 
 ## 1. Grafo de Dependências (Mermaid)
 
@@ -8,6 +8,7 @@
 flowchart TD
     classDef done fill:#1e4620,stroke:#4caf50,color:#ffffff;
     classDef pending fill:#1e293b,stroke:#64748b,color:#e2e8f0;
+    classDef validating fill:#6b4c00,stroke:#fbbf24,color:#ffffff;
 
     1.1["1.1 Diagnóstico Estrutural (main vs dev)"]:::done --> 1.2["1.2 Modularização do Monólito (>16k linhas)"]:::done
     1.2 --> 1.3["1.3 Higienização de Código Duplicado & Obsoleto"]:::done
@@ -15,7 +16,7 @@ flowchart TD
     1.4 --> 2.1["2.1 Modelagem Relacional (PK, FK, Integridade)"]:::done
     2.1 --> 2.2["2.2 Indexação Estratégica & Padronização de Queries"]:::done
     2.2 --> 2.3["2.3 Plano & Scripts de Migração de Dados Legados"]:::done
-    2.1 --> 3.1["3.1 Saneamento Frontend & Variáveis de Ambiente (.env)"]:::pending
+    2.1 --> 3.1["3.1 Saneamento Frontend & Variáveis de Ambiente (.env)"]:::validating
     3.1 --> 3.2["3.2 Políticas de Acesso Granular (RLS) no Banco"]:::pending
     3.2 --> 3.3["3.3 Revisão de Autenticação e Perfis de Acesso"]:::pending
     2.2 --> 4.1["4.1 Camada de API Segura & Transporte Padronizado"]:::pending
@@ -41,7 +42,7 @@ flowchart TD
 | **2.1** | `[x]` | Schema SQL / Migrations | • Estruturar modelo relacional normalizado (tabelas, PKs, FKs, constraints `NOT NULL`/`UNIQUE`/`CHECK` e integridade referencial) cobrindo os dados/regras do legado e preparando base para o aditivo comercial.<br>• **Concluído:** Criado schema `cimento_core` (`supabase/migrations/20261208100000_modelagem_relacional_core.sql`) com 32 tabelas normalizadas, PKs, FKs com `ON DELETE` consciente, `NUMERIC(14,4)`/`NUMERIC(12,2)` (zero `FLOAT`), triggers de `updated_at`, RLS habilitada em 100% das tabelas e trava antiduplicidade `ux_pesquisas_preco_antiduplicidade` para o aditivo comercial. |
 | **2.2** | `[x]` | Queries & Índices | • Criar índices compostos/estratégicos para filtros, relatórios e chaves estrangeiras.<br>• Padronizar consultas SQL parametrizadas e eliminar queries N+1 ou varreduras completas preservando o resultado esperado pelo sistema.<br>• **Concluído:** Criada migração `supabase/migrations/20261208101000_indices_e_queries_padronizadas.sql` com 100% das FKs cobertas por índice líder, índice parcial analítico para pesquisas válidas e 6 consultas SQL parametrizadas (`consultar_pedidos_relatorio`, `consultar_media_ponderada_vendas`, `consultar_saldos_estoque`, `consultar_recebiveis_resumo`, `consultar_historico_comercial_cliente`, `consultar_medias_pesquisa_preco_regional`) validadas contra `relatorios/consultas.js`. |
 | **2.3** | `[x]` | Scripts de Migração | • Construir scripts idempotentes de migração/saneamento dos dados legados para o novo esquema relacional com validação de contagem e integridade pós-carga.<br>• **Concluído:** Criados motor SQL idempotente/transacional `cimento_core.migrar_legado_para_core` + `validar_integridade_migracao` (`supabase/migrations/20261208102000_migracao_legado_para_core.sql`), CLI `scripts/migrar-dados-relacional.cjs` (`--simular`, `--aplicar`, `--verificar`) e documentação `docs/etapa-2-modelo-relacional.md`. |
-| **3.1** | `[ ]` | Frontend & Servidor `.env` | • Remover todas as chaves, URLs sensíveis, tokens e senhas expostas no código cliente (`HTML/JS`).<br>• Isolar leitura de segredos exclusivamente via `.env` no servidor. |
+| **3.1** | `[ ]` | Frontend & Servidor `.env` — em validação | • Remover credenciais sensíveis do cliente e isolar segredos no ambiente do servidor.<br>• **Implementação local validada (14/12/2026):** leitura de `.env` nos CLIs, geração pública por lista fixa, bloqueio de chaves administrativas no cliente, ocultação de segredos em erros e auditoria repetível. Suíte com `75/75` testes e zero ciclos.<br>• **Pendente para homologação:** conferir eventual reutilização das senhas históricas; projeto Supabase encontrado `INACTIVE`. Ver `docs/etapa-3-1-segredos.md`. |
 | **3.2** | `[ ]` | Banco de Dados (Supabase/PG) | • Implementar políticas granulares de **Row Level Security (RLS)** em todas as tabelas sensíveis, bloqueando leitura/escrita não autorizada mesmo fora da API. |
 | **3.3** | `[ ]` | Auth & RBAC | • Revisar fluxo de autenticação, expiração de sessão/tokens e autorização por perfil de usuário mantendo os perfis e permissões vigentes do sistema. |
 | **4.1** | `[ ]` | Camada de API Backend | • Criar endpoints dedicados e padronizados (contratos JSON, status HTTP consistentes, validação de payload e transporte seguro) conectando a interface existente ao banco. |
@@ -68,3 +69,11 @@ flowchart TD
   - **Etapa `3.1` — Saneamento Frontend & Variáveis de Ambiente (`.env`)** (seguida de `3.2` Políticas granulares de RLS em `cimento_core`/`cimento_app` e `3.3` Revisão de Autenticação e Perfis).
 
 O fechamento final de `5.1`/`5.2` depende também de `E.1` a `E.5`, incluindo testes de visitas desacopladas, pesquisas 1:N, antiduplicidade, médias e sigilo da exportação Fábrica. As etapas 1 e 2 estão validadas no código e em ambiente local isolado; a adoção remota do `cimento_core` e a integração da interface à API permanecem registradas para implantação e Etapa 4.
+
+## 4. Etapa 3.1 — implementação e validação de 14/12/2026
+
+- A base anterior já mantinha `.env` fora do Git e credenciais administrativas no runtime da Edge Function. A configuração pública atual contém URL e chave publishable.
+- Implementados `scripts/lib/environment.cjs`, `scripts/gerar-configuracao-publica.cjs`, `scripts/auditar-segredos.cjs` e utilitários privados da Edge Function. O navegador rejeita credenciais administrativas antes das requisições; erros administrativos ocultam os valores sensíveis.
+- `npm test`: **75/75 aprovados**, incluindo os sete cenários novos de segredos/configuração/HTTP/Edge Function. `npm run check:secrets`: sem ocorrências no código atual. `npm run check:structure`: 57 módulos, 55 conectados, 323 importações e zero ciclos.
+- A auditoria do histórico identificou padrões de senhas literais em versões anteriores. A reutilização nos acessos atuais não foi confirmada; a consulta ao projeto `cimento-e-cia` encontrou o banco inativo. Não foram feitas tentativas de login, mudanças de contas ou alterações no banco remoto.
+- **Status:** código validado localmente; `3.1` permanece em validação até resolver a pendência operacional. `3.2` e `3.3` permanecem pendentes.

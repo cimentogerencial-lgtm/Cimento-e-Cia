@@ -1,4 +1,8 @@
 const { Client } = require("pg");
+const {
+  loadServerEnvironment,
+  safeErrorMessage,
+} = require("./lib/environment.cjs");
 
 function parseCliArgs(argv = process.argv.slice(2)) {
   const options = {
@@ -19,7 +23,9 @@ function parseCliArgs(argv = process.argv.slice(2)) {
     } else if (arg.startsWith("--lote=")) {
       const raw = arg.slice("--lote=".length).trim();
       if (!/^\d+$/.test(raw)) {
-        throw new Error("O parâmetro --lote deve ser um número inteiro positivo.");
+        throw new Error(
+          "O parâmetro --lote deve ser um número inteiro positivo.",
+        );
       }
       options.batchId = Number(raw);
     } else {
@@ -103,6 +109,7 @@ async function runRelationalMigration(client, { mode, origem, batchId }) {
 }
 
 async function main() {
+  loadServerEnvironment();
   const options = parseCliArgs();
   const client = new Client(buildClientConfig());
   await client.connect();
@@ -119,7 +126,7 @@ async function main() {
 
 if (require.main === module) {
   main().catch((error) => {
-    console.error(error.message);
+    console.error(safeErrorMessage(error));
     process.exitCode = 1;
   });
 }

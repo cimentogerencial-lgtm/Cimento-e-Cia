@@ -23,6 +23,8 @@ A URL e a chave `sb_publishable_...` identificam o projeto no navegador e podem 
 
 Senhas de banco, chaves `sb_secret_...`, `service_role` e tokens de administração ficam em variáveis do servidor ou nos Secrets do ambiente de deploy. Os arquivos `.env` locais são ignorados pelo Git. A função `manage-users` usa a credencial administrativa fornecida pelo ambiente do Supabase.
 
+Os CLIs de importação e migração leem o `.env` da raiz automaticamente, preservando a prioridade das variáveis do processo. `npm run config:public` gera o arquivo do navegador com uma lista fixa de campos públicos; `npm run check:secrets` verifica o código sem exibir os valores detectados. Os erros administrativos e da função de cadastro ocultam credenciais. Consulte o [registro da etapa 3.1](../docs/etapa-3-1-segredos.md) para configuração, testes e pendências operacionais.
+
 ## Limites desta etapa
 
 A carga inicial ainda transfere o estado operacional completo. Paginação e filtros SQL por tela demandam adaptar os fluxos que hoje consultam listas em memória. Os registros preservam os campos legados em JSONB, com índices de chave primária em `ordinal`. Índices por documento, data ou status devem acompanhar consultas SQL que usem esses campos.
