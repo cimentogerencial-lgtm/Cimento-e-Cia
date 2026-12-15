@@ -3,3 +3,7 @@ project_id = "cimento-e-cia"
 [functions.manage-users]
 # A função valida o token com o Supabase Auth e confere o administrador no banco.
 verify_jwt = false
+
+[functions.cimento-api]
+# A API valida o JWT com o Supabase Auth, retorna envelope JSON 401 padronizado e encaminha o token do usuário ao banco sob RLS.
+verify_jwt = false
