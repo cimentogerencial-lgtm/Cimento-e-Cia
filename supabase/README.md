@@ -25,6 +25,8 @@ Senhas de banco, chaves `sb_secret_...`, `service_role` e tokens de administraç
 
 Os CLIs de importação e migração leem o `.env` da raiz automaticamente, preservando a prioridade das variáveis do processo. `npm run config:public` gera o arquivo do navegador com uma lista fixa de campos públicos; `npm run check:secrets` verifica o código sem exibir os valores detectados. Os erros administrativos e da função de cadastro ocultam credenciais. Consulte o [registro da etapa 3.1](../docs/etapa-3-1-segredos.md) para configuração, testes e pendências operacionais.
 
+A [etapa 3.2](../docs/etapa-3-2-rls.md) acrescenta políticas RLS por operação nas 50 tabelas locais. As quatro RPCs operacionais passam a usar `cimento_api`, um papel interno sem login ou bypass de RLS, preservando revisões e locks. O acesso direto às tabelas continua privado. A migration inclui as políticas de perfis, os helpers de identidade/autorização e a proteção dos privilégios de objetos futuros; a documentação distingue a validação local da implantação remota pendente.
+
 ## Limites desta etapa
 
 A carga inicial ainda transfere o estado operacional completo. Paginação e filtros SQL por tela demandam adaptar os fluxos que hoje consultam listas em memória. Os registros preservam os campos legados em JSONB, com índices de chave primária em `ordinal`. Índices por documento, data ou status devem acompanhar consultas SQL que usem esses campos.

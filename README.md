@@ -31,3 +31,5 @@ O [diagnóstico da etapa 1](docs/etapa-1-diagnostico.md) descreve a arquitetura,
 O [modelo relacional da etapa 2](docs/etapa-2-modelo-relacional.md) documenta as migrações, consultas, conferências e os cuidados de implantação. O frontend continua usando `cimento_app`; o fechamento da implementação local das etapas 1 e 2 permite iniciar a etapa 3.
 
 A [etapa 3.1](docs/etapa-3-1-segredos.md) documenta a separação de segredos, a leitura de `.env`, a geração pública e a conferência que descartou a reutilização das senhas históricas nos acessos atuais do projeto.
+
+A [etapa 3.2](docs/etapa-3-2-rls.md) documenta as políticas por operação, a matriz de acesso preservada, o executor das RPCs sujeito a RLS e o procedimento de implantação. Os testes de RLS fazem parte de `npm test` e `npm run test:postgres`.
