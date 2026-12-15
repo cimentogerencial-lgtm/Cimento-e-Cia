@@ -2,6 +2,10 @@ const { spawnSync } = require("node:child_process");
 const { createHash } = require("node:crypto");
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
+const {
+  loadServerEnvironment,
+  safeErrorMessage,
+} = require("./lib/environment.cjs");
 
 function readSnapshot(directory) {
   const stateBytes = readFileSync(join(directory, "state.json"));
@@ -138,6 +142,7 @@ function importSnapshot(snapshot) {
 }
 
 function main() {
+  loadServerEnvironment();
   const [directory, option, ...extra] = process.argv.slice(2);
   if (!directory || (option && option !== "--aplicar") || extra.length) {
     throw new Error(
@@ -161,9 +166,13 @@ function main() {
   );
 }
 
-try {
-  main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
+if (require.main === module) {
+  try {
+    main();
+  } catch (error) {
+    console.error(safeErrorMessage(error));
+    process.exitCode = 1;
+  }
 }
+
+module.exports = { readSnapshot, importSnapshot };

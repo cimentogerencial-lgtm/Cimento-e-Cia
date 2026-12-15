@@ -918,8 +918,8 @@
     },
     {
       "file": "shared/supabase-client.js",
-      "bytes": 3814,
-      "lines": 144,
+      "bytes": 4326,
+      "lines": 159,
       "imports": [],
       "stateKeys": []
     },
