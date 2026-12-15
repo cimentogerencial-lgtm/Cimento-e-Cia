@@ -1,7 +1,11 @@
 import { qs, showToast } from "./dom.js";
 import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
-import { rpc } from "./supabase-client.js";
+import {
+  loadWorkspace,
+  saveWorkspaceMutations,
+  updateAccessProfiles,
+} from "./api-client.js";
 import { normalizeSearch } from "./format.js";
 import { buildWritePayload, captureChanges } from "./change-set.js";
 import { createDraftStore } from "./drafts.js";
@@ -104,7 +108,7 @@ function applyRemote(result) {
 // Atualizar acessos nunca substitui pedidos/estoque editados durante a consulta.
 export async function refreshProfiles() {
   const generation = sessionGeneration;
-  const result = await rpc("cimento_load");
+  const result = await loadWorkspace();
   if (generation !== sessionGeneration || !cloudReady) return false;
   applyProfiles(result);
   return true;
@@ -114,7 +118,7 @@ export async function initializeSync(authUser) {
   stopSync();
   userId = authUser.id;
   const generation = sessionGeneration;
-  const result = await rpc("cimento_load");
+  const result = await loadWorkspace();
   if (generation !== sessionGeneration)
     throw new Error("A sessão foi encerrada durante a consulta.");
   applyRemote(result);
@@ -165,8 +169,8 @@ async function refreshSync() {
   const requestedRevision = revision;
   refreshing = true;
   try {
-    const result = await rpc("cimento_load", {
-      p_known_revision: requestedRevision,
+    const result = await loadWorkspace({
+      knownRevision: requestedRevision,
     });
     if (
       generation !== sessionGeneration ||
@@ -181,7 +185,11 @@ async function refreshSync() {
     renderAll();
   } catch (error) {
     if (generation !== sessionGeneration) return;
-    if (error?.code === "42501") {
+    if (
+      error?.code === "42501" ||
+      error?.sqlState === "42501" ||
+      (error?.status === 403 && error?.code === "FORBIDDEN")
+    ) {
       stopSync();
       window.dispatchEvent(
         new CustomEvent("cimento-access-revoked", {
@@ -221,13 +229,22 @@ export async function saveStateToCloudNow() {
   const payload = JSON.parse(
     JSON.stringify(buildWritePayload(changes, baseline)),
   );
+  const idempotencyKey =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `mut-${Date.now()}-${version}`;
   saving = (async () => {
     try {
-      const next = await rpc("cimento_save", {
-        p_expected_revision: revision,
-        p_changes: payload,
+      const response = await saveWorkspaceMutations({
+        expectedRevision: revision,
+        changes: payload,
+        idempotencyKey,
       });
       if (generation !== sessionGeneration) return false;
+      const next =
+        response && typeof response === "object" && "revision" in response
+          ? response.revision
+          : response;
       revision = next;
       Object.assign(baseline, serialized);
       pending = version !== mutationVersion;
@@ -245,8 +262,13 @@ export async function saveStateToCloudNow() {
       if (generation !== sessionGeneration) return false;
       pending = true;
       const cached = persistStateLocally();
+      const isConflict =
+        error?.status === 409 ||
+        error?.code === "REVISION_CONFLICT" ||
+        error?.code === "40001" ||
+        error?.sqlState === "40001";
       showCloudError(
-        error.code === "40001"
+        isConflict
           ? cached
             ? "Outra sessão alterou os dados. Seu rascunho foi preservado neste navegador. Recarregue para revisar antes de salvar."
             : "Outra sessão alterou os dados e o cache está cheio. Mantenha esta página aberta para revisar suas alterações."
@@ -274,11 +296,15 @@ export async function saveProfiles(profiles) {
   if (generation !== sessionGeneration || profileSaving) return false;
   profileSaving = true;
   try {
-    const next = await rpc("cimento_save_profiles", {
-      p_profiles: snapshot,
-      p_expected_revision: revision,
+    const response = await updateAccessProfiles({
+      expectedRevision: revision,
+      profiles: snapshot,
     });
     if (generation !== sessionGeneration) return false;
+    const next =
+      response && typeof response === "object" && "revision" in response
+        ? response.revision
+        : response;
     revision = next;
     if (pending) persistStateLocally();
     await refreshProfiles();

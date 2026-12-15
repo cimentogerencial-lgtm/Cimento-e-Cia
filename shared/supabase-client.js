@@ -27,7 +27,10 @@ function settings() {
   return config;
 }
 
-async function request(path, { method = "GET", body, token } = {}) {
+async function request(
+  path,
+  { method = "GET", body, token, headers = {} } = {},
+) {
   const config = settings();
   const response = await fetch(config.url + path, {
     method,
@@ -35,19 +38,40 @@ async function request(path, { method = "GET", body, token } = {}) {
       apikey: config.publishableKey,
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
+      ...headers,
     },
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
   const text = await response.text();
-  const result = text.trim() ? JSON.parse(text) : null;
+  let result = null;
+  if (text.trim()) {
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = { message: text.trim() };
+    }
+  }
   if (!response.ok) {
+    const apiError =
+      result && typeof result === "object" && result.error && typeof result.error === "object"
+        ? result.error
+        : null;
     const error = new Error(
-      result?.message ||
+      apiError?.message ||
+        result?.message ||
         result?.msg ||
         result?.error_description ||
         "Falha de conexão com o Supabase.",
     );
-    error.code = result?.code;
+    error.code = apiError?.code || result?.code;
+    error.sqlState =
+      apiError?.sqlState ||
+      (typeof result?.code === "string" && /^[0-9A-Z]{5}$/.test(result.code)
+        ? result.code
+        : null);
+    error.details = Array.isArray(apiError?.details) ? apiError.details : [];
+    error.requestId =
+      result?.meta?.requestId || response.headers?.get?.("x-request-id") || null;
     error.status = response.status;
     throw error;
   }
@@ -212,11 +236,14 @@ export async function signOut() {
   }
 }
 
-async function authenticatedRequest(path, { method = "POST", body } = {}) {
+async function authenticatedRequest(
+  path,
+  { method = "POST", body, headers = {} } = {},
+) {
   const token = await accessToken();
   const requestGeneration = sessionGeneration;
   try {
-    return await request(path, { method, body, token });
+    return await request(path, { method, body, token, headers });
   } catch (error) {
     if (error?.status !== 401 || requestGeneration !== sessionGeneration) {
       throw error;
@@ -224,7 +251,7 @@ async function authenticatedRequest(path, { method = "POST", body } = {}) {
     const refreshedToken = await refreshAccessToken({ force: true });
     const retryGeneration = sessionGeneration;
     try {
-      return await request(path, { method, body, token: refreshedToken });
+      return await request(path, { method, body, token: refreshedToken, headers });
     } catch (retryError) {
       if (retryError?.status === 401 && retryGeneration === sessionGeneration) {
         expireSession(retryGeneration);
@@ -232,6 +259,33 @@ async function authenticatedRequest(path, { method = "POST", body } = {}) {
       throw retryError;
     }
   }
+}
+
+export async function apiEnvelopeRequest(
+  endpointPath,
+  { method = "GET", body, headers = {} } = {},
+) {
+  const config = settings();
+  const basePath = String(config.apiBasePath || "/functions/v1/cimento-api").replace(
+    /\/+$/,
+    "",
+  );
+  const normalizedPath = String(endpointPath || "").startsWith("/")
+    ? String(endpointPath)
+    : `/${endpointPath}`;
+  return authenticatedRequest(basePath + normalizedPath, {
+    method,
+    body,
+    headers,
+  });
+}
+
+export async function apiRequest(endpointPath, options = {}) {
+  const result = await apiEnvelopeRequest(endpointPath, options);
+  if (result && typeof result === "object" && result.ok === true && "data" in result) {
+    return result.data;
+  }
+  return result;
 }
 
 export async function rpc(name, parameters = {}) {
