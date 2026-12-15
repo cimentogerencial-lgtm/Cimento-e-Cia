@@ -180,7 +180,17 @@ async function refreshSync() {
     applyRemote(result);
     renderAll();
   } catch (error) {
-    if (generation === sessionGeneration) showCloudError(error.message);
+    if (generation !== sessionGeneration) return;
+    if (error?.code === "42501") {
+      stopSync();
+      window.dispatchEvent(
+        new CustomEvent("cimento-access-revoked", {
+          detail: { message: error.message },
+        }),
+      );
+      return;
+    }
+    showCloudError(error.message);
   } finally {
     if (generation === sessionGeneration) refreshing = false;
   }

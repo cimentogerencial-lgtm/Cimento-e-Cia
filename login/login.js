@@ -58,12 +58,15 @@ async function handleLogin(event) {
   qs("#login-error").textContent = "";
   try {
     const values = new FormData(form);
-    const user = await signIn(
-      String(values.get("user") || "")
-        .trim()
-        .toLowerCase(),
-      String(values.get("password") || ""),
-    );
+    const email = String(values.get("user") || "")
+      .trim()
+      .toLowerCase();
+    const password = String(values.get("password") || "");
+    if (!email || !password) {
+      qs("#login-error").textContent = "Informe e-mail e senha para entrar.";
+      return;
+    }
+    const user = await signIn(email, password);
     showSystem(await initializeSync(user));
     form.reset();
     showToast("Acesso realizado.");
@@ -111,6 +114,14 @@ export async function initLogin() {
     setLoggedUser(null);
     showLogin();
     qs("#login-error").textContent = "Sua sessão expirou. Entre novamente.";
+  });
+  window.addEventListener("cimento-access-revoked", (event) => {
+    stopSync();
+    setLoggedUser(null);
+    showLogin();
+    qs("#login-error").textContent =
+      event.detail?.message ||
+      "Seu acesso foi revogado ou desativado. Contate o administrador.";
   });
   showLogin();
   try {

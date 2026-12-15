@@ -31,6 +31,12 @@ Deno.serve(async (request: Request) => {
       500,
     );
   }
+  if (!/^Bearer\s+\S+$/i.test(authorization.trim())) {
+    return reply(
+      { message: "Token de autenticação ausente ou inválido." },
+      401,
+    );
+  }
   const { url, key } = config;
   let passwordToRedact = "";
   async function call(path: string, token: string, body?: unknown) {
@@ -68,27 +74,40 @@ Deno.serve(async (request: Request) => {
     return reply({ message: "Acesso administrador necessário." }, 403);
   }
   try {
-    const { name, email, password, role } = await request.json();
+    let payload: unknown;
+    try {
+      payload = await request.json();
+    } catch {
+      return reply({ message: "Corpo da requisição JSON inválido." }, 400);
+    }
+    if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+      return reply({ message: "Corpo da requisição JSON inválido." }, 400);
+    }
+    const { name, email, password, role } = payload as Record<string, unknown>;
     if (typeof password === "string") passwordToRedact = password;
+    const cleanEmail =
+      typeof email === "string" ? email.trim().toLowerCase() : "";
+    const cleanName = typeof name === "string" ? name.trim() : "";
+    const cleanRole = typeof role === "string" ? role.trim() : "";
     if (
-      typeof email !== "string" ||
-      !email.includes("@") ||
-      typeof name !== "string" ||
-      !name.trim() ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+      !cleanName ||
       typeof password !== "string" ||
-      password.length < 6 ||
+      !password.trim() ||
+      password.length < 8 ||
+      password.length > 128 ||
       typeof role !== "string"
     ) {
       return reply(
         {
           message:
-            "Informe nome, e-mail, perfil e senha com pelo menos 6 caracteres.",
+            "Informe nome, e-mail válido, perfil e senha com 8 a 128 caracteres.",
         },
         400,
       );
     }
     const account = await call("/auth/v1/admin/users", "Bearer " + key, {
-      email: email.trim().toLowerCase(),
+      email: cleanEmail,
       password,
       email_confirm: true,
     });
@@ -97,9 +116,9 @@ Deno.serve(async (request: Request) => {
     try {
       await call("/rest/v1/rpc/cimento_register_member", "Bearer " + key, {
         p_auth_id: userId,
-        p_email: email.trim().toLowerCase(),
-        p_name: name.trim(),
-        p_role: role.trim() || "Usuario",
+        p_email: cleanEmail,
+        p_name: cleanName,
+        p_role: cleanRole || "Usuario",
         p_permissions: {},
       });
     } catch (error) {

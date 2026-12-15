@@ -48,6 +48,11 @@ export function applyUserPermissions(user) {
   if (activeButton && activeButton.hidden) {
     const nextButton = qsa(".nav-item").find((button) => !button.hidden);
     if (nextButton) nextButton.click();
+    else {
+      qsa(".nav-item").forEach((item) => item.classList.remove("active"));
+      qsa(".view").forEach((item) => item.classList.remove("active"));
+      activeViewId = "";
+    }
   }
 }
 

@@ -42,8 +42,28 @@ import {
 } from "../shared/users.js";
 
 let savingAccess = false;
+const adminConfigTabs = new Set(["acessos", "permissoes"]);
+
+function canManageAccess() {
+  return isAdministratorUser(getLoggedUser());
+}
+
+function syncAdminConfigTabs() {
+  const isAdmin = canManageAccess();
+  qsa("[data-config-tab-button]").forEach((button) => {
+    if (adminConfigTabs.has(button.dataset.configTabButton)) {
+      button.hidden = !isAdmin;
+    }
+  });
+  const activeTab = qs("[data-config-tab-button].active")?.dataset
+    .configTabButton;
+  if (!isAdmin && (!activeTab || adminConfigTabs.has(activeTab))) {
+    showConfigTab("vendedores");
+  }
+}
 
 export function renderUsersSettings() {
+  syncAdminConfigTabs();
   qs("#users-settings-count").textContent = `${users.length} acessos`;
   qs("#users-settings-table").innerHTML = users
     .map(
@@ -61,6 +81,10 @@ export function renderUsersSettings() {
 }
 
 async function createAccessUser(name, email, password, role) {
+  if (!canManageAccess()) {
+    showToast("Somente administradores podem gerenciar acessos.");
+    return false;
+  }
   try {
     if (!(await saveStateToCloudNow())) return false;
     await createAccount({
@@ -605,14 +629,16 @@ function clearSellerCities() {
 }
 
 export function showConfigTab(tabName) {
+  const resolvedTab =
+    !canManageAccess() && adminConfigTabs.has(tabName) ? "vendedores" : tabName;
   qsa("[data-config-tab-button]").forEach((button) => {
     button.classList.toggle(
       "active",
-      button.dataset.configTabButton === tabName,
+      button.dataset.configTabButton === resolvedTab,
     );
   });
   qsa("[data-config-tab-panel]").forEach((panel) => {
-    panel.hidden = panel.dataset.configTabPanel !== tabName;
+    panel.hidden = panel.dataset.configTabPanel !== resolvedTab;
   });
 }
 
@@ -666,6 +692,10 @@ export function bindSettingsEvents() {
   qs("#users-settings-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-user]");
     if (!button || savingAccess) return;
+    if (!canManageAccess()) {
+      showToast("Somente administradores podem gerenciar acessos.");
+      return;
+    }
     const user = users.find((item) => item.user === button.dataset.saveUser);
     if (!user) return;
     savingAccess = true;
@@ -709,6 +739,10 @@ export function bindSettingsEvents() {
   qs("#user-permissions-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-save-permissions]");
     if (!button || savingAccess) return;
+    if (!canManageAccess()) {
+      showToast("Somente administradores podem gerenciar acessos.");
+      return;
+    }
     const user = users.find(
       (item) => item.user === button.dataset.savePermissions,
     );

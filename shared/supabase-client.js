@@ -54,6 +54,16 @@ async function request(path, { method = "GET", body, token } = {}) {
   return result;
 }
 
+function isValidStoredSession(value) {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      typeof value.access_token === "string" &&
+      value.access_token.trim() &&
+      Number.isFinite(Number(value.expires_at)),
+  );
+}
+
 function setSession(value) {
   sessionGeneration += 1;
   refreshing = null;
@@ -62,35 +72,73 @@ function setSession(value) {
   else localStorage.removeItem(storageKey);
 }
 
+function expireSession(generation) {
+  if (generation !== sessionGeneration) return;
+  setSession(null);
+  ended();
+}
+
 export function onSessionEnded(callback) {
   ended = callback;
 }
 
-export async function accessToken() {
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (event) => {
+    if (event.key !== storageKey) return;
+    if (!event.newValue) {
+      if (!session) return;
+      sessionGeneration += 1;
+      refreshing = null;
+      session = null;
+      ended();
+      return;
+    }
+    try {
+      const next = JSON.parse(event.newValue);
+      if (isValidStoredSession(next)) {
+        session = next;
+      }
+    } catch {
+      /* Ignora valor inválido gravado em outra aba. */
+    }
+  });
+}
+
+async function refreshAccessToken({ force = false } = {}) {
   if (!session) throw new Error("Entre novamente para continuar.");
-  if (session.expires_at > Date.now() / 1000 + 60) return session.access_token;
+  if (!force && session.expires_at > Date.now() / 1000 + 60) {
+    return session.access_token;
+  }
+  const generation = sessionGeneration;
+  const previousRefreshToken = session.refresh_token;
+  if (!previousRefreshToken) {
+    expireSession(generation);
+    throw new Error("Sua sessão expirou. Entre novamente.");
+  }
   if (!refreshing) {
-    const generation = sessionGeneration;
     const operation = request("/auth/v1/token?grant_type=refresh_token", {
       method: "POST",
-      body: { refresh_token: session.refresh_token },
+      body: { refresh_token: previousRefreshToken },
     })
       .then((value) => {
         if (generation !== sessionGeneration)
           throw new Error(
             "A sessão foi alterada durante a renovação. Entre novamente.",
           );
-        value.expires_at = Date.now() / 1000 + value.expires_in;
-        setSession(value);
-        return value.access_token;
+        const nextSession = {
+          ...value,
+          refresh_token: value.refresh_token || previousRefreshToken,
+          expires_at: Date.now() / 1000 + Number(value.expires_in || 0),
+        };
+        setSession(nextSession);
+        return nextSession.access_token;
       })
       .catch((error) => {
         if (
           generation === sessionGeneration &&
           [400, 401, 403].includes(error.status)
         ) {
-          setSession(null);
-          ended();
+          expireSession(generation);
         }
         throw error;
       })
@@ -102,15 +150,25 @@ export async function accessToken() {
   return refreshing;
 }
 
+export async function accessToken() {
+  return refreshAccessToken({ force: false });
+}
+
 export async function restoreSession() {
   settings();
   try {
-    session = JSON.parse(localStorage.getItem(storageKey) || "null");
-    if (!session) return null;
+    const stored = JSON.parse(localStorage.getItem(storageKey) || "null");
+    if (!stored) return null;
+    if (!isValidStoredSession(stored)) {
+      setSession(null);
+      return null;
+    }
+    session = stored;
     const user = await request("/auth/v1/user", { token: await accessToken() });
     return user;
   } catch (error) {
     if (
+      error.status === 400 ||
       error.status === 401 ||
       error.status === 403 ||
       error instanceof SyntaxError
@@ -127,32 +185,65 @@ export async function signIn(email, password) {
     method: "POST",
     body: { email, password },
   });
-  result.expires_at = Date.now() / 1000 + result.expires_in;
+  result.expires_at = Date.now() / 1000 + Number(result.expires_in || 0);
   setSession(result);
   return result.user;
 }
 
 export async function signOut() {
-  if (session)
-    await request("/auth/v1/logout", {
-      method: "POST",
-      token: await accessToken(),
-    });
-  setSession(null);
+  const current = session;
+  try {
+    if (current?.access_token) {
+      const token =
+        current.expires_at > Date.now() / 1000 + 5
+          ? current.access_token
+          : await accessToken();
+      await request("/auth/v1/logout", {
+        method: "POST",
+        token,
+      });
+    }
+  } catch (error) {
+    if (![400, 401, 403].includes(error?.status)) {
+      console.warn("Falha ao revogar sessão remota no logout:", error?.message);
+    }
+  } finally {
+    setSession(null);
+  }
+}
+
+async function authenticatedRequest(path, { method = "POST", body } = {}) {
+  const token = await accessToken();
+  const requestGeneration = sessionGeneration;
+  try {
+    return await request(path, { method, body, token });
+  } catch (error) {
+    if (error?.status !== 401 || requestGeneration !== sessionGeneration) {
+      throw error;
+    }
+    const refreshedToken = await refreshAccessToken({ force: true });
+    const retryGeneration = sessionGeneration;
+    try {
+      return await request(path, { method, body, token: refreshedToken });
+    } catch (retryError) {
+      if (retryError?.status === 401 && retryGeneration === sessionGeneration) {
+        expireSession(retryGeneration);
+      }
+      throw retryError;
+    }
+  }
 }
 
 export async function rpc(name, parameters = {}) {
-  return request("/rest/v1/rpc/" + name, {
+  return authenticatedRequest("/rest/v1/rpc/" + name, {
     method: "POST",
-    token: await accessToken(),
     body: parameters,
   });
 }
 
 export async function createAccount(values) {
-  return request("/functions/v1/manage-users", {
+  return authenticatedRequest("/functions/v1/manage-users", {
     method: "POST",
-    token: await accessToken(),
     body: values,
   });
 }
