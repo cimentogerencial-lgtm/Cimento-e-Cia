@@ -107,10 +107,43 @@ async function syncHarness() {
         applyUsersConfig: (profiles) => users.push(...profiles),
       },
       "./navigation.js": { renderAll() {} },
-      "./supabase-client.js": {
-        rpc: (name, params) => {
-          calls.push({ name, params });
-          return handler(name, params);
+      "./api-client.js": {
+        loadWorkspace: ({ knownRevision } = {}) => {
+          const params =
+            knownRevision !== null && knownRevision !== undefined
+              ? { p_known_revision: knownRevision }
+              : undefined;
+          calls.push({ name: "cimento_load", endpoint: "/v1/workspace", params });
+          return handler("cimento_load", params);
+        },
+        saveWorkspaceMutations: ({
+          expectedRevision,
+          changes,
+          idempotencyKey,
+        }) => {
+          const params = {
+            p_expected_revision: expectedRevision,
+            p_changes: changes,
+            idempotencyKey,
+          };
+          calls.push({
+            name: "cimento_save",
+            endpoint: "/v1/workspace/mutations",
+            params,
+          });
+          return handler("cimento_save", params);
+        },
+        updateAccessProfiles: ({ expectedRevision, profiles }) => {
+          const params = {
+            p_profiles: profiles,
+            p_expected_revision: expectedRevision,
+          };
+          calls.push({
+            name: "cimento_save_profiles",
+            endpoint: "/v1/profiles",
+            params,
+          });
+          return handler("cimento_save_profiles", params);
         },
       },
       "./format.js": { normalizeSearch: (s) => s.toLowerCase() },

@@ -1,0 +1,678 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const vm = require("node:vm");
+const { stripTypeScriptTypes } = require("node:module");
+const security = require("../supabase/functions/_shared/security.mjs");
+const apiContract = require("../supabase/functions/_shared/api-contract.mjs");
+const payloadValidation = require("../supabase/functions/_shared/payload-validation.mjs");
+const { loadApplication } = require("./helpers/modules.cjs");
+
+const root = path.resolve(__dirname, "..");
+const syntheticSecret = ["sb", "secret", "synthetic", "api", "41"].join("_");
+const syntheticPublic = ["sb", "publishable", "synthetic", "api", "41"].join("_");
+const syntheticStrongPass = ["senha", "forte", "41"].join("-");
+
+async function loadCimentoApiEdgeFunction(envValues, fetcher) {
+  let handler;
+  const source = await fs.readFile(
+    path.join(root, "supabase/functions/cimento-api/index.ts"),
+    "utf8",
+  );
+  const context = vm.createContext({
+    Deno: {
+      env: { get: (name) => envValues[name] },
+      serve: (fn) => {
+        handler = fn;
+      },
+    },
+    fetch: fetcher,
+    Response,
+    Request,
+    Headers,
+    URL,
+    TextEncoder,
+    crypto,
+    Error,
+    console,
+  });
+  const sharedModules = {
+    "../_shared/security.mjs": security,
+    "../_shared/api-contract.mjs": apiContract,
+    "../_shared/payload-validation.mjs": payloadValidation,
+  };
+  const entry = new vm.SourceTextModule(stripTypeScriptTypes(source), {
+    context,
+  });
+  await entry.link((specifier) => {
+    const exported = sharedModules[specifier];
+    assert.ok(exported, `Módulo compartilhado não mapeado: ${specifier}`);
+    return new vm.SyntheticModule(
+      Object.keys(exported),
+      function () {
+        for (const key of Object.keys(exported)) {
+          this.setExport(key, exported[key]);
+        }
+      },
+      { context },
+    );
+  });
+  await entry.evaluate();
+  return handler;
+}
+
+function createStorage() {
+  const map = new Map();
+  return {
+    getItem: (key) => (map.has(key) ? map.get(key) : null),
+    setItem: (key, value) => map.set(key, String(value)),
+    removeItem: (key) => map.delete(key),
+  };
+}
+
+function createWindowTarget() {
+  const listeners = new Map();
+  return {
+    CIMENTO_SUPABASE: {
+      enabled: true,
+      url: "https://example.test",
+      publishableKey: syntheticPublic,
+    },
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, new Set());
+      listeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      listeners.get(type)?.delete(fn);
+    },
+    dispatchEvent(event) {
+      for (const fn of listeners.get(event.type) || []) fn(event);
+      return true;
+    },
+  };
+}
+
+test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404 e 405 com Allow", async () => {
+  let downstreamCalls = 0;
+  const misconfigured = await loadCimentoApiEdgeFunction({}, async () => {
+    downstreamCalls += 1;
+  });
+
+  const preflight = await misconfigured(
+    new Request("https://api.example.test/functions/v1/cimento-api/v1/workspace", {
+      method: "OPTIONS",
+      headers: { "X-Request-Id": "req-preflight-41" },
+    }),
+  );
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("x-request-id"), "req-preflight-41");
+  assert.equal(preflight.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(preflight.headers.get("cache-control"), "no-store");
+
+  const configErr = await misconfigured(
+    new Request("https://api.example.test/v1/workspace", { method: "GET" }),
+  );
+  assert.equal(configErr.status, 500);
+  const configBody = await configErr.json();
+  assert.equal(configBody.ok, false);
+  assert.equal(configBody.error.code, "SERVER_MISCONFIGURED");
+  assert.equal(downstreamCalls, 0);
+
+  const handler = await loadCimentoApiEdgeFunction(
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+      ALLOWED_ORIGIN: "https://cimento.example.test",
+    },
+    async () => {
+      downstreamCalls += 1;
+      throw new Error("Não deveria chamar upstream em 404/405");
+    },
+  );
+
+  const notFound = await handler(
+    new Request("https://api.example.test/functions/v1/cimento-api/v1/rota-inexistente", {
+      method: "GET",
+      headers: { Authorization: "Bearer tok" },
+    }),
+  );
+  assert.equal(notFound.status, 404);
+  assert.equal(notFound.headers.get("access-control-allow-origin"), "https://cimento.example.test");
+  assert.equal(notFound.headers.get("vary"), "Origin");
+  const notFoundBody = await notFound.json();
+  assert.equal(notFoundBody.ok, false);
+  assert.equal(notFoundBody.error.code, "NOT_FOUND");
+
+  const wrongMethod = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "DELETE",
+      headers: { Authorization: "Bearer tok" },
+    }),
+  );
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.headers.get("allow"), "POST, OPTIONS");
+  const wrongMethodBody = await wrongMethod.json();
+  assert.equal(wrongMethodBody.error.code, "METHOD_NOT_ALLOWED");
+  assert.equal(downstreamCalls, 0);
+});
+
+test("Etapa 4.1: autenticação JWT (401), permissão/RLS (403) e conflitos (409) com redação de segredos (500)", async () => {
+  let authValid = false;
+  let rpcBehavior = "ok";
+  let rpcCalls = 0;
+  let authCalls = 0;
+
+  const handler = await loadCimentoApiEdgeFunction(
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+    },
+    async (url, options) => {
+      const route = new URL(url).pathname;
+      if (route === "/auth/v1/user") {
+        authCalls += 1;
+        if (!authValid) {
+          return Response.json({ message: "JWT expired" }, { status: 401 });
+        }
+        return Response.json({ id: "user-41", email: "user@example.test" });
+      }
+      rpcCalls += 1;
+      // Garante que a API encaminha o JWT do usuário e nunca Bearer service_role!
+      assert.equal(options.headers.Authorization, "Bearer user-jwt-41");
+      if (rpcBehavior === "forbidden") {
+        return Response.json(
+          { code: "42501", message: "Sem permissão para alterar este conjunto de dados." },
+          { status: 403 },
+        );
+      }
+      if (rpcBehavior === "revision_conflict") {
+        return Response.json(
+          { code: "40001", message: "Os dados foram alterados em outra sessão." },
+          { status: 400 },
+        );
+      }
+      if (rpcBehavior === "duplicate_conflict") {
+        return Response.json(
+          { code: "23505", message: "Chave de idempotência já utilizada para outra alteração." },
+          { status: 409 },
+        );
+      }
+      if (rpcBehavior === "leak_secret") {
+        return Response.json(
+          { message: `Erro interno com ${syntheticSecret} e user-jwt-41` },
+          { status: 500 },
+        );
+      }
+      return Response.json({ revision: 9, schema: "cimento_core" });
+    },
+  );
+
+  // 1. Sem header Authorization -> 401 sem bater no Auth
+  const missingAuth = await handler(
+    new Request("https://api.example.test/v1/workspace", { method: "GET" }),
+  );
+  assert.equal(missingAuth.status, 401);
+  assert.equal((await missingAuth.json()).error.code, "AUTH_REQUIRED");
+  assert.equal(authCalls, 0);
+
+  // 2. Token rejeitado pelo Supabase Auth -> 401 antes de validar ou tocar banco
+  const expiredAuth = await handler(
+    new Request("https://api.example.test/v1/workspace", {
+      method: "GET",
+      headers: { Authorization: "Bearer user-jwt-41" },
+    }),
+  );
+  assert.equal(expiredAuth.status, 401);
+  assert.equal((await expiredAuth.json()).error.code, "INVALID_TOKEN");
+  assert.equal(rpcCalls, 0);
+
+  authValid = true;
+
+  // 3. Violação RBAC/RLS (42501) -> 403 FORBIDDEN
+  rpcBehavior = "forbidden";
+  const forbidden = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer user-jwt-41",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ expectedRevision: 1, changes: { freightRates: [] } }),
+    }),
+  );
+  assert.equal(forbidden.status, 403);
+  const forbiddenBody = await forbidden.json();
+  assert.equal(forbiddenBody.error.code, "FORBIDDEN");
+  assert.equal(forbiddenBody.error.sqlState, "42501");
+
+  // 4. Conflito otimista de revisão (40001) -> 409 REVISION_CONFLICT
+  rpcBehavior = "revision_conflict";
+  const conflict = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer user-jwt-41",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ expectedRevision: 1, changes: { drivers: ["João"] } }),
+    }),
+  );
+  assert.equal(conflict.status, 409);
+  const conflictBody = await conflict.json();
+  assert.equal(conflictBody.error.code, "REVISION_CONFLICT");
+  assert.equal(conflictBody.error.sqlState, "40001");
+
+  // 5. Conflito de duplicidade/idempotência (23505) -> 409 DUPLICATE_CONFLICT
+  rpcBehavior = "duplicate_conflict";
+  const duplicate = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer user-jwt-41",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "idem-key-1",
+      },
+      body: JSON.stringify({ expectedRevision: 1, changes: { drivers: ["Maria"] } }),
+    }),
+  );
+  assert.equal(duplicate.status, 409);
+  assert.equal((await duplicate.json()).error.code, "DUPLICATE_CONFLICT");
+
+  // 6. Erro 500 nunca vaza chaves secretas ou JWT
+  rpcBehavior = "leak_secret";
+  const internalErr = await handler(
+    new Request("https://api.example.test/v1/health", {
+      method: "GET",
+      headers: { Authorization: "Bearer user-jwt-41" },
+    }),
+  );
+  assert.equal(internalErr.status, 500);
+  const errText = await internalErr.text();
+  assert.equal(errText.includes(syntheticSecret), false);
+  assert.equal(errText.includes("user-jwt-41"), false);
+});
+
+test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados) e sanitização antes do banco", async () => {
+  let rpcCalls = 0;
+  let lastSavedPayload = null;
+
+  const handler = await loadCimentoApiEdgeFunction(
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+    },
+    async (url, options) => {
+      const route = new URL(url).pathname;
+      if (route === "/auth/v1/user") {
+        return Response.json({ id: "user-41" });
+      }
+      rpcCalls += 1;
+      lastSavedPayload = JSON.parse(options.body);
+      return Response.json({ revision: 2, schema: "cimento_core" });
+    },
+  );
+
+  // Content-Type inválido -> 400
+  const wrongType = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer tok",
+        "Content-Type": "text/plain",
+      },
+      body: "{}",
+    }),
+  );
+  assert.equal(wrongType.status, 400);
+  assert.equal((await wrongType.json()).error.code, "INVALID_CONTENT_TYPE");
+
+  // JSON malformado -> 400
+  const badJson = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer tok",
+        "Content-Type": "application/json",
+      },
+      body: "{invalido",
+    }),
+  );
+  assert.equal(badJson.status, 400);
+  assert.equal((await badJson.json()).error.code, "INVALID_JSON");
+
+  // Payload acima do limite -> 413
+  const tooLarge = await handler(
+    new Request("https://api.example.test/v1/workspace/mutations", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer tok",
+        "Content-Type": "application/json",
+        "Content-Length": String(20 * 1024 * 1024),
+      },
+      body: "{}",
+    }),
+  );
+  assert.equal(tooLarge.status, 413);
+  assert.equal((await tooLarge.json()).error.code, "PAYLOAD_TOO_LARGE");
+
+  // Query params inválidos -> 400
+  for (const invalidUrl of [
+    "https://api.example.test/v1/workspace?knownRevision=-3",
+    "https://api.example.test/v1/relatorios/pedidos?dataInicio=2026-02-30",
+    "https://api.example.test/v1/relatorios/pedidos?vendedorId=nao-uuid",
+    "https://api.example.test/v1/estoque/saldos?unidade=Invalida",
+    "https://api.example.test/v1/financeiro/recebiveis-resumo?limite=0",
+  ]) {
+    const res = await handler(
+      new Request(invalidUrl, {
+        method: "GET",
+        headers: { Authorization: "Bearer tok" },
+      }),
+    );
+    assert.equal(res.status, 400, invalidUrl);
+    const body = await res.json();
+    assert.equal(body.error.code, "INVALID_QUERY_PARAM");
+    assert.ok(body.error.details.length > 0);
+  }
+
+  // Validações semânticas de domínio -> 422 VALIDATION_ERROR sem tocar o banco
+  const invalidPayloads = [
+    {
+      name: "sem expectedRevision",
+      body: { changes: { drivers: ["Carlos"] } },
+      expectedField: "expectedRevision",
+    },
+    {
+      name: "usersConfig em mutação operacional",
+      body: { expectedRevision: 1, changes: { usersConfig: [] } },
+      expectedField: "changes.usersConfig",
+    },
+    {
+      name: "chave de estado desconhecida",
+      body: { expectedRevision: 1, changes: { campoInventado: [] } },
+      expectedField: "changes.campoInventado",
+    },
+    {
+      name: "quantidade negativa em pedido",
+      body: {
+        expectedRevision: 1,
+        changes: { orders: [{ id: "PV-01", qty: -10, price: 20, value: 0 }] },
+      },
+      expectedField: "changes.orders[0].qty",
+    },
+    {
+      name: "tipo de frete inválido em pedido",
+      body: {
+        expectedRevision: 1,
+        changes: { orders: [{ id: "PV-01", freightType: "aereo" }] },
+      },
+      expectedField: "changes.orders[0].freightType",
+    },
+    {
+      name: "alocação de entrada com quantidade <= 0",
+      body: {
+        expectedRevision: 1,
+        changes: {
+          stockEntries: [
+            { id: "ENT-1", quantity: 10, allocations: [{ type: "stock", qty: 0 }] },
+          ],
+        },
+      },
+      expectedField: "changes.stockEntries[0].allocations[0].qty",
+    },
+    {
+      name: "patch posicional com ordinal fora do limite",
+      body: {
+        expectedRevision: 1,
+        changes: {
+          drivers: { length: 1, items: [{ ordinal: 2, payload: "Carlos" }] },
+        },
+      },
+      expectedField: "changes.drivers.items[0]",
+    },
+    {
+      name: "data de trava de estoque em formato inválido",
+      body: { expectedRevision: 1, changes: { stockLockDate: "15/12/2026" } },
+      expectedField: "changes.stockLockDate",
+    },
+  ];
+
+  for (const item of invalidPayloads) {
+    const res = await handler(
+      new Request("https://api.example.test/v1/workspace/mutations", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer tok",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(item.body),
+      }),
+    );
+    assert.equal(res.status, 422, item.name);
+    const body = await res.json();
+    assert.equal(body.error.code, "VALIDATION_ERROR", item.name);
+    assert.ok(
+      body.error.details.some((d) => d.field === item.expectedField),
+      `${item.name}: esperava campo ${item.expectedField} em ${JSON.stringify(body.error.details)}`,
+    );
+  }
+
+  // Validação de /v1/profiles -> 422 para permissão não booleana
+  const badProfiles = await handler(
+    new Request("https://api.example.test/v1/profiles", {
+      method: "PUT",
+      headers: {
+        Authorization: "Bearer tok",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        expectedRevision: 1,
+        profiles: [{ user: "u-1", permissions: { pedidos: "sim" } }],
+      }),
+    }),
+  );
+  assert.equal(badProfiles.status, 422);
+  assert.equal(rpcCalls, 0);
+
+  // Payload válido com caracteres nulos é sanitizado antes de chegar ao banco
+  const cleanRes = await handler(
+    new Request("https://api.example.test/v1/workspace", {
+      method: "PATCH",
+      headers: {
+        Authorization: "Bearer tok",
+        "Content-Type": "application/json",
+        "Idempotency-Key": "idem-clean-41",
+      },
+      body: JSON.stringify({
+        expectedRevision: 1,
+        changes: {
+          customers: [
+            {
+              document: "12345678901",
+              name: "Construtora\u0000 Alfa\u0007",
+              address: "Linha 1\nLinha 2",
+            },
+          ],
+        },
+      }),
+    }),
+  );
+  assert.equal(cleanRes.status, 200);
+  assert.equal(rpcCalls, 1);
+  assert.equal(
+    lastSavedPayload.p_changes.customers[0].name,
+    "Construtora Alfa",
+  );
+  assert.equal(
+    lastSavedPayload.p_changes.customers[0].address,
+    "Linha 1\nLinha 2",
+  );
+  assert.equal(lastSavedPayload.p_idempotency_key, "idem-clean-41");
+});
+
+test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idempotency-Key e preservam rascunho em 409", async (t) => {
+  const localStorage = createStorage();
+  const sessionStorage = createStorage();
+  const window = createWindowTarget();
+  const toasts = [];
+  let workspaceAttempts = 0;
+  let saveAttempts = 0;
+
+  const app = await loadApplication({
+    window,
+    localStorage,
+    sessionStorage,
+    setInterval: () => 1,
+    clearInterval: () => {},
+    setTimeout: () => 1,
+    clearTimeout: () => {},
+    document: {
+      hidden: false,
+      querySelector: () => null,
+      createElement: () => ({
+        setAttribute() {},
+        style: {},
+        remove() {},
+      }),
+      body: { append() {} },
+    },
+    fetch: async (url, options = {}) => {
+      if (url.includes("grant_type=password")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              user: { id: "u-api-1" },
+              access_token: "jwt-1",
+              refresh_token: "refresh-1",
+              expires_in: 3600,
+            }),
+        };
+      }
+      if (url.includes("grant_type=refresh_token")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              access_token: "jwt-2",
+              refresh_token: "refresh-2",
+              expires_in: 3600,
+            }),
+        };
+      }
+      if (url.endsWith("/functions/v1/cimento-api/v1/workspace")) {
+        workspaceAttempts += 1;
+        if (workspaceAttempts === 1) {
+          return {
+            ok: false,
+            status: 401,
+            text: async () =>
+              JSON.stringify({
+                ok: false,
+                error: { code: "INVALID_TOKEN", status: 401, message: "Sessão expirada" },
+              }),
+          };
+        }
+        assert.equal(options.headers.Authorization, "Bearer jwt-2");
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              ok: true,
+              data: {
+                revision: 5,
+                schema: "cimento_core",
+                profile: {
+                  user: "u-api-1",
+                  authId: "u-api-1",
+                  name: "Admin",
+                  administrator: true,
+                  permissions: {},
+                },
+                state: { ...structuredClone(app.state), usersConfig: [] },
+              },
+              meta: { apiVersion: "v1", requestId: "r-load" },
+            }),
+        };
+      }
+      if (url.endsWith("/functions/v1/cimento-api/v1/workspace/mutations")) {
+        saveAttempts += 1;
+        assert.ok(options.headers["Idempotency-Key"]);
+        return {
+          ok: false,
+          status: 409,
+          text: async () =>
+            JSON.stringify({
+              ok: false,
+              error: {
+                code: "REVISION_CONFLICT",
+                status: 409,
+                sqlState: "40001",
+                message: "Os dados foram alterados em outra sessão.",
+              },
+              meta: { apiVersion: "v1", requestId: "r-conflict" },
+            }),
+        };
+      }
+      if (url.includes("/functions/v1/cimento-api/v1/relatorios/pedidos")) {
+        assert.ok(url.includes("produto=Cimento"));
+        assert.ok(url.includes("limite=10"));
+        return {
+          ok: true,
+          status: 200,
+          text: async () =>
+            JSON.stringify({
+              ok: true,
+              data: { items: [{ codigo: "PV-01", report_value: 385 }] },
+              meta: { apiVersion: "v1", requestId: "r-rep" },
+            }),
+        };
+      }
+      throw new Error("URL inesperada no teste de transporte: " + url);
+    },
+  });
+
+  const domMod = await app.load("shared/dom.js");
+  assert.ok(domMod);
+  const client = await app.load("shared/supabase-client.js");
+  const apiClient = await app.load("shared/api-client.js");
+  const sync = await app.load("shared/sync.js");
+
+  // Substitui #toast simples no document simulado para capturar mensagens
+  const toastEl = { textContent: "", classList: { add() {}, remove() {} } };
+  const bannerMap = new Map();
+  app.context.document.querySelector = (sel) => {
+    if (sel === "#toast") return toastEl;
+    return bannerMap.get(sel) || null;
+  };
+  app.context.document.body.append = (el) => {
+    if (el.id) bannerMap.set(`#${el.id}`, el);
+    toasts.push(el);
+  };
+
+  sync.configureSync({ render: () => {}, initializeState: () => {} });
+  const user = await client.signIn("admin@example.test", syntheticStrongPass);
+  await sync.initializeSync(user);
+  assert.equal(workspaceAttempts, 2);
+  assert.equal(sync.cloudReady, true);
+
+  // Consulta parametrizada via api-client desempacota envelope padronizado
+  const report = await apiClient.queryOrdersReport({ produto: "Cimento", limite: 10 });
+  assert.equal(report.items.length, 1);
+  assert.equal(report.items[0].codigo, "PV-01");
+
+  // Conflito HTTP 409 preserva rascunho local e exibe alerta de sessão concorrente
+  app.state.drivers.push("Motorista Conflito");
+  sync.saveState();
+  const saved = await sync.saveStateToCloudNow();
+  assert.equal(saved, false);
+  assert.equal(saveAttempts, 1);
+  assert.match(toastEl.textContent, /Outra sessão alterou os dados/);
+  sync.stopSync();
+});

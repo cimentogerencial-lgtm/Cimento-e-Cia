@@ -105,17 +105,31 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
           refresh_token: "fictitious",
           expires_in: 3600,
         });
-      const params = JSON.parse(options.body);
-      if (target.pathname === "/rest/v1/rpc/cimento_load")
+      if (
+        target.pathname === "/functions/v1/cimento-api/v1/workspace" &&
+        (!options?.method || options.method === "GET")
+      ) {
         return response({
-          revision,
-          profile,
-          state: { ...structuredClone(remote), usersConfig: [profile] },
+          ok: true,
+          data: {
+            revision,
+            profile,
+            schema: "cimento_core",
+            state: { ...structuredClone(remote), usersConfig: [profile] },
+          },
+          meta: { apiVersion: "v1", requestId: "ui-load" },
         });
-      assert.equal(target.pathname, "/rest/v1/rpc/cimento_save");
-      assert.equal(params.p_expected_revision, revision);
+      }
+      assert.equal(
+        target.pathname,
+        "/functions/v1/cimento-api/v1/workspace/mutations",
+      );
+      assert.equal(options?.method, "POST");
+      const params = JSON.parse(options.body);
+      assert.equal(params.expectedRevision, revision);
+      assert.ok(options.headers["Idempotency-Key"]);
       if (onSave) await onSave(params);
-      for (const [key, value] of Object.entries(params.p_changes)) {
+      for (const [key, value] of Object.entries(params.changes)) {
         if (
           value &&
           !Array.isArray(value) &&
@@ -128,7 +142,12 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
         } else remote[key] = value;
       }
       saves++;
-      return response(++revision);
+      const nextRevision = ++revision;
+      return response({
+        ok: true,
+        data: { revision: nextRevision, schema: "cimento_core" },
+        meta: { apiVersion: "v1", requestId: "ui-save" },
+      });
     },
   });
   remote = structuredClone(app.state);

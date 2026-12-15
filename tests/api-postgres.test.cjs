@@ -1,0 +1,917 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const vm = require("node:vm");
+const { stripTypeScriptTypes } = require("node:module");
+const security = require("../supabase/functions/_shared/security.mjs");
+const apiContract = require("../supabase/functions/_shared/api-contract.mjs");
+const payloadValidation = require("../supabase/functions/_shared/payload-validation.mjs");
+const { startPostgres } = require("./helpers/postgres.cjs");
+const { loadApplication } = require("./helpers/modules.cjs");
+
+const root = path.resolve(__dirname, "..");
+const syntheticPublic = ["sb", "publishable", "pg", "api", "41"].join("_");
+
+/**
+ * Carrega a Edge Function real `supabase/functions/cimento-api/index.ts` conectada
+ * diretamente ao cluster PostgreSQL 17.12 isolado, executando cada chamada RPC sob
+ * `SET LOCAL ROLE authenticated` + `request.jwt.claim.sub` (mesmo contrato do PostgREST).
+ */
+async function createRealPostgresApiHarness(db, tokenDirectory) {
+  let handler;
+  const source = await fs.readFile(
+    path.join(root, "supabase/functions/cimento-api/index.ts"),
+    "utf8",
+  );
+
+  const allowedRpcDefinitions = {
+    cimento_api_health: () => ({
+      sql: "select public.cimento_api_health() as result",
+      values: [],
+    }),
+    cimento_api_load: (body) => ({
+      sql: "select public.cimento_api_load($1) as result",
+      values: [body?.p_known_revision ?? null],
+    }),
+    cimento_api_save: (body) => ({
+      sql: "select public.cimento_api_save($1, $2::jsonb, $3) as result",
+      values: [
+        body?.p_expected_revision ?? null,
+        JSON.stringify(body?.p_changes ?? {}),
+        body?.p_idempotency_key ?? null,
+      ],
+    }),
+    cimento_save_profiles: (body) => ({
+      sql: "select public.cimento_save_profiles($1::jsonb, $2) as result",
+      values: [
+        JSON.stringify(body?.p_profiles ?? []),
+        body?.p_expected_revision ?? null,
+      ],
+    }),
+    cimento_api_query: (body) => ({
+      sql: "select public.cimento_api_query($1, $2::jsonb) as result",
+      values: [
+        body?.p_resource ?? "",
+        JSON.stringify(body?.p_filters ?? {}),
+      ],
+    }),
+  };
+
+  async function upstreamFetch(url, options = {}) {
+    const parsed = new URL(url);
+    const authHeader = options.headers?.Authorization || options.headers?.authorization || "";
+    const token = authHeader.replace(/^Bearer\s+/i, "").trim();
+    const userRecord = tokenDirectory.get(token) || null;
+
+    if (parsed.pathname === "/auth/v1/user") {
+      if (!userRecord) {
+        return Response.json({ message: "Invalid JWT" }, { status: 401 });
+      }
+      return Response.json({ id: userRecord.id, email: userRecord.email }, { status: 200 });
+    }
+
+    const rpcMatch = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(parsed.pathname);
+    assert.ok(rpcMatch, `Rota upstream inesperada: ${parsed.pathname}`);
+    const rpcName = rpcMatch[1];
+    const builder = allowedRpcDefinitions[rpcName];
+    assert.ok(builder, `RPC não permitida no harness: ${rpcName}`);
+    assert.ok(userRecord, "Token não autenticado não deveria alcançar o PostgREST");
+
+    const body = options.body ? JSON.parse(options.body) : {};
+    const { sql, values } = builder(body);
+
+    const client = await db.connect(`cimento-api-${rpcName}`);
+    try {
+      await client.query("begin");
+      await client.query("set local role authenticated");
+      await client.query("select set_config('request.jwt.claim.sub', $1, true)", [
+        userRecord.id,
+      ]);
+      const queryResult = await client.query(sql, values);
+      await client.query("commit");
+      return Response.json(queryResult.rows[0].result, { status: 200 });
+    } catch (pgError) {
+      await client.query("rollback").catch(() => {});
+      const status = pgError.code === "42501" ? 403 : 400;
+      return Response.json(
+        {
+          code: pgError.code || "P0001",
+          message: pgError.message,
+        },
+        { status },
+      );
+    } finally {
+      await client.end();
+    }
+  }
+
+  const context = vm.createContext({
+    Deno: {
+      env: {
+        get: (name) => {
+          if (name === "SUPABASE_URL") return "https://postgres.example.test";
+          if (name === "SUPABASE_PUBLISHABLE_KEY") return syntheticPublic;
+          return undefined;
+        },
+      },
+      serve: (fn) => {
+        handler = fn;
+      },
+    },
+    fetch: upstreamFetch,
+    Response,
+    Request,
+    Headers,
+    URL,
+    TextEncoder,
+    crypto,
+    Error,
+    console,
+  });
+
+  const sharedModules = {
+    "../_shared/security.mjs": security,
+    "../_shared/api-contract.mjs": apiContract,
+    "../_shared/payload-validation.mjs": payloadValidation,
+  };
+  const entry = new vm.SourceTextModule(stripTypeScriptTypes(source), {
+    context,
+  });
+  await entry.link((specifier) => {
+    const exported = sharedModules[specifier];
+    return new vm.SyntheticModule(
+      Object.keys(exported),
+      function () {
+        for (const key of Object.keys(exported)) {
+          this.setExport(key, exported[key]);
+        }
+      },
+      { context },
+    );
+  });
+  await entry.evaluate();
+
+  async function callApi(pathAndQuery, { method = "GET", token = "", body, headers = {} } = {}) {
+    const reqHeaders = {
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+      ...headers,
+    };
+    const response = await handler(
+      new Request(`https://api.example.test/functions/v1/cimento-api${pathAndQuery}`, {
+        method,
+        headers: reqHeaders,
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      }),
+    );
+    const json = response.status === 204 ? null : await response.json();
+    return { status: response.status, headers: response.headers, body: json };
+  }
+
+  return { handler, callApi };
+}
+
+test(
+  "Etapa 4.1: Camada de API integrada ao PostgreSQL 17 isolado (cimento_core, Auth/RBAC/RLS, concorrência e paridade)",
+  { timeout: 180000 },
+  async (t) => {
+    const baseApp = await loadApplication();
+    const initialState = {
+      ...structuredClone(baseApp.state),
+      stock: [
+        {
+          id: "cp-ii-50",
+          product: "Cimento CP II 50kg",
+          factory: "Nacional",
+          batch: "L-100",
+          qty: 200,
+          min: 50,
+          locations: { Divinopolis: 200, Arcos: 0 },
+        },
+        {
+          id: "cp-v-40",
+          product: "Cimento CP V 40kg",
+          factory: "Votorantim",
+          batch: "L-200",
+          qty: 80,
+          min: 100,
+          locations: { Divinopolis: 0, Arcos: 80 },
+        },
+      ],
+      stockEntries: [
+        {
+          id: "ENT-INI-1",
+          productId: "cp-ii-50",
+          product: "Cimento CP II 50kg",
+          date: "2026-12-01",
+          quantity: 200,
+          location: "Divinopolis",
+          invoice: "1001",
+          supplier: "Nacional",
+          allocations: [],
+        },
+        {
+          id: "ENT-INI-2",
+          productId: "cp-v-40",
+          product: "Cimento CP V 40kg",
+          date: "2026-12-01",
+          quantity: 80,
+          location: "Arcos",
+          invoice: "1002",
+          supplier: "Votorantim",
+          allocations: [],
+        },
+      ],
+      customers: [
+        {
+          document: "12345678000199",
+          name: "CONSTRUTORA HORIZONTE LTDA",
+          city: "Lavras",
+          uf: "MG",
+          address: "Av. Norte, 100, Lavras / MG",
+          phone: "35999990000",
+          salesperson: "Edmilson",
+          payment: "Boleto",
+          paymentTerm: "28",
+          lastPrices: { "cp-ii-50": 37.5 },
+        },
+      ],
+      freightRates: [
+        { id: "fr-lavras-ent", type: "entrega", city: "Lavras", value: 3.1 },
+        { id: "fr-lavras-ret", type: "retorno", city: "Lavras", value: 2.4 },
+      ],
+      drivers: ["Marcos"],
+    };
+
+    const db = await startPostgres(initialState);
+    t.after(() => db.stop());
+
+    // Espelha o ambiente hospedado: cimento_api não possui acesso direto a auth.uid()
+    await db.admin.query("revoke all on function auth.uid() from public, cimento_api");
+
+    const tokens = new Map();
+    const actors = [
+      ["tok-admin", "00000000-0000-0000-0000-000000000401", "Gestão", {}, true, true],
+      ["tok-clientes", "00000000-0000-0000-0000-000000000402", "Comercial", { clientes: true }, true, true],
+      ["tok-pedidos", "00000000-0000-0000-0000-000000000403", "Vendas", { pedidos: true }, true, true],
+      ["tok-financeiro", "00000000-0000-0000-0000-000000000404", "Financeiro", { financeiro: true }, true, true],
+      ["tok-fretes", "00000000-0000-0000-0000-000000000405", "Logística", { fretes: true }, true, true],
+      ["tok-config", "00000000-0000-0000-0000-000000000406", "Operação", { configuracoes: true }, true, true],
+      ["tok-leitor", "00000000-0000-0000-0000-000000000407", "Painel", { dashboard: true }, true, true],
+      ["tok-inativo", "00000000-0000-0000-0000-000000000408", "Vendas", { pedidos: true }, false, true],
+      ["tok-sem-perm", "00000000-0000-0000-0000-000000000409", "Novo", {}, true, true],
+      ["tok-sem-vinculo", "00000000-0000-0000-0000-000000000410", "Externo", {}, true, false],
+    ];
+
+    for (const [token, id, role, perms, active, registerMember] of actors) {
+      const email = `${token}@example.test`;
+      await db.admin.query("insert into auth.users values ($1, $2)", [id, email]);
+      tokens.set(token, { id, email });
+      if (registerMember) {
+        await db.admin.query(
+          "select public.cimento_register_member($1, $2, $3, $4, $5)",
+          [id, email, `Usuário ${token}`, role, perms],
+        );
+        if (!active) {
+          await db.admin.query(
+            "update cimento_app.members set active = false where auth_id = $1",
+            [id],
+          );
+        }
+      }
+    }
+
+    const api = await createRealPostgresApiHarness(db, tokens);
+
+    await t.test(
+      "autenticação JWT (401) e RBAC/RLS granular (403) ponta a ponta em todos os endpoints",
+      async () => {
+        // Sem token ou token inválido -> 401
+        assert.equal((await api.callApi("/v1/health")).status, 401);
+        assert.equal(
+          (await api.callApi("/v1/workspace", { token: "token-falso" })).status,
+          401,
+        );
+
+        // Sem vínculo, inativo e sem permissões -> 403 FORBIDDEN (42501)
+        for (const blockedToken of ["tok-sem-vinculo", "tok-inativo", "tok-sem-perm"]) {
+          const res = await api.callApi("/v1/workspace", { token: blockedToken });
+          assert.equal(res.status, 403, blockedToken);
+          assert.equal(res.body.ok, false);
+          assert.equal(res.body.error.code, "FORBIDDEN");
+          assert.equal(res.body.error.sqlState, "42501");
+        }
+
+        // Leitor autenticado lê /v1/health e /v1/workspace de cimento_core, mas recebe 403 ao gravar
+        const health = await api.callApi("/v1/health", { token: "tok-leitor" });
+        assert.equal(health.status, 200);
+        assert.equal(health.body.data.schema, "cimento_core");
+
+        const loaded = await api.callApi("/v1/workspace", { token: "tok-leitor" });
+        assert.equal(loaded.status, 200);
+        assert.equal(loaded.body.data.schema, "cimento_core");
+        assert.equal(loaded.body.data.state.usersConfig.length, 1);
+        const rev = loaded.body.data.revision;
+
+        const readerDenied = await api.callApi("/v1/workspace/mutations", {
+          method: "POST",
+          token: "tok-leitor",
+          body: { expectedRevision: rev, changes: { customers: loaded.body.data.state.customers } },
+        });
+        assert.equal(readerDenied.status, 403);
+
+        // Escopos cruzados negados por RBAC/RLS com 403
+        for (const [token, deniedChanges] of [
+          ["tok-clientes", { orders: [] }],
+          ["tok-clientes", { freightRates: [] }],
+          ["tok-pedidos", { freightRates: [] }],
+          ["tok-pedidos", { stockLockDate: "2026-12-15" }],
+          ["tok-financeiro", { stockLockDate: "2026-12-15" }],
+          ["tok-financeiro", { drivers: ["Marcos"] }],
+          ["tok-fretes", { customers: [] }],
+        ]) {
+          const denied = await api.callApi("/v1/workspace/mutations", {
+            method: "POST",
+            token,
+            body: { expectedRevision: rev, changes: deniedChanges },
+          });
+          assert.equal(denied.status, 403, `${token} -> ${Object.keys(deniedChanges)[0]}`);
+        }
+
+        // Não-administrador com configuracoes: true é bloqueado em PUT /v1/profiles (403)
+        const nonAdminProfiles = await api.callApi("/v1/profiles", {
+          method: "PUT",
+          token: "tok-config",
+          body: {
+            expectedRevision: rev,
+            profiles: [{ user: tokens.get("tok-config").id, role: "Administrador" }],
+          },
+        });
+        assert.equal(nonAdminProfiles.status, 403);
+
+        // Administrador atualiza perfil via PUT /v1/profiles e sofre bloqueio 422 ao tentar se rebaixar
+        const adminUpdate = await api.callApi("/v1/profiles", {
+          method: "PUT",
+          token: "tok-admin",
+          body: {
+            expectedRevision: rev,
+            profiles: [
+              {
+                user: tokens.get("tok-leitor").id,
+                name: "Painel Atualizado",
+                role: "Painel",
+                permissions: { dashboard: true, relatorios: true },
+              },
+            ],
+          },
+        });
+        assert.equal(adminUpdate.status, 200);
+        assert.equal(adminUpdate.body.data.revision, rev + 1);
+
+        const selfDemote = await api.callApi("/v1/profiles", {
+          method: "PUT",
+          token: "tok-admin",
+          body: {
+            expectedRevision: adminUpdate.body.data.revision,
+            profiles: [
+              {
+                user: tokens.get("tok-admin").id,
+                role: "Usuario",
+                permissions: { dashboard: true },
+              },
+            ],
+          },
+        });
+        assert.equal(selfDemote.status, 422);
+      },
+    );
+
+    await t.test(
+      "persistência relacional em cimento_core, delta incremental e paridade 100% com regras e relatórios da main",
+      async () => {
+        // Simula o ciclo completo da aplicação frontend sobre a API padronizada
+        const initialLoad = await api.callApi("/v1/workspace", { token: "tok-admin" });
+        assert.equal(initialLoad.status, 200);
+        let revision = initialLoad.body.data.revision;
+
+        const browser = await loadApplication();
+        Object.assign(browser.state, structuredClone(initialLoad.body.data.state));
+        const { initializeLocalState } = await browser.load("shared/state.js");
+        initializeLocalState({ useCache: false, seedDefaults: false });
+
+        const { captureChanges, buildWritePayload } = await browser.load("shared/change-set.js");
+        const { upsertCustomer } = await browser.load("clientes/cadastro.js");
+        const { buildStandardOrderItems, nextOrderId } = await browser.load("pedidos/regras.js");
+        const { postPreparedOrder } = await browser.load("pedidos/emissao.js");
+        const { receiveReceivableValue } = await browser.load("financeiro/regras.js");
+        const { calculateStockBalances } = await browser.load("estoque/saldos.js");
+        const reports = await browser.load("relatorios/consultas.js");
+
+        let baseline = Object.fromEntries(
+          Object.entries(browser.state).map(([k, v]) => [k, JSON.stringify(v)]),
+        );
+
+        async function flushThroughApi(actorToken) {
+          const { changes, serialized } = captureChanges(browser.state, baseline);
+          const writePayload = buildWritePayload(changes, baseline);
+          const res = await api.callApi("/v1/workspace/mutations", {
+            method: "POST",
+            token: actorToken,
+            body: {
+              expectedRevision: revision,
+              changes: writePayload,
+            },
+          });
+          assert.equal(res.status, 200, JSON.stringify(res.body));
+          revision = res.body.data.revision;
+          Object.assign(baseline, serialized);
+          return res.body.data;
+        }
+
+        // 1. Perfil clientes cadastra novo cliente com cidade nova e histórico de preços
+        const newCustomer = upsertCustomer({
+          document: "98.765.432/0001-10",
+          name: "Depósito São João",
+          city: "Divinópolis",
+          uf: "MG",
+          address: "Rua Goiás, 500, Divinópolis / MG",
+          phone: "3732221111",
+          salesperson: "Edson",
+          payment: "Pix",
+          paymentTerm: "14/28",
+          lastPrices: { "cp-ii-50": 39.0 },
+        });
+        await flushThroughApi("tok-clientes");
+
+        // Verifica gravação relacional normalizada em cimento_core.clientes e cliente_ultimos_precos
+        const dbCustomer = (
+          await db.admin.query(
+            "select c.id, c.documento, c.nome, cp.ultimo_preco from cimento_core.clientes c join cimento_core.cliente_ultimos_precos cp on cp.cliente_id = c.id where c.documento = '98765432000110'",
+          )
+        ).rows[0];
+        assert.ok(dbCustomer);
+        assert.equal(dbCustomer.nome, newCustomer.name);
+        assert.equal(Number(dbCustomer.ultimo_preco), 39);
+
+        // 2. Perfil pedidos emite pedido multi-item entregue (baixa estoque) + pedido em Lavras
+        const prod1 = browser.state.stock.find((p) => p.id === "cp-ii-50");
+        const prod2 = browser.state.stock.find((p) => p.id === "cp-v-40");
+        const multiItems = [
+          ...buildStandardOrderItems(prod1, 20, 39, "Divinopolis"),
+          {
+            productId: prod2.id,
+            product: prod2.product,
+            qty: 10,
+            price: 42,
+            value: 420,
+            stockLocation: "Arcos",
+          },
+        ];
+        const order1Id = nextOrderId("PV");
+        const order1 = {
+          id: order1Id,
+          customerDoc: newCustomer.document,
+          customer: newCustomer.name,
+          address: newCustomer.address,
+          phone: newCustomer.phone,
+          productId: prod1.id,
+          product: `${prod1.product} 20 / ${prod2.product} 10`,
+          qty: 30,
+          price: 40,
+          value: 20 * 39 + 10 * 42,
+          date: "2026-12-15",
+          payment: "Pix",
+          paymentTerm: "14/28",
+          salesperson: "Edson",
+          freightType: "entrega",
+          pickupOrder: false,
+          status: "Aberto",
+          deliveryStatus: "Pedido",
+          stockPosted: false,
+          stockLocation: "Divinopolis",
+          directLoad: false,
+          items: multiItems,
+          sellerUser: "u-pedidos",
+          sellerName: "Vendedor",
+          sellerRole: "Vendas",
+        };
+        postPreparedOrder(order1, {
+          product: prod1,
+          stockQtyBeforeOrder: prod1.locations.Divinopolis,
+        });
+        // Confirma entrega do pedido (regra da main: deliveryStatus = Entregue + stockPosted = true)
+        order1.deliveryStatus = "Entregue";
+        order1.stockPosted = true;
+
+        // Segundo pedido em Lavras para validar frete e média ponderada
+        const lavrasCustomer = browser.state.customers.find(
+          (c) => c.document === "12345678000199",
+        );
+        const order2Id = nextOrderId("PV");
+        const order2Items = buildStandardOrderItems(prod1, 15, 38, "Divinopolis");
+        const order2 = {
+          id: order2Id,
+          customerDoc: lavrasCustomer.document,
+          customer: lavrasCustomer.name,
+          address: lavrasCustomer.address,
+          phone: lavrasCustomer.phone,
+          productId: prod1.id,
+          product: prod1.product,
+          qty: 15,
+          price: 38,
+          value: 15 * 38,
+          date: "2026-12-15",
+          payment: "Boleto",
+          paymentTerm: "28",
+          salesperson: "Edmilson",
+          freightType: "entrega",
+          pickupOrder: false,
+          status: "Aberto",
+          deliveryStatus: "Pedido",
+          stockPosted: false,
+          stockLocation: "Divinopolis",
+          directLoad: false,
+          items: order2Items,
+        };
+        postPreparedOrder(order2, {
+          product: prod1,
+          stockQtyBeforeOrder: prod1.locations.Divinopolis,
+        });
+        await flushThroughApi("tok-pedidos");
+
+        // 3. Perfil financeiro registra baixa da primeira parcela de order1 (atualiza receivables + financialAccounts)
+        const firstInstallment = browser.state.receivables.find(
+          (r) => r.origin === order1Id && r.installment === "1/2",
+        );
+        assert.ok(firstInstallment);
+        assert.equal(
+          receiveReceivableValue(firstInstallment, firstInstallment.value, "2026-12-15"),
+          true,
+        );
+        const revBeforeFinance = revision;
+        await flushThroughApi("tok-financeiro");
+
+        // 4. Consulta incremental (?knownRevision=) traz apenas as chaves alteradas na última revisão
+        const unchangedCheck = await api.callApi(
+          `/v1/workspace?knownRevision=${revision}`,
+          { token: "tok-leitor" },
+        );
+        assert.equal(unchangedCheck.status, 200);
+        assert.equal(unchangedCheck.body.data.unchanged, true);
+
+        const deltaLoad = await api.callApi(
+          `/v1/workspace?knownRevision=${revBeforeFinance}`,
+          { token: "tok-leitor" },
+        );
+        assert.equal(deltaLoad.status, 200);
+        assert.equal(deltaLoad.body.data.partial, true);
+        assert.ok(Array.isArray(deltaLoad.body.data.state.receivables));
+        assert.ok(Array.isArray(deltaLoad.body.data.state.financialAccounts));
+        assert.equal(deltaLoad.body.data.state.orders, undefined);
+
+        // 5. Carga completa a partir de cimento_core reconstrói 100% do estado sem perda de paridade
+        const fullReload = await api.callApi("/v1/workspace", { token: "tok-admin" });
+        assert.equal(fullReload.status, 200);
+        const reloadedOrder1 = fullReload.body.data.state.orders.find(
+          (o) => o.id === order1Id,
+        );
+        assert.ok(reloadedOrder1);
+        assert.equal(reloadedOrder1.items.length, 2);
+        assert.equal(reloadedOrder1.deliveryStatus, "Entregue");
+        assert.equal(reloadedOrder1.stockPosted, true);
+        assert.equal(reloadedOrder1.value, 1200);
+
+        // 6. Oráculo de integridade relacional (20 domínios + saldos por unidade) permanece 100% íntegro
+        const integrity = (
+          await db.admin.query(
+            "select cimento_core.validar_integridade_migracao('cimento_app', null) as report",
+          )
+        ).rows[0].report;
+        assert.equal(integrity.integridade_ok, true, JSON.stringify(integrity));
+        assert.equal(integrity.contagens_ok, true);
+        assert.equal(integrity.estoque_divergencias, 0);
+
+        // 7. Endpoints analíticos/operacionais dedicados batem 100% com os cálculos JS da main
+        const expectedBalances = calculateStockBalances();
+        const apiStock = await api.callApi("/v1/estoque/saldos", {
+          token: "tok-leitor",
+        });
+        assert.equal(apiStock.status, 200);
+        for (const [product, locs] of expectedBalances) {
+          for (const unit of ["Divinopolis", "Arcos"]) {
+            const row = apiStock.body.data.items.find(
+              (r) => r.codigo_legado === product.id && r.unidade_codigo === unit,
+            );
+            assert.ok(row, `${product.id}/${unit}`);
+            assert.equal(Number(row.quantidade), locs[unit]);
+          }
+        }
+        // Cimento CP II 50kg em Divinópolis: 200 iniciais - 20 entregues (order1) - 0 não entregues (order2) = 180
+        const divCp2 = apiStock.body.data.items.find(
+          (r) => r.codigo_legado === "cp-ii-50" && r.unidade_codigo === "Divinopolis",
+        );
+        assert.equal(Number(divCp2.quantidade), 180);
+        // Cimento CP V 40kg em Arcos: 80 iniciais - 10 entregues (order1) = 70 (< min 100 -> abaixo_minimo: true)
+        const arcCp5 = apiStock.body.data.items.find(
+          (r) => r.codigo_legado === "cp-v-40" && r.unidade_codigo === "Arcos",
+        );
+        assert.equal(Number(arcCp5.quantidade), 70);
+        assert.equal(arcCp5.abaixo_minimo, true);
+
+        const jsOrdersReport = reports.projectReportOrders(browser.state.orders);
+        const apiOrdersReport = await api.callApi("/v1/relatorios/pedidos", {
+          token: "tok-leitor",
+        });
+        assert.equal(apiOrdersReport.status, 200);
+        assert.equal(apiOrdersReport.body.data.items.length, jsOrdersReport.length);
+
+        const jsWeighted = reports.weightedAverageSummaryRows(
+          reports.weightedAverageRows(browser.state.orders),
+        );
+        const apiWeighted = await api.callApi(
+          "/v1/relatorios/media-ponderada-vendas?cidade=Lavras",
+          { token: "tok-leitor" },
+        );
+        assert.equal(apiWeighted.status, 200);
+        assert.equal(apiWeighted.body.data.items.length, 1);
+        const lavrasExpected = jsWeighted.find(
+          (r) => r.city.toLowerCase() === "lavras",
+        );
+        assert.equal(
+          Number(apiWeighted.body.data.items[0].media_ponderada),
+          Number(lavrasExpected.average.toFixed(4)),
+        );
+        assert.equal(
+          Number(apiWeighted.body.data.items[0].frete),
+          lavrasExpected.freight,
+        );
+
+        const apiReceivables = await api.callApi(
+          "/v1/financeiro/recebiveis-resumo?status=Aberto",
+          { token: "tok-leitor" },
+        );
+        assert.equal(apiReceivables.status, 200);
+        assert.equal(apiReceivables.body.data.items.length, 2);
+      },
+    );
+
+    await t.test(
+      "concorrência simultânea (409 REVISION_CONFLICT) e idempotência (Idempotency-Key) sob conexões paralelas",
+      async () => {
+        const current = await api.callApi("/v1/workspace", { token: "tok-config" });
+        assert.equal(current.status, 200);
+        const baseRevision = current.body.data.revision;
+
+        // Duas requisições simultâneas com a mesma expectedRevision: exatamente 1 vence (200) e 1 recebe 409
+        const [resA, resB] = await Promise.all([
+          api.callApi("/v1/workspace/mutations", {
+            method: "POST",
+            token: "tok-config",
+            headers: { "Idempotency-Key": "idem-concurrent-a" },
+            body: {
+              expectedRevision: baseRevision,
+              changes: { drivers: ["Marcos", "Motorista Sessão A"] },
+            },
+          }),
+          api.callApi("/v1/workspace/mutations", {
+            method: "POST",
+            token: "tok-config",
+            headers: { "Idempotency-Key": "idem-concurrent-b" },
+            body: {
+              expectedRevision: baseRevision,
+              changes: { drivers: ["Marcos", "Motorista Sessão B"] },
+            },
+          }),
+        ]);
+
+        const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+        assert.deepEqual(statuses, [200, 409]);
+
+        const winner = resA.status === 200 ? resA : resB;
+        const loser = resA.status === 409 ? resA : resB;
+        const winnerKey = resA.status === 200 ? "idem-concurrent-a" : "idem-concurrent-b";
+        const winnerDrivers =
+          resA.status === 200
+            ? ["Marcos", "Motorista Sessão A"]
+            : ["Marcos", "Motorista Sessão B"];
+
+        assert.equal(winner.body.data.revision, baseRevision + 1);
+        assert.equal(winner.body.data.idempotentReplay, false);
+        assert.equal(loser.body.error.code, "REVISION_CONFLICT");
+        assert.equal(loser.body.error.sqlState, "40001");
+
+        // Replay de rede com a mesma Idempotency-Key e mesmo payload devolve 200 sem avançar revisão
+        const replay = await api.callApi("/v1/workspace/mutations", {
+          method: "POST",
+          token: "tok-config",
+          headers: { "Idempotency-Key": winnerKey },
+          body: {
+            expectedRevision: baseRevision,
+            changes: { drivers: winnerDrivers },
+          },
+        });
+        assert.equal(replay.status, 200);
+        assert.equal(replay.body.data.idempotentReplay, true);
+        assert.equal(replay.body.data.revision, baseRevision + 1);
+
+        // Reuso indevido da mesma Idempotency-Key com payload distinto é bloqueado com 409 DUPLICATE_CONFLICT
+        const mismatchedReplay = await api.callApi("/v1/workspace/mutations", {
+          method: "POST",
+          token: "tok-config",
+          headers: { "Idempotency-Key": winnerKey },
+          body: {
+            expectedRevision: baseRevision + 1,
+            changes: { drivers: ["Outro Payload"] },
+          },
+        });
+        assert.equal(mismatchedReplay.status, 409);
+        assert.equal(mismatchedReplay.body.error.code, "DUPLICATE_CONFLICT");
+        assert.equal(mismatchedReplay.body.error.sqlState, "23505");
+
+        const reloaded = await api.callApi("/v1/workspace", { token: "tok-config" });
+        assert.equal(reloaded.body.data.revision, baseRevision + 1);
+        assert.deepEqual(reloaded.body.data.state.drivers, winnerDrivers);
+      },
+    );
+
+    await t.test(
+      "carga direta vinculada a NF-e, alocações 1:N, exclusão de pedido e tombstones mantêm integridade relacional em cimento_core",
+      async () => {
+        const snapshot = await api.callApi("/v1/workspace", { token: "tok-admin" });
+        assert.equal(snapshot.status, 200);
+        let revision = snapshot.body.data.revision;
+
+        const browser = await loadApplication();
+        Object.assign(browser.state, structuredClone(snapshot.body.data.state));
+        const { initializeLocalState } = await browser.load("shared/state.js");
+        initializeLocalState({ useCache: false, seedDefaults: false });
+
+        const { captureChanges, buildWritePayload } = await browser.load("shared/change-set.js");
+        const { postPreparedOrder } = await browser.load("pedidos/emissao.js");
+        const { deletePreparedOrder } = await browser.load("pedidos/edicao.js");
+        const { nextOrderId } = await browser.load("pedidos/regras.js");
+
+        let baseline = Object.fromEntries(
+          Object.entries(browser.state).map(([k, v]) => [k, JSON.stringify(v)]),
+        );
+
+        // Registra nota fiscal XML e entrada sem unidade (pendente de distribuição em carga direta)
+        browser.state.notes.unshift({
+          number: "NF-9001",
+          supplier: "Nacional",
+          issue: "2026-12-15",
+          ovNumber: "OV-77",
+          factoryOrder: "OV-77",
+          loadedBy: "Marcos",
+          location: "Divinopolis",
+          items: 1,
+          status: "Importada",
+          observation: "Carga direta fábrica",
+          linkedOrderIds: [],
+          linkedOrderId: "",
+        });
+        const directEntry = {
+          id: "ENT-DIR-9001",
+          productId: "cp-ii-50",
+          product: "Cimento CP II 50kg",
+          date: "2026-12-15",
+          quantity: 120,
+          location: "",
+          invoice: "NF-9001",
+          supplier: "Nacional",
+          ovNumber: "OV-77",
+          factoryOrder: "OV-77",
+          loadedBy: "Marcos",
+          distributionStarted: false,
+          allocations: [],
+        };
+        browser.state.stockEntries.unshift(directEntry);
+
+        const customer = browser.state.customers[0];
+        const prod = browser.state.stock.find((p) => p.id === "cp-ii-50");
+        const directOrderId = nextOrderId("PVN");
+        const directOrder = {
+          id: directOrderId,
+          customerDoc: customer.document,
+          customer: customer.name,
+          address: customer.address,
+          phone: customer.phone,
+          productId: prod.id,
+          product: prod.product,
+          qty: 120,
+          price: 36.5,
+          value: 120 * 36.5,
+          date: "2026-12-15",
+          payment: "Boleto",
+          paymentTerm: "28",
+          salesperson: "Edmilson",
+          freightType: "entrega",
+          pickupOrder: false,
+          status: "Aberto",
+          deliveryStatus: "Entregue",
+          stockPosted: true,
+          driver: "Marcos",
+          deliveryForecast: "2026-12-15",
+          stockLocation: "Divinopolis",
+          directLoad: true,
+          sourceEntryId: directEntry.id,
+          sourceInvoice: "NF-9001",
+          sourceFactoryOrder: "OV-77",
+          distributionPending: false,
+          distributionComplete: true,
+          items: [
+            {
+              productId: prod.id,
+              product: prod.product,
+              qty: 120,
+              price: 36.5,
+              value: 4380,
+              stockLocation: "Divinopolis",
+              sourceEntryId: directEntry.id,
+              sourceInvoice: "NF-9001",
+              sourceFactoryOrder: "OV-77",
+            },
+          ],
+        };
+        postPreparedOrder(directOrder, {
+          product: prod,
+          stockQtyBeforeOrder: prod.locations.Divinopolis,
+          sourceEntry: directEntry,
+        });
+
+        // Exclui o pedido aberto sem baixa financeira (PV-02) registrando motivo em deletedOrders
+        const openOrder = browser.state.orders.find(
+          (o) => !o.directLoad && o.deliveryStatus === "Pedido",
+        );
+        assert.ok(openOrder);
+        const delResult = deletePreparedOrder(
+          openOrder.id,
+          "Cancelamento solicitado pelo cliente",
+          "Gestora",
+        );
+        assert.equal(delResult.ok, true);
+
+        const { changes } = captureChanges(browser.state, baseline);
+        const saveRes = await api.callApi("/v1/workspace/mutations", {
+          method: "POST",
+          token: "tok-pedidos",
+          body: {
+            expectedRevision: revision,
+            changes: buildWritePayload(changes, baseline),
+          },
+        });
+        assert.equal(saveRes.status, 200);
+
+        // Verifica vínculos relacionais em cimento_core (nota_fiscal_pedidos, alocacoes_entrada e pedidos_excluidos)
+        const linkedCount = Number(
+          (
+            await db.admin.query(
+              "select count(*) from cimento_core.nota_fiscal_pedidos nfp join cimento_core.notas_fiscais nf on nf.id = nfp.nota_fiscal_id join cimento_core.pedidos p on p.id = nfp.pedido_id where nf.numero = 'NF-9001' and p.codigo = $1",
+              [directOrderId],
+            )
+          ).rows[0].count,
+        );
+        assert.equal(linkedCount, 1);
+
+        const allocRow = (
+          await db.admin.query(
+            "select ae.tipo, ae.quantidade, ae.pedido_codigo from cimento_core.alocacoes_entrada ae join cimento_core.entradas_estoque ee on ee.id = ae.entrada_estoque_id where ee.codigo_legado = 'ENT-DIR-9001'",
+          )
+        ).rows[0];
+        assert.equal(allocRow.tipo, "order");
+        assert.equal(Number(allocRow.quantidade), 120);
+        assert.equal(allocRow.pedido_codigo, directOrderId);
+
+        // Carga direta NÃO baixa o estoque físico do galpão (permanece 180 em Divinópolis)
+        const stockAfterDirect = await api.callApi(
+          "/v1/estoque/saldos?unidade=Divinopolis",
+          { token: "tok-leitor" },
+        );
+        const cp2After = stockAfterDirect.body.data.items.find(
+          (r) => r.codigo_legado === "cp-ii-50",
+        );
+        assert.equal(Number(cp2After.quantidade), 180);
+
+        const deletedHistory = (
+          await db.admin.query(
+            "select codigo_pedido, motivo, excluido_por from cimento_core.pedidos_excluidos where codigo_pedido = $1",
+            [openOrder.id],
+          )
+        ).rows[0];
+        assert.equal(deletedHistory.motivo, "Cancelamento solicitado pelo cliente");
+        assert.equal(deletedHistory.excluido_por, "Gestora");
+
+        // Integridade relacional pós-operações permanece 100% aprovada
+        const finalIntegrity = (
+          await db.admin.query(
+            "select cimento_core.validar_integridade_migracao('cimento_app', null) as report",
+          )
+        ).rows[0].report;
+        assert.equal(finalIntegrity.integridade_ok, true, JSON.stringify(finalIntegrity));
+        assert.equal(finalIntegrity.contagens_ok, true);
+        assert.equal(finalIntegrity.estoque_divergencias, 0);
+      },
+    );
+  },
+);
