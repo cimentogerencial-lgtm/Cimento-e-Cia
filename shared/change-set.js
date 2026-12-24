@@ -48,7 +48,7 @@ export function buildWritePayload(
         continue;
       }
       if (
-        partial &&
+        (Array.isArray(partial) ? partial.includes(key) : partial) &&
         ["customers", "orders", "stockEntries", "receivables"].includes(key)
       ) {
         throw new Error(
@@ -86,7 +86,9 @@ function upsertsFor(key, records, previous) {
     return null;
   const identity =
     key === "customers"
-      ? (row) => String(row.document ?? "").replace(/\D/g, "")
+      ? (row) =>
+          String(row.document ?? "").replace(/\D/g, "") ||
+          (row.name ? "nome:" + String(row.name).trim().toLowerCase() : "")
       : (row) => row.id;
   const before = new Map(previous.map((row) => [identity(row), row]));
   if (before.size !== previous.length || [...before.keys()].some((id) => !id))

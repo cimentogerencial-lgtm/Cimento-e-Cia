@@ -89,7 +89,7 @@ export function cityFromOrder(order) {
     : "NAO INFORMADO";
 }
 
-export function nextOrderId(prefix = "PV") {
+export function nextOrderId(prefix = "PV", minimum = 0) {
   const usedOrderIds = state.orders.map((order) => order.id).filter(Boolean);
   const deletedOrderIds = (state.deletedOrders || [])
     .map((record) => record.orderId || record.id)
@@ -113,6 +113,6 @@ export function nextOrderId(prefix = "PV") {
     if (!/^PVN?-\d+$/i.test(id)) return max;
     const number = Number(id.split("-").pop());
     return Number.isFinite(number) ? Math.max(max, number) : max;
-  }, 0);
+  }, minimum);
   return `${prefix}-${String(maxNumber + 1).padStart(2, "0")}`;
 }

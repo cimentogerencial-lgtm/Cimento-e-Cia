@@ -358,7 +358,7 @@ export function bindFinanceEvents() {
     const orderButton = event.target.closest("[data-finance-order]");
     if (orderButton) {
       const id = orderButton.dataset.financeOrder;
-      if (financePage) await forceOpenView("pedidos");
+      if (financePage) await forceOpenView("pedidos", null, { complete: true });
       if (qs("#pedidos").classList.contains("active")) startEditOrder(id);
       return;
     }

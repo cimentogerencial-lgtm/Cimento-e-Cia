@@ -35,3 +35,21 @@ select codigo_legado, pedido_codigo, valor, valor_pago, valor_pago_original,
 from cimento_core.recebiveis
 where valor_pago_original is not null;
 ```
+
+## Login, telas e salvamentos
+
+Aplique as migrations, publique a função com `supabase functions deploy cimento-api --project-ref <referencia>` e depois atualize o frontend. Confira a origem permitida da interface. A função valida o token no Supabase Auth e envia o JWT do usuário ao PostgreSQL. Um GET sem token deve retornar 401. Teste também com uma conta ativa e outra com acesso restrito antes da liberação.
+
+- `GET /v1/modulo` sem chaves devolve sessão, permissões e revisão. A primeira tela autorizada faz sua própria consulta. O painel recebe os dados do dia e os saldos consolidados.
+- A listagem de clientes usa, por exemplo, `GET /v1/modulo?key=customers&limit=50&offset=0`. Pedidos e financeiro usam `orderPage` e `financePage`, com filtros em `search`. As listagens exibem 50 registros por vez.
+- Fluxos com dependências cruzadas ainda podem percorrer todas as páginas de um domínio em lotes de 500, como o cadastro de clientes usado para busca no pedido. O cache usa as versões por domínio. Uma consulta leve a cada 60 segundos verifica a revisão e permite atualizar a tela ativa.
+- `POST /v1/workspace/mutations` recebe a revisão esperada e a chave de idempotência. Clientes, pedidos, entradas e recebíveis aceitam alterações por identificador. Uma operação com várias alterações grava tudo na mesma transação. Outros domínios e algumas exclusões ainda usam coleções. Uma página parcial não deve substituir a coleção inteira.
+- A revisão de escrita ainda é comum à empresa. Em conflito (409), confira o rascunho e os dados atuais antes de reenviar. O GET de workspace continua disponível para compatibilidade.
+
+## Ensaio de 24/12/2026
+
+Com o ZIP de 09/12 preparado e PostgreSQL 17 local, a aplicação levou 95,4 s e a verificação levou 12,3 s. Repetir a mesma origem levou 14,1 s sem duplicação. Esses tempos excluem o preparo do ZIP e a latência de rede do ambiente oficial.
+
+A conferência dos 20 domínios encontrou 3.307 clientes, 4.258 pedidos, 4.964 itens e 5.377 recebíveis. As 110 origens de carga foram vinculadas em `cimento_core.pedido_entradas`. O estoque fechou sem divergência. Os pagamentos de PV-125, PV-268 e PV-303 somam R$ 626,90 acima do nominal. Consulte `cimento_core.divergencias_pagamentos` e valide os comprovantes antes de lançar qualquer crédito. A importação continua marcada como parcial. Os nove perfis importados precisam de vinculação explícita para obter acesso.
+
+Uma edição por tipo, seguida de releitura em transação local revertida, levou 71 ms para cliente, 150 ms para pedido, 83 ms para entrada e 32 ms para recebível. São amostras individuais. Para verificar conflitos entre gravações, repetição de requisições e permissões, rode `npm run test:postgres`. Execute `npm run test:unit` para validar regras e interface com rede simulada.

@@ -418,7 +418,7 @@ test(
 
         async function flushThroughApi(actorToken) {
           const { changes, serialized } = captureChanges(browser.state, baseline);
-          const writePayload = buildWritePayload(changes, baseline);
+          const writePayload = buildWritePayload(changes, baseline, {keyed:true});
           const res = await api.callApi("/v1/workspace/mutations", {
             method: "POST",
             token: actorToken,
@@ -963,6 +963,12 @@ test(
       assert.deepEqual(rows[1],other);
       assert.equal(rows[0].observation,race[0].status===200?"A":"B");
       const dash=(await api.callApi("/v1/modulo?key=dashboard&day=2026-12-01",{token})).body.data;
+      const page=(await api.callApi("/v1/modulo?key=orderPage&limit=1",{token})).body.data;
+      assert.equal(page.orderPage.ids.length,1);
+      assert.equal(page.state.orders[0].id,page.orderPage.ids[0]);
+      assert.ok(page.state.receivables.every(t=>t.origin===page.state.orders[0].id));
+      const prices=await api.callApi("/v1/modulo?key=lastPrice&search="+encodeURIComponent(JSON.stringify({document:"123",product:"teste"})),{token});
+      assert.equal(prices.status,200);
       assert.equal(dash.state.receivables,undefined);
       assert.equal(dash.dashboard.day,"2026-12-01");
       const finance=await api.callApi("/v1/modulo?key=financePage&limit=1",{token});

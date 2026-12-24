@@ -8,7 +8,11 @@ import {
   renderCustomerOptions,
   renderSaleProductOptions,
 } from "../pedidos/formulario.js";
-import { invoiceOrderFilter, renderOrders } from "../pedidos/pedidos.js";
+import {
+  invoiceOrderFilter,
+  renderOrders,
+  orderOptions,
+} from "../pedidos/pedidos.js";
 import { renderCustomers } from "../clientes/clientes.js";
 import {
   renderConfigOrders,
@@ -123,7 +127,12 @@ export function initializeScreens() {
     orders: { invoiceOrderFilter, renderOrders },
   });
   configureNavigation({
-    options: (view) => (view === "financeiro" ? financeOptions() : {}),
+    options: (view) =>
+      view === "financeiro"
+        ? financeOptions()
+        : view === "pedidos"
+          ? orderOptions()
+          : {},
     renderView: renderActiveView,
     renderCommon: renderCommonFastParts,
   });

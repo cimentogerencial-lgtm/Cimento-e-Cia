@@ -1,3 +1,4 @@
+import { forceOpenView } from "../shared/navigation.js";
 import {
   normalizeFreightRatesList,
   freightRateFor,
@@ -352,10 +353,12 @@ export function bindFreightEvents() {
     qs("#freight-driver-filter").value = "";
     renderFreights();
   });
-  qs("#freight-table").addEventListener("click", (event) => {
+  qs("#freight-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-freight-order]");
     if (!button) return;
-    startEditOrder(button.dataset.freightOrder);
+    const id = button.dataset.freightOrder;
+    await forceOpenView("pedidos", null, { complete: true });
+    if (qs("#pedidos").classList.contains("active")) startEditOrder(id);
   });
   qsa("[data-freight-rate-tab]").forEach((button) => {
     button.addEventListener("click", () => {

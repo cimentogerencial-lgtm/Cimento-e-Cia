@@ -17,6 +17,7 @@ let reading = false;
 export let dashboardSummary = null;
 export let customerPage = null;
 export let financePage = null;
+export let orderPage = null;
 
 export async function loadView(view, options = {}) {
   if (!moduleReader || !cloudReady) return !moduleReader;
@@ -41,6 +42,7 @@ export async function loadView(view, options = {}) {
       return false;
     dashboardSummary = result.dashboard;
     financePage = result.finance;
+    orderPage = result.orderPage;
     customerPage = result.compact
       ? { offset: options.offset || 0, more: result.more.includes("customers") }
       : null;
@@ -197,6 +199,7 @@ export async function initializeSync(authUser) {
       ) {
         drafts.archive(userId, draft);
         showCloudError("Rascunho de outra versão arquivado para revisão.");
+        pollTimer = setInterval(refreshSync, 60000);
         return profile;
       }
     }
@@ -310,7 +313,9 @@ export async function saveStateToCloudNow() {
     payload = structuredClone(
       buildWritePayload(changes, baseline, {
         keyed: Boolean(moduleReader),
-        partial: Boolean(dashboardSummary || customerPage || financePage),
+        partial: orderPage
+          ? ["orders", "receivables"]
+          : Boolean(dashboardSummary || customerPage || financePage),
       }),
     );
   } catch (error) {
@@ -411,7 +416,12 @@ export function stopSync() {
   clearInterval(pollTimer);
   sessionGeneration += 1;
   moduleReader?.clear();
-  activeModule = dashboardSummary = customerPage = financePage = null;
+  activeModule =
+    dashboardSummary =
+    customerPage =
+    financePage =
+    orderPage =
+      null;
   reading = false;
   requestNumber++;
   if (moduleReader) {

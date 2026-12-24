@@ -23,7 +23,10 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
+async function bootInterface(
+  t,
+  { seedRemote, onSave, onExternalFetch, limited = false } = {},
+) {
   const errors = [];
   const root = path.resolve(__dirname, "..");
   const virtualConsole = new VirtualConsole();
@@ -50,9 +53,9 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
     user: "teste",
     authId: "00000000-0000-0000-0000-000000000001",
     name: "Operador teste",
-    administrator: true,
-    role: "Administrador",
-    permissions: {},
+    administrator: !limited,
+    role: limited ? "Usuario" : "Administrador",
+    permissions: limited ? { clientes: true } : {},
   };
   let remote,
     revision = 1,
@@ -117,12 +120,21 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
             profile,
             schema: "cimento_core",
             versions: {},
+            orderPage: target.searchParams.getAll("key").includes("orderPage")
+              ? { max: 51, offset: 0, more: false }
+              : null,
             more: [],
             state: {
               ...Object.fromEntries(
                 target.searchParams
                   .getAll("key")
-                  .filter((key) => key !== "dashboard")
+                  .flatMap((key) =>
+                    key === "orderPage"
+                      ? ["orders", "receivables", "reusableOrderIds"]
+                      : key === "dashboard"
+                        ? []
+                        : [key],
+                  )
                   .map((key) => [key, structuredClone(remote[key])]),
               ),
               usersConfig: [profile],
@@ -216,7 +228,7 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
   );
   await until(() => !window.document.body.classList.contains("login-active"));
   await until(() => !window.document.querySelector("main").inert);
-  assert.equal(app.state.customers.length, 0);
+  if (!limited) assert.equal(app.state.customers.length, 0);
   assert.equal(app.state.receivables.length, 0);
   return {
     app,
@@ -343,8 +355,12 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
   assert.equal(remote.orders[0].value, 20);
   assert.equal(remote.receivables.length, 1);
   assert.equal(remote.stock[0].locations.Divinopolis, 100);
+  assert.equal(remote.orders[0].id, "PV-52");
+  window.document.querySelector('[data-view="estoque"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const directLoad = await app.load("pedidos/carga-direta.js");
   directLoad.createDirectOrderFromEntry("ENT-1");
+  await until(() => !window.document.querySelector("main").inert);
   for (const [name, value] of Object.entries({
     document: "12345678901",
     customer: "CLIENTE TESTE",
@@ -483,6 +499,9 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
   window.document.querySelector('[data-view="pedidos"]').click();
   await until(() => !window.document.querySelector("main").inert);
   const formulario = await app.load("pedidos/formulario.js");
+  await (
+    await app.load("shared/sync.js")
+  ).refreshView("pedidos", { complete: true });
   formulario.startEditOrder("PVN-10");
 
   const sale = window.document.querySelector("#sale-form");
@@ -648,5 +667,13 @@ test("consulta concorrente de CNPJ aborta requisição anterior, deduplica em vo
   assert.equal(lookupBtn.disabled, false);
   assert.equal(lookupBtn.textContent, "Buscar");
   await new Promise(setImmediate);
+  assert.deepEqual(errors, []);
+});
+
+test("login com acesso só a clientes abre a primeira tela autorizada sem buscar pedidos", async (t) => {
+  const { app, window, errors } = await bootInterface(t, { limited: true });
+  assert.equal(window.document.querySelector(".view.active")?.id, "clientes");
+  assert.equal(app.state.orders.length, 0);
+  assert.equal(app.state.customers.length, 1);
   assert.deepEqual(errors, []);
 });

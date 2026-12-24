@@ -1,3 +1,4 @@
+import { readPage } from "../shared/module-data.js";
 import { applyPreparedOrderEdit } from "./edicao.js";
 import { postPreparedOrder } from "./emissao.js";
 import { fetchCnpjData, upsertCustomer } from "../clientes/cadastro.js";
@@ -45,6 +46,7 @@ import { getLoggedUser } from "../shared/session.js";
 import { buildStandardOrderItems, nextOrderId, orderItems } from "./regras.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
+  orderPage,
   saveState,
   saveStateToCloudNow,
   showCloudError,
@@ -205,7 +207,9 @@ export function renderSaleProductOptions() {
   productSelect.innerHTML = state.stock.length
     ? state.stock
         .map((item) => {
-          const balance = syncProductBalanceFromLedger(item);
+          const balance = orderPage
+            ? item.locations
+            : syncProductBalanceFromLedger(item);
           return `<option value="${escapeAttr(item.id)}">${escapeHtml(item.product)} - ${escapeHtml(saleLocation)}: ${formatQty(balance[saleLocation] || 0)}</option>`;
         })
         .join("")
@@ -233,7 +237,9 @@ function saleProductOptionsHtml(selectedId = "") {
   return state.stock.length
     ? state.stock
         .map((item) => {
-          const balance = syncProductBalanceFromLedger(item);
+          const balance = orderPage
+            ? item.locations
+            : syncProductBalanceFromLedger(item);
           const selected = item.id === selectedId ? "selected" : "";
           return `<option value="${item.id}" ${selected}>${escapeHtml(item.product)} - ${saleLocation}: ${formatQty(balance[saleLocation] || 0)}</option>`;
         })
@@ -469,7 +475,9 @@ async function lookupCustomer() {
   showToast("Dados do cliente preenchidos.");
 }
 
+let priceRequest = 0;
 export function applyLastPrice() {
+  const request = ++priceRequest;
   const documentInput = qs("#customer-document");
   const productInput = qs("#sale-product");
   const priceInput = qs('[name="price"]');
@@ -506,6 +514,32 @@ export function applyLastPrice() {
       ? lastOrder.date.split("-").reverse().join("/")
       : "Sem historico";
   updateSaleTotalPreview();
+  if (orderPage && !editingOrderId && documentInput.value && productId) {
+    const document = cleanDocument(documentInput.value);
+    const previous = priceInput.value;
+    const current = orderPage;
+    readPage(["lastPrice"], {
+      search: JSON.stringify({ document, product: productId }),
+    })
+      .then(({ lastPrice: record }) => {
+        if (
+          !record ||
+          current !== orderPage ||
+          request !== priceRequest ||
+          editingOrderId ||
+          productInput.value !== productId ||
+          cleanDocument(documentInput.value) !== document ||
+          priceInput.value !== previous
+        )
+          return;
+        priceInput.value = Number(record.price).toFixed(2);
+        if (priceLabel) priceLabel.textContent = money.format(record.price);
+        if (dateLabel)
+          dateLabel.textContent = record.date.split("-").reverse().join("/");
+        updateSaleTotalPreview();
+      })
+      .catch(() => showToast("Não foi possível verificar o último preço."));
+  }
 }
 
 function directLoadPriceEdits(order) {
@@ -1131,7 +1165,7 @@ async function handleSale(event) {
     }
 
     const customer = commitCustomerSelection();
-    const id = nextOrderId(sourceEntry ? "PVN" : "PV");
+    const id = nextOrderId(sourceEntry ? "PVN" : "PV", orderPage?.max || 0);
     state.reusableOrderIds = (state.reusableOrderIds || []).filter(
       (reusableId) => reusableId !== id,
     );

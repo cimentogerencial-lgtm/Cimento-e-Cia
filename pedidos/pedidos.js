@@ -11,7 +11,12 @@ import {
 import { getLoggedUser } from "../shared/session.js";
 import { startEditOrder } from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow } from "../shared/sync.js";
+import {
+  saveState,
+  saveStateToCloudNow,
+  refreshView,
+  orderPage,
+} from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -42,7 +47,37 @@ export function orderItemsHtml(order) {
     .join("<br>");
 }
 
+export function orderOptions(offset = 0) {
+  if (invoiceOrderFilter.entryId) return { complete: true };
+  return {
+    offset,
+    filters: {
+      inicio: qs("#orders-date-start-filter").value,
+      fim: qs("#orders-date-end-filter").value,
+      status: qs("#orders-finance-filter").value,
+      cliente: qs("#orders-customer-filter").value.trim(),
+    },
+  };
+}
+let pageTimer;
+function requestOrders(offset = 0, delay = 0) {
+  clearTimeout(pageTimer);
+  if (!orderPage) return renderOrders();
+  pageTimer = setTimeout(
+    () => refreshView("pedidos", orderOptions(offset)),
+    delay,
+  );
+}
 export function renderOrders() {
+  const pager = qs("#orders-pagination");
+  if (pager) {
+    pager.hidden = !orderPage;
+    if (orderPage) {
+      qs("#orders-prev").disabled = orderPage.offset === 0;
+      qs("#orders-next").disabled = !orderPage.more;
+      qs("#orders-page").textContent = "Página " + (1 + orderPage.offset / 50);
+    }
+  }
   renderInvoiceDestinationsSummary();
   const filterStartDate = qs("#orders-date-start-filter")?.value || "";
   const filterEndDate = qs("#orders-date-end-filter")?.value || "";
@@ -125,7 +160,9 @@ export function deleteOrder(orderId, reasonValue = "") {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
   if (orderHasFinancialPayment(order.id)) {
-    showToast("Nao e possivel excluir: pedido possui baixa financeira registrada.");
+    showToast(
+      "Nao e possivel excluir: pedido possui baixa financeira registrada.",
+    );
     return;
   }
   if (
@@ -272,10 +309,24 @@ export function initializeOrderDateFilters() {
 }
 
 export function bindOrderEvents() {
-  qs("#orders-date-start-filter").addEventListener("input", renderOrders);
-  qs("#orders-date-end-filter").addEventListener("input", renderOrders);
-  qs("#orders-customer-filter").addEventListener("input", renderOrders);
-  qs("#orders-finance-filter").addEventListener("change", renderOrders);
+  qs("#orders-prev")?.addEventListener("click", () =>
+    requestOrders(Math.max(0, orderPage.offset - 50)),
+  );
+  qs("#orders-next")?.addEventListener("click", () =>
+    requestOrders(orderPage.offset + 50),
+  );
+  qs("#orders-date-start-filter").addEventListener("input", () =>
+    requestOrders(0, 280),
+  );
+  qs("#orders-date-end-filter").addEventListener("input", () =>
+    requestOrders(0, 280),
+  );
+  qs("#orders-customer-filter").addEventListener("input", () =>
+    requestOrders(0, 280),
+  );
+  qs("#orders-finance-filter").addEventListener("change", () =>
+    requestOrders(),
+  );
   qs("#clear-orders-filter").addEventListener("click", () => {
     invoiceOrderFilter.orderIds = [];
     invoiceOrderFilter.entryId = "";
@@ -283,9 +334,9 @@ export function bindOrderEvents() {
     qs("#orders-date-end-filter").value = "";
     qs("#orders-customer-filter").value = "";
     qs("#orders-finance-filter").value = "";
-    renderOrders();
+    requestOrders();
   });
-  qs("#orders-table").addEventListener("click", (event) => {
+  qs("#orders-table").addEventListener("click", async (event) => {
     const button = event.target.closest("[data-print-order]");
     if (button) {
       printOrder(button.dataset.printOrder);
@@ -293,7 +344,9 @@ export function bindOrderEvents() {
     }
     const editButton = event.target.closest("[data-edit-order]");
     if (editButton) {
-      startEditOrder(editButton.dataset.editOrder);
+      const id = editButton.dataset.editOrder;
+      if (!orderPage || (await refreshView("pedidos", { complete: true })))
+        startEditOrder(id);
       return;
     }
   });

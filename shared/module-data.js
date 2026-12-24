@@ -46,7 +46,24 @@ export function createModuleReader(fetchPage = readPage) {
   const cache = new Map();
   async function read(view, options = {}, current = () => true) {
     if (!Object.hasOwn(domains, view)) throw new Error("Tela desconhecida.");
+    if (view === "dashboard") {
+      const result = await fetchPage(["dashboard"], { day: options.day });
+      return current() ? result : null;
+    }
     const keys = [...new Set(domains[view].split(" "))];
+    const sales = view === "pedidos" && !options.complete;
+    if (sales) {
+      keys.splice(
+        0,
+        keys.length,
+        ...cadastros.split(" "),
+        "customers",
+        "deletedCustomerKeys",
+        "stock",
+        "stockLockDate",
+        "orderPage",
+      );
+    }
     if (view === "clientes" && options.complete)
       keys.push("orders", "receivables");
     const compact =
@@ -54,10 +71,15 @@ export function createModuleReader(fetchPage = readPage) {
     const first = await fetchPage([], {});
     if (!current()) return null;
     const data = { ...first.state };
+    // Edições de pedidos e entradas também podem alterar o saldo projetado.
+    const versionOf = (key) =>
+      key === "stock"
+        ? first.revision
+        : (first.versions?.[key] ?? first.revision);
     const missing = [];
     for (const key of keys) {
       const cached = cache.get(key);
-      const version = first.versions?.[key] ?? first.revision;
+      const version = versionOf(key);
       if (
         cached &&
         cached.version === version &&
@@ -70,13 +92,15 @@ export function createModuleReader(fetchPage = readPage) {
     const partial = [];
     let panel = null;
     let finance = null;
+    let orderPage = null;
     const batch = async (group, offset = 0) => {
+      const isOrders = group.includes("orderPage");
       const result = await fetchPage(group, {
-        limit: compact || view === "financeiro" ? 50 : 500,
+        limit: compact || isOrders || view === "financeiro" ? 50 : 500,
         offset,
         day: view === "dashboard" ? options.day : undefined,
         search:
-          view === "financeiro"
+          view === "financeiro" || isOrders
             ? JSON.stringify(options.filters || {})
             : compact
               ? options.search
@@ -87,6 +111,7 @@ export function createModuleReader(fetchPage = readPage) {
         throw new Error(
           "A base mudou durante a leitura. Abra a tela novamente.",
         );
+      if (result.orderPage) orderPage = result.orderPage;
       if (result.dashboard) panel = result.dashboard;
       if (result.finance) finance = result.finance;
       for (const [key, rows] of Object.entries(result.state)) {
@@ -97,6 +122,11 @@ export function createModuleReader(fetchPage = readPage) {
       if (compact) partial.push(...result.more);
       else if (result.more.length) await batch(result.more, offset + 500);
     };
+    if (sales) {
+      missing.splice(missing.indexOf("orderPage"), 1);
+      await batch(["orderPage"], options.offset || 0);
+      if (!current()) return null;
+    }
     if (missing.length)
       await batch(
         missing,
@@ -107,13 +137,14 @@ export function createModuleReader(fetchPage = readPage) {
       for (const key of missing)
         cache.set(key, {
           rows: data[key],
-          version: first.versions?.[key] ?? first.revision,
+          version: versionOf(key),
         });
     }
     return {
       ...first,
       state: structuredClone(data),
       dashboard: panel,
+      orderPage,
       finance,
       more: partial,
       compact,

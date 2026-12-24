@@ -12,7 +12,7 @@ import {
   restoreSession,
   onSessionEnded,
 } from "../shared/supabase-client.js";
-import { applyUserPermissions, forceOpenView } from "../shared/navigation.js";
+import { applyUserPermissions } from "../shared/navigation.js";
 import { users } from "../shared/users.js";
 import { getLoggedUser, setLoggedUser } from "../shared/session.js";
 
@@ -29,10 +29,7 @@ function showSystem(profile, initial = false) {
   setLoggedUser(profile);
   document.body.classList.remove("login-active");
   qs("#current-user").textContent = profile.name;
-  const active = qs(".nav-item.active");
-  applyUserPermissions(profile);
-  if (initial && active && !active.hidden)
-    void forceOpenView(active.dataset.view, active);
+  applyUserPermissions(profile, initial);
 }
 
 export function refreshCurrentUserLabel() {

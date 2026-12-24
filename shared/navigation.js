@@ -16,7 +16,11 @@ export function configureNavigation({ renderView, renderCommon, options }) {
 let activeViewId = "dashboard";
 
 let navigationRequest = 0;
-export async function forceOpenView(viewId, sourceButton = null) {
+export async function forceOpenView(
+  viewId,
+  sourceButton = null,
+  options = null,
+) {
   const view = qs(`#${viewId}`);
   if (!view) return;
   const user = getLoggedUser();
@@ -35,7 +39,7 @@ export async function forceOpenView(viewId, sourceButton = null) {
         viewId,
         viewId === "dashboard"
           ? { day: qs("#daily-load-date")?.value }
-          : getOptions(viewId),
+          : (options ?? getOptions(viewId)),
       );
     } finally {
       if (current === navigationRequest && main) {
@@ -70,20 +74,19 @@ function canAccessView(user, viewId) {
   return userPermissions(user)[viewId] !== false;
 }
 
-export function applyUserPermissions(user) {
+export function applyUserPermissions(user, initial = false) {
   const permissions = userPermissions(user);
   qsa(".nav-item").forEach((button) => {
     button.hidden = permissions[button.dataset.view] === false;
   });
   const activeButton = qs(".nav-item.active");
-  if (activeButton && activeButton.hidden) {
+  if (initial || activeButton?.hidden) {
     const nextButton = qsa(".nav-item").find((button) => !button.hidden);
-    if (nextButton) nextButton.click();
-    else {
-      qsa(".nav-item").forEach((item) => item.classList.remove("active"));
-      qsa(".view").forEach((item) => item.classList.remove("active"));
-      activeViewId = "";
-    }
+    // Remover a tela anterior antes da requisição evita mostrar dados
+    // de outra sessão ou reabrir a mesma tela ao atualizar o perfil.
+    qsa(".nav-item, .view").forEach((item) => item.classList.remove("active"));
+    activeViewId = "";
+    if (nextButton) void forceOpenView(nextButton.dataset.view, nextButton);
   }
 }
 
@@ -107,7 +110,13 @@ export function bindNavigationEvents() {
       if (!button) return;
       event.preventDefault();
       event.stopPropagation();
-      forceOpenView(button.dataset.view, button);
+      const target = button.dataset.view;
+      const direct = target === "pedidos" && activeViewId === "estoque";
+      if (!event.isTrusted && activeViewId === target && cloudReady) {
+        renderAll();
+        return;
+      }
+      forceOpenView(target, button, direct ? { complete: true } : null);
     },
     true,
   );
