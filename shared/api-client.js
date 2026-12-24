@@ -25,12 +25,9 @@ export async function checkApiHealth() {
   return apiRequest("/v1/health", { method: "GET" });
 }
 
-export async function loadWorkspace({ knownRevision = null } = {}) {
-  const query =
-    knownRevision !== undefined && knownRevision !== null
-      ? buildQueryString({ knownRevision })
-      : "";
-  return apiRequest(`/v1/workspace${query}`, { method: "GET" });
+// Perfis e revisão apenas. Dados de negócio são lidos sob demanda.
+export async function loadWorkspace() {
+  return apiRequest("/v1/modulo", { method: "GET" });
 }
 
 export async function saveWorkspaceMutations({
@@ -49,7 +46,10 @@ export async function saveWorkspaceMutations({
   });
 }
 
-export async function updateAccessProfiles({ expectedRevision, profiles } = {}) {
+export async function updateAccessProfiles({
+  expectedRevision,
+  profiles,
+} = {}) {
   return apiRequest("/v1/profiles", {
     method: "PUT",
     body: {

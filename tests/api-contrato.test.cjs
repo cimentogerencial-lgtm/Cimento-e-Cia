@@ -565,7 +565,7 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
             }),
         };
       }
-      if (url.endsWith("/functions/v1/cimento-api/v1/workspace")) {
+      if (url.endsWith("/functions/v1/cimento-api/v1/modulo")) {
         workspaceAttempts += 1;
         if (workspaceAttempts === 1) {
           return {

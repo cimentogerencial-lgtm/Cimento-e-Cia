@@ -719,7 +719,8 @@ export function startEditOrder(orderId) {
   qs("#sale-form-title").textContent = `Editar pedido ${order.id}`;
   qs("#sale-edit-tag").textContent = "Editando";
   qs("#sale-submit-btn").textContent = "Salvar alterações";
-  qs('[data-view="pedidos"]').click();
+  if (!qs("#pedidos").classList.contains("active"))
+    qs('[data-view="pedidos"]').click();
   qs("#sale-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -835,7 +836,7 @@ async function handleSale(event) {
       }
       const distributionActive = Boolean(
         distributionDraft.enabled ||
-        sourceEntryGroup.some((entry) => entry.distributionStarted),
+          sourceEntryGroup.some((entry) => entry.distributionStarted),
       );
       const partialWithoutDistribution =
         !distributionActive &&
@@ -1197,7 +1198,7 @@ async function handleSale(event) {
         : 0;
     const hasPendingDirectDistribution = Boolean(
       (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
-      directRemaining > 0.009,
+        directRemaining > 0.009,
     );
     if (isDirectLoad) {
       order.distributionPending = hasPendingDirectDistribution;

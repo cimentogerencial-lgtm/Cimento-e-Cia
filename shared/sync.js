@@ -10,9 +10,66 @@ import { normalizeSearch } from "./format.js";
 import { buildWritePayload, captureChanges } from "./change-set.js";
 import { createDraftStore } from "./drafts.js";
 
+let moduleReader;
+let requestNumber = 0;
+let activeModule = null;
+let reading = false;
+export let dashboardSummary = null;
+export let customerPage = null;
+export let financePage = null;
+
+export async function loadView(view, options = {}) {
+  if (!moduleReader || !cloudReady) return !moduleReader;
+  const generation = sessionGeneration;
+  const token = ++requestNumber;
+  const current = () =>
+    generation === sessionGeneration && token === requestNumber && cloudReady;
+  reading = true;
+  try {
+    if ((pending || saving) && !(await saveStateToCloudNow())) return false;
+    if (!current() || profileSaving) return false;
+    const startVersion = mutationVersion;
+    const result = await moduleReader.read(view, options, current);
+    if (
+      !current() ||
+      !result ||
+      startVersion !== mutationVersion ||
+      pending ||
+      saving ||
+      profileSaving
+    )
+      return false;
+    dashboardSummary = result.dashboard;
+    financePage = result.finance;
+    customerPage = result.compact
+      ? { offset: options.offset || 0, more: result.more.includes("customers") }
+      : null;
+    activeModule = { view, options };
+    applyRemote(result);
+    return true;
+  } catch (error) {
+    if (current()) showCloudError(error.message);
+    return false;
+  } finally {
+    if (current()) reading = false;
+  }
+}
+
+export async function refreshView(view, options = {}) {
+  if (!moduleReader) {
+    renderAll();
+    return true;
+  }
+  if (activeModule?.view !== view) return false;
+  if (!(await loadView(view, options))) return false;
+  renderAll();
+  return true;
+}
+
 let renderAll;
 let initializeLocalState;
-export function configureSync({ render, initializeState }) {
+export function configureSync({ render, initializeState, reader }) {
+  moduleReader = reader;
   renderAll = render;
   initializeLocalState = initializeState;
 }
@@ -45,7 +102,7 @@ export function persistStateLocally() {
   if (!userId || !cloudReady) return false;
   try {
     const { changes } = captureChanges(state, baseline);
-    drafts.write(userId, { revision, changes });
+    drafts.write(userId, { revision, changes, module: activeModule });
     return true;
   } catch {
     return false;
@@ -99,7 +156,8 @@ function applyRemote(result) {
   applyProfiles(result);
   revision = result.revision;
   // Normalização de registros antigos ocorre após a leitura autenticada.
-  initializeLocalState({ useCache: false, seedDefaults: false });
+  if (!moduleReader)
+    initializeLocalState({ useCache: false, seedDefaults: false });
   baseline = Object.fromEntries(
     Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
   );
@@ -130,6 +188,18 @@ export async function initializeSync(authUser) {
     /* Cache inválido não substitui a base. */
   }
   if (draft && draft.revision === revision && draft.changes) {
+    if (moduleReader) {
+      const view = draft.module?.view;
+      if (
+        !view ||
+        !(await loadView(view, draft.module.options)) ||
+        revision !== draft.revision
+      ) {
+        drafts.archive(userId, draft);
+        showCloudError("Rascunho de outra versão arquivado para revisão.");
+        return profile;
+      }
+    }
     Object.assign(state, draft.changes);
     pending = true;
     mutationVersion += 1;
@@ -150,8 +220,8 @@ export async function initializeSync(authUser) {
       "Há alterações locais de uma versão anterior. Uma cópia foi preservada neste navegador para revisão.",
     );
   }
-  pollTimer = setInterval(refreshSync, 15000);
-  renderAll();
+  pollTimer = setInterval(refreshSync, moduleReader ? 60000 : 15000);
+  if (!moduleReader) renderAll();
   return profile;
 }
 
@@ -161,6 +231,7 @@ async function refreshSync() {
     pending ||
     saving ||
     profileSaving ||
+    reading ||
     refreshing ||
     document.hidden
   )
@@ -181,6 +252,13 @@ async function refreshSync() {
       result.unchanged
     )
       return;
+    if (moduleReader) {
+      if (reading) return;
+      applyProfiles(result);
+      if (result.revision !== revision && activeModule && !reading)
+        await refreshView(activeModule.view, activeModule.options);
+      return;
+    }
     applyRemote(result);
     renderAll();
   } catch (error) {
@@ -213,6 +291,7 @@ export async function saveStateToCloudNow() {
     return pending ? saveStateToCloudNow() : true;
   }
   clearTimeout(timer);
+  if (!pending && moduleReader) return true;
   const { changes, serialized } = captureChanges(state, baseline);
   if (!Object.keys(changes).length) {
     pending = false;
@@ -226,9 +305,18 @@ export async function saveStateToCloudNow() {
   const version = mutationVersion;
   const draftUserId = userId;
   // Captura imutável para mudanças feitas enquanto a requisição está em andamento.
-  const payload = JSON.parse(
-    JSON.stringify(buildWritePayload(changes, baseline)),
-  );
+  let payload;
+  try {
+    payload = structuredClone(
+      buildWritePayload(changes, baseline, {
+        keyed: Boolean(moduleReader),
+        partial: Boolean(dashboardSummary || customerPage || financePage),
+      }),
+    );
+  } catch (error) {
+    showCloudError(error.message);
+    return false;
+  }
   const idempotencyKey =
     typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
@@ -246,6 +334,7 @@ export async function saveStateToCloudNow() {
           ? response.revision
           : response;
       revision = next;
+      moduleReader?.clear();
       Object.assign(baseline, serialized);
       pending = version !== mutationVersion;
       if (pending) persistStateLocally();
@@ -321,6 +410,17 @@ export function stopSync() {
   clearTimeout(timer);
   clearInterval(pollTimer);
   sessionGeneration += 1;
+  moduleReader?.clear();
+  activeModule = dashboardSummary = customerPage = financePage = null;
+  reading = false;
+  requestNumber++;
+  if (moduleReader) {
+    for (const key of Object.keys(state)) delete state[key];
+    Object.assign(state, structuredClone(emptyStateTemplate));
+    users.splice(0, users.length);
+    baseline = {};
+    profile = null;
+  }
   refreshing = false;
   profileSaving = false;
   saving = null;

@@ -1,3 +1,4 @@
+import { createModuleReader } from "./shared/module-data.js";
 import { initializeScreens } from "./shared/screens.js";
 import { initializeLocalState } from "./shared/state.js";
 import { configureSync } from "./shared/sync.js";
@@ -72,7 +73,11 @@ async function bootSystem() {
 
 async function start() {
   initializeScreens();
-  configureSync({ render: renderAll, initializeState: initializeLocalState });
+  configureSync({
+    reader: createModuleReader(),
+    render: renderAll,
+    initializeState: initializeLocalState,
+  });
   await loadScreens();
   qs("#startup-screen").remove();
   bindNavigationEvents();

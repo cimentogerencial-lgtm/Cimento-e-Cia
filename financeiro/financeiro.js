@@ -2,7 +2,7 @@ import { receivableBalance, receiveReceivableValue } from "./regras.js";
 import { getLoggedUser } from "../shared/session.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState } from "../shared/sync.js";
+import { saveState, financePage, refreshView } from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -12,7 +12,7 @@ import {
   parseMoneyInput,
   today,
 } from "../shared/format.js";
-import { renderAll } from "../shared/navigation.js";
+import { renderAll, forceOpenView } from "../shared/navigation.js";
 import { renderPaymentMethods } from "../shared/payments.js";
 import { state } from "../shared/store.js";
 
@@ -53,6 +53,32 @@ export function renderFinancialAccounts() {
   `,
     )
     .join("");
+}
+
+export function financeOptions() {
+  const filter = (field) => qs("#finance-filter-" + field)?.value.trim() || "";
+  return {
+    offset: (financeCurrentPage - 1) * financePageSize,
+    filters: {
+      cliente: filter("client"),
+      pedido: filter("order"),
+      vendedor: filter("seller"),
+      pagamento: filter("payment"),
+      status: filter("status"),
+      vencimento: filter("due"),
+      valor: parseMoneyInput(filter("value")) || 0,
+    },
+  };
+}
+
+let financeTimer;
+function fetchFinancePage(delay = 0) {
+  if (!financePage) return renderReceivables();
+  clearTimeout(financeTimer);
+  financeTimer = setTimeout(
+    () => refreshView("financeiro", financeOptions()),
+    delay,
+  );
 }
 
 export function renderReceivables() {
@@ -96,9 +122,12 @@ export function renderReceivables() {
       );
     })
     .sort((a, b) => String(a.due || "").localeCompare(String(b.due || "")));
+  const summary = financePage?.summary;
+  const count = summary?.count ?? receivables.length;
+  if (financePage)
+    financeCurrentPage = 1 + Math.floor(financePage.offset / financePageSize);
   const receivablesCount = qs("#receivables-count");
-  if (receivablesCount)
-    receivablesCount.textContent = `${receivables.length} recebimentos`;
+  if (receivablesCount) receivablesCount.textContent = `${count} recebimentos`;
   const valueTotal = receivables.reduce(
     (sum, item) => sum + Number(item.value || 0),
     0,
@@ -115,23 +144,34 @@ export function renderReceivables() {
     const balance = receivableBalance(item);
     return balance > 0 && item.due && item.due < today ? sum + balance : sum;
   }, 0);
-  const totalPages = Math.max(
-    1,
-    Math.ceil(receivables.length / financePageSize),
-  );
+  const totalPages = Math.max(1, Math.ceil(count / financePageSize));
   financeCurrentPage = Math.min(Math.max(1, financeCurrentPage), totalPages);
   const pageStart = (financeCurrentPage - 1) * financePageSize;
-  const pageRows = receivables.slice(pageStart, pageStart + financePageSize);
-  const pageEnd = receivables.length ? pageStart + pageRows.length : 0;
-  qs("#finance-value-total").textContent = money.format(valueTotal);
-  qs("#finance-paid-total").textContent = money.format(paidTotal);
-  qs("#finance-balance-total").textContent = money.format(balanceTotal);
-  qs("#finance-open").textContent = money.format(balanceTotal);
-  qs("#finance-overdue").textContent = money.format(overdueTotal);
+  const pageRows = financePage
+    ? financePage.ids
+        .map((id) => receivables.find((r) => r.id === id))
+        .filter(Boolean)
+    : receivables.slice(pageStart, pageStart + financePageSize);
+  const pageEnd = count ? pageStart + pageRows.length : 0;
+  qs("#finance-value-total").textContent = money.format(
+    summary?.value ?? valueTotal,
+  );
+  qs("#finance-paid-total").textContent = money.format(
+    summary?.paid ?? paidTotal,
+  );
+  qs("#finance-balance-total").textContent = money.format(
+    summary ? summary.value - summary.paid : balanceTotal,
+  );
+  qs("#finance-open").textContent = money.format(
+    summary ? summary.value - summary.paid : balanceTotal,
+  );
+  qs("#finance-overdue").textContent = money.format(
+    summary?.overdue ?? overdueTotal,
+  );
   const pageInfo = qs("#finance-page-info");
   if (pageInfo)
-    pageInfo.textContent = receivables.length
-      ? `${pageStart + 1} - ${pageEnd} de ${receivables.length} recebimentos`
+    pageInfo.textContent = count
+      ? `${pageStart + 1} - ${pageEnd} de ${count} recebimentos`
       : "0 recebimentos";
   const pageLabel = qs("#finance-page-label");
   if (pageLabel)
@@ -220,6 +260,7 @@ function cancelReceivablePayment(receivableId) {
   if (order) order.status = "Aberto";
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
   showToast("Recebimento cancelado.");
 }
 
@@ -236,6 +277,7 @@ function updateReceivableField(receivableId, field, value) {
   if (order && field === "payment") order.payment = value;
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
 }
 
 function payReceivable(receivableId, requestedAmount = 0, paymentDate = today) {
@@ -262,6 +304,7 @@ function payReceivable(receivableId, requestedAmount = 0, paymentDate = today) {
   }
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
   showToast(
     receivable.status === "Recebido"
       ? "Conta baixada no financeiro."
@@ -280,6 +323,7 @@ function addFinancialAccount(name) {
   });
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
   showToast("Conta financeira adicionada.");
 }
 
@@ -290,6 +334,7 @@ function saveFinancialAccount(accountId, name) {
   account.updatedAt = new Date().toISOString();
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
   showToast("Conta financeira salva.");
 }
 
@@ -304,14 +349,17 @@ function deleteFinancialAccount(accountId) {
   );
   saveState();
   renderAll();
+  if (financePage) fetchFinancePage(150);
   showToast("Conta financeira excluida.");
 }
 
 export function bindFinanceEvents() {
-  qs("#receivables-table").addEventListener("click", (event) => {
+  qs("#receivables-table").addEventListener("click", async (event) => {
     const orderButton = event.target.closest("[data-finance-order]");
     if (orderButton) {
-      startEditOrder(orderButton.dataset.financeOrder);
+      const id = orderButton.dataset.financeOrder;
+      if (financePage) await forceOpenView("pedidos");
+      if (qs("#pedidos").classList.contains("active")) startEditOrder(id);
       return;
     }
     const cancelButton = event.target.closest("[data-receivable-cancel]");
@@ -369,22 +417,22 @@ export function bindFinanceEvents() {
     const field = qs(selector);
     field.addEventListener("input", () => {
       financeCurrentPage = 1;
-      renderReceivables();
+      fetchFinancePage(280);
     });
     field.addEventListener("change", () => {
       financeCurrentPage = 1;
-      renderReceivables();
+      fetchFinancePage(280);
     });
   });
   qs("#finance-prev-page")?.addEventListener("click", () => {
     if (financeCurrentPage > 1) {
       financeCurrentPage -= 1;
-      renderReceivables();
+      fetchFinancePage();
     }
   });
   qs("#finance-next-page")?.addEventListener("click", () => {
     financeCurrentPage += 1;
-    renderReceivables();
+    fetchFinancePage();
   });
   qs("#clear-finance-filter").addEventListener("click", () => {
     [
@@ -399,7 +447,7 @@ export function bindFinanceEvents() {
       qs(selector).value = "";
     });
     financeCurrentPage = 1;
-    renderReceivables();
+    fetchFinancePage();
   });
   qs("#financial-account-form").addEventListener("submit", (event) => {
     event.preventDefault();

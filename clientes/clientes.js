@@ -13,6 +13,9 @@ import {
 import { renderCustomerOptions } from "../pedidos/formulario.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
+  customerPage,
+  refreshView,
+  cloudReady,
   saveState,
   saveStateToCloudNow,
   showCloudError,
@@ -106,7 +109,33 @@ function customerFullAddress(parts = {}) {
     .join(", ");
 }
 
+async function customerList(offset = 0) {
+  if (!cloudReady) return renderCustomers();
+  const city = qs("#customers-city-filter").value.trim();
+  const seller = qs("#customers-seller-filter").value;
+  const search = qs("#customers-search").value.trim();
+  activeCustomerSearch = search;
+  // Filtros derivados de regras de vendedor precisam do catálogo de clientes.
+  await refreshView("clientes", {
+    offset,
+    search,
+    allCustomers: Boolean(seller || city || search),
+  });
+}
+async function loadCustomerDependencies() {
+  return !cloudReady || (await refreshView("clientes", { complete: true }));
+}
 export function renderCustomers() {
+  const pages = qs("#clientes-paginacao");
+  if (pages) {
+    pages.hidden = !customerPage;
+    if (customerPage) {
+      qs("#clientes-anterior").disabled = customerPage.offset === 0;
+      qs("#clientes-proxima").disabled = !customerPage.more;
+      qs("#clientes-pagina").textContent =
+        "Página " + (customerPage.offset / 50 + 1);
+    }
+  }
   const search =
     activeCustomerSearch || qs("#customers-search")?.value.trim() || "";
   const cityFilter = normalizeSearch(qs("#customers-city-filter")?.value || "");
@@ -131,6 +160,8 @@ export function renderCustomers() {
   qs("#customers-count").textContent = hasFilter
     ? `${customers.length} encontrados`
     : `${customers.length} clientes`;
+  if (customerPage)
+    qs("#customers-count").textContent = customers.length + " nesta página";
   const status = qs("#customers-search-status");
   if (status) {
     status.textContent = hasFilter
@@ -204,7 +235,8 @@ function startEditCustomer(documentValue) {
   qs("#customer-form-title").textContent = "Editar cliente";
   qs("#customer-edit-tag").textContent = "Editando";
   qs("#customer-submit-btn").textContent = "Salvar alterações";
-  qs('[data-view="clientes"]').click();
+  if (!qs("#clientes").classList.contains("active"))
+    qs('[data-view="clientes"]').click();
   qs("#customer-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -299,6 +331,7 @@ async function handleCustomerForm(event) {
   if (submitButton) submitButton.disabled = true;
   try {
     const data = new FormData(form);
+    if (!(await loadCustomerDependencies())) return;
     const documentValue = cleanDocument(data.get("document"));
     const name = String(data.get("name")).trim();
     const fantasy = String(data.get("fantasy") || "").trim();
@@ -598,6 +631,7 @@ async function importCustomersFile(event) {
   importingCustomers = true;
   input.disabled = true;
   try {
+    if (!(await loadCustomerDependencies())) return;
     const customers = parseCustomersImport(await file.text(), file.name);
     const replaceCustomers = customerImportMode === "replace";
     if (replaceCustomers && state.customers.length) {
@@ -679,45 +713,56 @@ export function bindCustomerEvents() {
       if ([11, 14].includes(doc.length)) lookupCustomerRegister();
     }),
   );
+  qs("#clientes-anterior")?.addEventListener("click", () =>
+    customerList(Math.max(0, customerPage.offset - 50)),
+  );
+  qs("#clientes-proxima")?.addEventListener("click", () =>
+    customerList(customerPage.offset + 50),
+  );
   qs("#search-customers-btn").addEventListener("click", () => {
     activeCustomerSearch = qs("#customers-search").value.trim();
-    renderCustomers();
+    customerList();
   });
   const renderCustomersDebounced = debounce(() => {
     activeCustomerSearch = qs("#customers-search").value.trim();
-    renderCustomers();
+    customerList();
   }, 700);
   ["#customers-search", "#customers-city-filter"].forEach((selector) => {
     qs(selector).addEventListener("keydown", (event) => {
       if (event.key !== "Enter") return;
       event.preventDefault();
       activeCustomerSearch = qs("#customers-search").value.trim();
-      renderCustomers();
+      customerList();
     });
     qs(selector).addEventListener("input", renderCustomersDebounced);
   });
-  qs("#customers-seller-filter").addEventListener("change", renderCustomers);
+  qs("#customers-seller-filter").addEventListener("change", () =>
+    customerList(),
+  );
   qs("#clear-customers-search").addEventListener("click", () => {
     qs("#customers-search").value = "";
     qs("#customers-city-filter").value = "";
     qs("#customers-seller-filter").value = "";
     activeCustomerSearch = "";
-    renderCustomers();
+    customerList();
   });
   qs("#customers-import-file").addEventListener("change", importCustomersFile);
-  qs("#clear-customers-btn").addEventListener("click", clearCustomers);
+  qs("#clear-customers-btn").addEventListener("click", async () => {
+    if (await loadCustomerDependencies()) clearCustomers();
+  });
   qs("#cancel-edit-customer").addEventListener("click", () => {
     resetCustomerForm();
     showToast("Edicao de cliente cancelada.");
   });
-  qs("#customers-table").addEventListener("click", (event) => {
+  qs("#customers-table").addEventListener("click", async (event) => {
     const editButton = event.target.closest("[data-edit-customer]");
     if (editButton) {
       startEditCustomer(editButton.dataset.editCustomer);
       return;
     }
     const deleteButton = event.target.closest("[data-delete-customer]");
-    if (deleteButton) deleteCustomer(deleteButton.dataset.deleteCustomer);
+    if (deleteButton && (await loadCustomerDependencies()))
+      deleteCustomer(deleteButton.dataset.deleteCustomer);
   });
   qsa("[data-client-tab-button]").forEach((button) => {
     button.addEventListener("click", () =>

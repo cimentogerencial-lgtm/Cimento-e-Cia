@@ -1,24 +1,55 @@
+import { loadView, cloudReady } from "./sync.js";
 import { qs, qsa, showToast } from "./dom.js";
 import { refreshToday } from "./format.js";
 import { permissionsForUser } from "./users.js";
 import { getLoggedUser } from "./session.js";
 
+let getOptions = () => ({});
 let renderActiveView;
 let renderCommonFastParts;
-export function configureNavigation({ renderView, renderCommon }) {
+export function configureNavigation({ renderView, renderCommon, options }) {
+  if (options) getOptions = options;
   renderActiveView = renderView;
   renderCommonFastParts = renderCommon;
 }
 
 let activeViewId = "dashboard";
 
-function forceOpenView(viewId, sourceButton = null) {
+let navigationRequest = 0;
+export async function forceOpenView(viewId, sourceButton = null) {
   const view = qs(`#${viewId}`);
   if (!view) return;
   const user = getLoggedUser();
   if (user && !canAccessView(user, viewId)) {
     showToast("Acesso nao liberado para este usuario.");
     return;
+  }
+  if (cloudReady) {
+    const current = ++navigationRequest;
+    const main = qs("main");
+    main?.setAttribute("aria-busy", "true");
+    if (main) main.inert = true;
+    let loaded;
+    try {
+      loaded = await loadView(
+        viewId,
+        viewId === "dashboard"
+          ? { day: qs("#daily-load-date")?.value }
+          : getOptions(viewId),
+      );
+    } finally {
+      if (current === navigationRequest && main) {
+        main.inert = false;
+        main.removeAttribute("aria-busy");
+      }
+    }
+    if (
+      !loaded ||
+      current !== navigationRequest ||
+      !canAccessView(getLoggedUser(), viewId)
+    )
+      return;
+    renderCommonFastParts();
   }
   const button =
     sourceButton || qs(`.nav-item[data-view="${CSS.escape(viewId)}"]`);

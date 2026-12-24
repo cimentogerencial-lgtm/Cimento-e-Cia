@@ -12,7 +12,7 @@ import {
   restoreSession,
   onSessionEnded,
 } from "../shared/supabase-client.js";
-import { applyUserPermissions } from "../shared/navigation.js";
+import { applyUserPermissions, forceOpenView } from "../shared/navigation.js";
 import { users } from "../shared/users.js";
 import { getLoggedUser, setLoggedUser } from "../shared/session.js";
 
@@ -25,11 +25,14 @@ export function showLogin() {
   qs("#login-user").focus();
 }
 
-function showSystem(profile) {
+function showSystem(profile, initial = false) {
   setLoggedUser(profile);
   document.body.classList.remove("login-active");
   qs("#current-user").textContent = profile.name;
+  const active = qs(".nav-item.active");
   applyUserPermissions(profile);
+  if (initial && active && !active.hidden)
+    void forceOpenView(active.dataset.view, active);
 }
 
 export function refreshCurrentUserLabel() {
@@ -67,7 +70,7 @@ async function handleLogin(event) {
       return;
     }
     const user = await signIn(email, password);
-    showSystem(await initializeSync(user));
+    showSystem(await initializeSync(user), true);
     form.reset();
     showToast("Acesso realizado.");
   } catch (error) {
@@ -126,7 +129,7 @@ export async function initLogin() {
   showLogin();
   try {
     const user = await restoreSession();
-    if (user) showSystem(await initializeSync(user));
+    if (user) showSystem(await initializeSync(user), true);
   } catch (error) {
     stopSync();
     qs("#login-error").textContent = error.message;

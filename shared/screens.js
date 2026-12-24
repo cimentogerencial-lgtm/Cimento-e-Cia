@@ -29,6 +29,7 @@ import {
   renderStockAdjustmentOptions,
 } from "../estoque/movimentacoes.js";
 import {
+  financeOptions,
   renderFinancialAccounts,
   renderReceivables,
 } from "../financeiro/financeiro.js";
@@ -122,6 +123,7 @@ export function initializeScreens() {
     orders: { invoiceOrderFilter, renderOrders },
   });
   configureNavigation({
+    options: (view) => (view === "financeiro" ? financeOptions() : {}),
     renderView: renderActiveView,
     renderCommon: renderCommonFastParts,
   });

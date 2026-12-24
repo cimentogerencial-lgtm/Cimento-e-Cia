@@ -16,7 +16,12 @@ import { stockLocations } from "../estoque/regras.js";
 import { receivableBalance } from "../financeiro/regras.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState } from "../shared/sync.js";
+import {
+  saveState,
+  dashboardSummary,
+  refreshView,
+  cloudReady,
+} from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -39,9 +44,14 @@ export function renderDashboard() {
     return balance > 0 && item.due && item.due < today ? sum + balance : sum;
   }, 0);
 
-  qs("#finance-open").textContent = money.format(openSales);
+  qs("#finance-open").textContent = money.format(
+    dashboardSummary?.open ?? openSales,
+  );
   const financeOverdue = qs("#finance-overdue");
-  if (financeOverdue) financeOverdue.textContent = money.format(overdue);
+  if (financeOverdue)
+    financeOverdue.textContent = money.format(
+      dashboardSummary?.overdue ?? overdue,
+    );
 
   renderDailyLoadBoard();
 }
@@ -365,7 +375,10 @@ function unresolvedLoadDates() {
 function renderDailyLoadAlert(selectedDate) {
   const alert = qs("#daily-load-alert");
   if (!alert) return;
-  const dates = selectedDate === today ? unresolvedLoadDates() : [];
+  const dates =
+    selectedDate === today
+      ? (dashboardSummary?.pendingDates ?? unresolvedLoadDates())
+      : [];
   alert.hidden = !dates.length;
   alert.textContent = dates.length
     ? `CARGA SEM DESTINO: ${dates.map((date) => date.split("-").reverse().join("/")).join(", ")}`
@@ -531,7 +544,14 @@ function moveDailyLoadEntry(entryId, slotIndex) {
 }
 
 export function bindDashboardEvents() {
-  qs("#daily-load-date").addEventListener("input", renderDailyLoadBoard);
+  qs("#daily-load-date").addEventListener("input", async (event) => {
+    const day = event.target.value;
+    if (!cloudReady) return renderDailyLoadBoard();
+    if (!day || !(await refreshView("dashboard", { day }))) {
+      if (event.target.value === day)
+        event.target.value = dashboardSummary?.day ?? today;
+    }
+  });
   qs("#dashboard-lock-date").addEventListener(
     "input",
     renderDashboardLockSettings,

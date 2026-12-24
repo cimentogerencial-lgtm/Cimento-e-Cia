@@ -64,6 +64,7 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
     window,
     document: window.document,
     URL,
+    URLSearchParams,
     CSS: { escape: (value) => String(value) },
     FormData: window.FormData,
     CustomEvent: window.CustomEvent,
@@ -106,7 +107,7 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
           expires_in: 3600,
         });
       if (
-        target.pathname === "/functions/v1/cimento-api/v1/workspace" &&
+        target.pathname === "/functions/v1/cimento-api/v1/modulo" &&
         (!options?.method || options.method === "GET")
       ) {
         return response({
@@ -115,7 +116,17 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
             revision,
             profile,
             schema: "cimento_core",
-            state: { ...structuredClone(remote), usersConfig: [profile] },
+            versions: {},
+            more: [],
+            state: {
+              ...Object.fromEntries(
+                target.searchParams
+                  .getAll("key")
+                  .filter((key) => key !== "dashboard")
+                  .map((key) => [key, structuredClone(remote[key])]),
+              ),
+              usersConfig: [profile],
+            },
           },
           meta: { apiVersion: "v1", requestId: "ui-load" },
         });
@@ -130,7 +141,16 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
       assert.ok(options.headers["Idempotency-Key"]);
       if (onSave) await onSave(params);
       for (const [key, value] of Object.entries(params.changes)) {
-        if (
+        if (value?.upserts) {
+          const property = key === "customers" ? "document" : "id";
+          for (const item of value.upserts) {
+            const idx = remote[key].findIndex(
+              (row) => row[property] === item[property],
+            );
+            if (idx < 0) remote[key].push(item);
+            else remote[key][idx] = item;
+          }
+        } else if (
           value &&
           !Array.isArray(value) &&
           Array.isArray(value.items) &&
@@ -195,6 +215,9 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch } = {}) {
     new window.Event("submit", { bubbles: true, cancelable: true }),
   );
   await until(() => !window.document.body.classList.contains("login-active"));
+  await until(() => !window.document.querySelector("main").inert);
+  assert.equal(app.state.customers.length, 0);
+  assert.equal(app.state.receivables.length, 0);
   return {
     app,
     window,
@@ -215,6 +238,7 @@ test("resposta CNPJ atrasada não substitui seleção local, formulário reinici
   });
   const document = window.document;
   document.querySelector('[data-view="pedidos"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const form = await app.load("pedidos/formulario.js");
   const search = document.querySelector("#customer-search");
   const name = document.querySelector("#customer-name");
@@ -264,6 +288,7 @@ test("edição de cliente cadastrado invalida consulta CNPJ pendente no cadastro
   });
   const document = window.document;
   document.querySelector('[data-view="clientes"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const form = document.querySelector("#customer-form");
   form.elements.document.value = "11222333000181";
   document.querySelector("#lookup-customer-register-btn").click();
@@ -288,6 +313,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
     ".nav-item[data-view]",
   )) {
     button.click();
+    await until(() => !window.document.querySelector("main").inert);
     assert.ok(
       window.document
         .querySelector(`#${button.dataset.view}`)
@@ -295,6 +321,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
     );
   }
   window.document.querySelector('[data-view="pedidos"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const sale = window.document.querySelector("#sale-form");
   for (const [name, value] of Object.entries({
     document: "12345678901",
@@ -333,8 +360,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
   );
   await until(() => getSaves() === 2);
   assert.equal(remote.orders.length, 2);
-  assert.equal(remote.orders[0].directLoad, true);
-  assert.equal(remote.orders[0].value, 1200);
+  assert.equal(remote.orders.find((row) => row.directLoad)?.value, 1200);
   assert.equal(remote.stockEntries[0].allocations[0].qty, 100);
   await new Promise(setImmediate);
   assert.deepEqual(errors, []);
@@ -454,6 +480,8 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
     },
   });
 
+  window.document.querySelector('[data-view="pedidos"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const formulario = await app.load("pedidos/formulario.js");
   formulario.startEditOrder("PVN-10");
 
@@ -516,6 +544,7 @@ test("duplo envio simultâneo no formulário de pedido bloqueia botão e evita d
   });
 
   window.document.querySelector('[data-view="pedidos"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const sale = window.document.querySelector("#sale-form");
   const submitButton = window.document.querySelector("#sale-submit-btn");
   for (const [name, value] of Object.entries({
@@ -577,6 +606,7 @@ test("consulta concorrente de CNPJ aborta requisição anterior, deduplica em vo
   });
 
   window.document.querySelector('[data-view="pedidos"]').click();
+  await until(() => !window.document.querySelector("main").inert);
   const searchInput = window.document.querySelector("#customer-search");
   const nameInput = window.document.querySelector("#customer-name");
   const lookupBtn = window.document.querySelector("#lookup-customer-btn");
