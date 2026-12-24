@@ -16,6 +16,7 @@ import {
 } from "../_shared/payload-validation.mjs";
 
 const ROUTE_METHODS: Record<string, string[]> = {
+  "/v1/modulo": ["GET"],
   "/v1/health": ["GET"],
   "/v1/workspace": ["GET", "PATCH"],
   "/v1/workspace/mutations": ["POST"],
@@ -63,7 +64,8 @@ Deno.serve(async (request: Request) => {
     return jsonErrorResponse({
       status: 500,
       code: "SERVER_MISCONFIGURED",
-      message: "Configuração do servidor indisponível. Contate o administrador.",
+      message:
+        "Configuração do servidor indisponível. Contate o administrador.",
       requestId,
       allowedOrigin,
     });
@@ -196,7 +198,9 @@ Deno.serve(async (request: Request) => {
       };
     }
 
-    const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+    const contentType = String(
+      request.headers.get("content-type") || "",
+    ).toLowerCase();
     if (!contentType.includes("application/json")) {
       return {
         ok: false as const,
@@ -259,6 +263,45 @@ Deno.serve(async (request: Request) => {
 
   // 2. Validação de contrato/payload na entrada e despacho transacional sob RLS
   try {
+    if (route === "/v1/modulo") {
+      const params = parsedUrl.searchParams;
+      const keys = params.getAll("key");
+      const start = Number(params.get("offset") ?? 0);
+      const size = Number(params.get("limit") ?? 50);
+      const day = params.get("day");
+      const search = params.get("search");
+      if (
+        !Number.isSafeInteger(start) ||
+        start < 0 ||
+        start > 2147483647 ||
+        !Number.isInteger(size) ||
+        size < 1 ||
+        size > 500 ||
+        keys.length > 30 ||
+        keys.some((key) => !/^[a-zA-Z]{1,64}$/.test(key)) ||
+        (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) ||
+        (search && search.length > 1024)
+      ) {
+        return jsonErrorResponse({
+          status: 400,
+          code: "INVALID_PAGE",
+          message: "Parâmetros de consulta inválidos.",
+          requestId,
+          allowedOrigin,
+        });
+      }
+      const data = await callSupabase("/rest/v1/rpc/cimento_ler_modulo", {
+        body: {
+          p_chaves: keys,
+          p_inicio: start,
+          p_tamanho: size,
+          p_dia: day || null,
+          p_busca: search || null,
+        },
+      });
+      return jsonSuccessResponse(data, { requestId, allowedOrigin });
+    }
+
     if (route === "/v1/health" && request.method === "GET") {
       const health = await callSupabase("/rest/v1/rpc/cimento_api_health", {
         method: "POST",

@@ -511,6 +511,19 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
             validateDomainRecord(key, record, `changes.${key}[${index}]`, details);
           });
         } else if (isPlainObject(value)) {
+          if ("upserts" in value) {
+            if (!["orders", "customers", "stockEntries", "receivables"].includes(key)
+                || Object.keys(value).length !== 1 || !Array.isArray(value.upserts)
+                || value.upserts.length < 1 || value.upserts.length > 500) {
+              details.push({ field: "changes." + key, code: "INVALID_UPSERT",
+                message: "Lote de registros inválido." });
+            } else {
+              value.upserts.forEach((record, index) => {
+                validateDomainRecord(key, record, "changes." + key + ".upserts[" + index + "]", details);
+              });
+            }
+            continue;
+          }
           const len = value.length;
           const items = value.items;
           if (!Number.isSafeInteger(len) || len < 0 || !Array.isArray(items)) {

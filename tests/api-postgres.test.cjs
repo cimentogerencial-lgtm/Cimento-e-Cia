@@ -49,6 +49,10 @@ async function createRealPostgresApiHarness(db, tokenDirectory) {
         body?.p_expected_revision ?? null,
       ],
     }),
+    cimento_ler_modulo: (body) => ({
+      sql:"select public.cimento_ler_modulo($1,$2,$3,$4,$5) as result",
+      values:[body.p_chaves,body.p_inicio,body.p_tamanho,body.p_dia,body.p_busca],
+    }),
     cimento_api_query: (body) => ({
       sql: "select public.cimento_api_query($1, $2::jsonb) as result",
       values: [
@@ -934,6 +938,40 @@ test(
         assert.equal(res.status,422,JSON.stringify(res.body));
       }
       assert.equal((await load()).revision,revision);
+    });
+    await t.test("Leitura por módulo e edições por chave preservam páginas vizinhas e recusam revisões antigas", async () => {
+      const token = "tok-admin";
+      const session = await api.callApi("/v1/modulo",{token});
+      assert.equal(session.status,200, JSON.stringify(session.body));
+      assert.deepEqual(Object.keys(session.body.data.state),["usersConfig"]);
+      assert.equal((await api.callApi("/v1/modulo?key=orders&limit=501",{token})).status,400);
+      assert.equal((await api.callApi("/v1/modulo?key=orders",{token:"tok-inativo"})).status,403);
+      const first=await api.callApi("/v1/modulo?key=stockEntries&limit=1",{token});
+      const second=await api.callApi("/v1/modulo?key=stockEntries&limit=1&offset=1",{token});
+      assert.ok(first.body.data.more.includes("stockEntries"));
+      const entry=first.body.data.state.stockEntries[0];
+      const other=second.body.data.state.stockEntries[0];
+      assert.notEqual(entry.id, other.id);
+      const mutate=(observation,id)=>api.callApi("/v1/workspace/mutations",{
+        token,method:"POST",headers:{"Idempotency-Key":id},
+        body:{expectedRevision:first.body.data.revision,
+          changes:{stockEntries:{upserts:[{...entry,observation}]}}}
+      });
+      const race=await Promise.all([mutate("A","lote-entrada-001"),mutate("B","lote-entrada-002")]);
+      assert.deepEqual(race.map(r=>r.status).sort(),[200,409],JSON.stringify(race));
+      const rows=(await api.callApi("/v1/modulo?key=stockEntries",{token})).body.data.state.stockEntries;
+      assert.deepEqual(rows[1],other);
+      assert.equal(rows[0].observation,race[0].status===200?"A":"B");
+      const dash=(await api.callApi("/v1/modulo?key=dashboard&day=2026-12-01",{token})).body.data;
+      assert.equal(dash.state.receivables,undefined);
+      assert.equal(dash.dashboard.day,"2026-12-01");
+      const finance=await api.callApi("/v1/modulo?key=financePage&limit=1",{token});
+      assert.equal(finance.status,200,JSON.stringify(finance.body));
+      assert.equal(finance.body.data.finance.ids.length,1);
+      assert.ok(finance.body.data.finance.summary.count>=1);
+      const empty=await api.callApi("/v1/modulo?key=financePage&search="+encodeURIComponent(JSON.stringify({cliente:"inexistente123"})),{token});
+      assert.equal(empty.body.data.finance.summary.count,0);
+      assert.equal(empty.body.data.state.receivables.length,0);
     });
   },
 );
