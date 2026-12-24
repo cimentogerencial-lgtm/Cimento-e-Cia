@@ -24,11 +24,11 @@ npm run check:structure
 - `npm run check:secrets`: auditoria de credenciais no código, com relatório sem os valores encontrados. Use `-- --historico` para incluir versões antigas.
 - `npm run config:public`: gera a configuração pública do Supabase usando somente as variáveis permitidas do ambiente/`.env`.
 
-As dependências npm são exclusivas dos testes. O banco temporário é encerrado e removido ao terminar.
+Os testes e o importador administrativo usam as dependências npm. O banco temporário é encerrado e removido ao terminar.
 
 O [diagnóstico da etapa 1](docs/etapa-1-diagnostico.md) descreve a arquitetura, os ajustes, a validação e os limites atuais. O [inventário de módulos](docs/estrutura-modulos.json) é regenerado por `npm run check:structure`, que rejeita dependências circulares.
 
-O [modelo relacional da etapa 2](docs/etapa-2-modelo-relacional.md) documenta as migrações, consultas, conferências e os cuidados de implantação. O frontend continua usando `cimento_app`; o fechamento da implementação local das etapas 1 e 2 permite iniciar a etapa 3.
+O [guia de carga do Supabase](supabase/README.md) descreve a preparação do ZIP, as migrations e as verificações da base oficial. A aplicação usa a [API relacional](docs/etapa-4-1-api-padronizada.md) e o [controle de acesso](docs/etapa-3-3-auth-rbac.md).
 
 A [etapa 3.1](docs/etapa-3-1-segredos.md) documenta a separação de segredos, a leitura de `.env`, a geração pública e a conferência que descartou a reutilização das senhas históricas nos acessos atuais do projeto.
 

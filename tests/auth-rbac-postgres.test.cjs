@@ -81,7 +81,11 @@ test(
       );
     }
 
-    async function runAs(identity, callback, { role = "authenticated", probeRls = false, commit = false } = {}) {
+    async function runAs(
+      identity,
+      callback,
+      { role = "authenticated", probeRls = false, commit = false } = {},
+    ) {
       const client = await db.connect("cimento-auth-rbac");
       try {
         await client.query("begin");
@@ -90,7 +94,7 @@ test(
             `grant usage on schema cimento_app, cimento_core to ${role}`,
           );
           await client.query(
-            `grant select, insert, update, delete on cimento_app.contas_financeiras, cimento_core.contas_financeiras to ${role}`,
+            `grant select, insert, update, delete on cimento_core.contas_financeiras to ${role}`,
           );
         }
         await client.query(`set local role ${role}`);
@@ -172,7 +176,13 @@ test(
           const loaded = await rpc(client, "cimento_load");
           await assert.rejects(
             rpc(client, "cimento_save_profiles", [
-              [{ user: ids.financeiro, role: "Financeiro", permissions: "all" }],
+              [
+                {
+                  user: ids.financeiro,
+                  role: "Financeiro",
+                  permissions: "all",
+                },
+              ],
               loaded.revision,
             ]),
             /Mapa de permissões inválido/,
@@ -377,7 +387,7 @@ test(
           assert.equal(Number(rev), Number(loaded.revision) + 1);
         });
 
-        // RLS direto sob cimento_api em contas_financeiras (cimento_app e cimento_core)
+        // RLS direto sob cimento_api em contas_financeiras (cimento_core)
         for (const [identity, allowed] of [
           [ids.financeiro, true],
           [ids.configuracoes, true],
@@ -412,7 +422,7 @@ test(
             select p.proname, pg_get_userbyid(p.proowner) as owner
             from pg_proc p join pg_namespace n on n.oid = p.pronamespace
             where n.nspname = 'cimento_app'
-              and p.proname in ('cimento_load','cimento_save','cimento_save_profiles','cimento_is_administrator')
+              and p.proname in ('cimento_api_load','cimento_api_save','cimento_save_profiles','cimento_is_administrator')
             order by p.proname
           `)
         ).rows;

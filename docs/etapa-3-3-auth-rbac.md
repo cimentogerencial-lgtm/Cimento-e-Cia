@@ -8,12 +8,12 @@ Revisar o fluxo de autenticação, expiração/revogação de sessão e autoriza
 
 ## Alterações implementadas
 
-### 1. Banco de dados e RBAC SQL (`supabase/migrations/20261215193000_revisar_auth_perfis_rbac.sql`)
+### 1. Banco de dados e RBAC SQL (`supabase/migrations/20261222004722_acesso_relacional.sql`)
 - **Paridade na identificação de administradores (`cimento_app.is_admin_role`):** normalização com `NFD` + remoção de acentos + `lower` + `btrim`, alinhando o PostgreSQL exatamente ao `isAdministratorRole` de `shared/users.js` (`Gestão`, `Gerência`, `Administrador`, `Admin`, inclusive com espaços ou acentuação).
-- **Sanitização estrita de permissões (`cimento_app.sanitize_permissions`):** aplicada tanto em `cimento_save_profiles` quanto em `cimento_register_member`, rejeitando payloads não-objeto e mantendo exclusivamente os 11 módulos oficiais com valores JSON estritamente booleanos.
+- **Sanitização estrita de permissões (`cimento_app.sanitize_permissions`):** aplicada tanto em `cimento_save_profiles` quanto em `cimento_register_member`, rejeitando payloads não-objeto e mantendo exclusivamente os módulos autorizados com valores JSON estritamente booleanos.
 - **Proteção do ciclo de vida de administradores em `cimento_save_profiles`:** suporte opcional e retrocompatível ao campo booleano `active`, com bloqueio explícito de autodesativação, autorebaixamento e remoção/desativação do último administrador ativo. `cimento_load` continua listando somente membros ativos.
 - **Resolução das duas divergências registradas na Etapa `3.2` (`docs/etapa-3-2-rls.md`):**
-  - `financialAccounts` / `contas_financeiras`: incluído o grupo `financeiro_contas` (`financeiro` ou `configuracoes`, além de administradores) em `cimento_save`, `cimento_app.rls_allowed` e nas políticas de escrita de `cimento_app.contas_financeiras` e `cimento_core.contas_financeiras`. Isso corrige o bloqueio que impedia um perfil com `financeiro: true` (sem `configuracoes`) de salvar baixas ou cancelamentos de recebíveis que atualizam `financialAccounts.balance`.
+  - `financialAccounts` / `contas_financeiras`: incluído o grupo `financeiro_contas` (`financeiro` ou `configuracoes`, além de administradores) em `cimento_save`, `cimento_app.rls_allowed` e nas políticas de escrita de `cimento_core.contas_financeiras`. Isso corrige o bloqueio que impedia um perfil com `financeiro: true` (sem `configuracoes`) de salvar baixas ou cancelamentos de recebíveis que atualizam `financialAccounts.balance`.
   - `stockLockDate`: mantido **exclusivo de `configuracoes`**, pois o controle `#stock-lock-date` existe exclusivamente em `configuracoes/configuracoes.html` (não na tela de Estoque), preservando o princípio do menor privilégio.
 - **Integridade de privilégios:** todas as migrations anteriores permanecem intactas; `cimento_load`, `cimento_save`, `cimento_save_profiles` e `cimento_is_administrator` preservam o owner `cimento_api` (`NOBYPASSRLS`); `is_admin_role` e `sanitize_permissions` permanecem privados sem `EXECUTE` para `PUBLIC`, `anon`, `authenticated` ou `service_role`.
 
@@ -39,15 +39,9 @@ Revisar o fluxo de autenticação, expiração/revogação de sessão e autoriza
 | `stockLockDate`, `salespeople`, `drivers`, `sellerCities`, `paymentMethods`, `paymentTerms`, `paymentRules` | Membro admitido | `configuracoes` |
 | Perfis (`cimento_app.members`) | Próprio perfil; administrador lista os ativos | Somente administrador via `cimento_save_profiles` (com revisão) e `manage-users` |
 
-## Checklist operacional pendente no projeto Supabase hospedado
+## Implantação
 
-Esta entrega mantém o banco remoto intacto até a janela de implantação planejada:
-1. Aplicar em ordem as migrations locais pendentes (de `20261208100000` até `20261215193000`) após backup e ensaio em cópia.
-2. Publicar a versão atualizada da Edge Function `manage-users` e configurar `ALLOWED_ORIGIN` com o domínio oficial de produção.
-3. No painel **Authentication → Policies / Attack Protection** do Supabase hospedado:
-   - Habilitar **Leaked Password Protection** (achado registrado nos advisors da Etapa `3.1`).
-   - Configurar comprimento mínimo de senha para **8 caracteres** (alinhado à Edge Function e ao formulário).
-   - Conferir rotação automática de refresh tokens e janela de expiração do JWT de acesso.
+Consulte o [procedimento de carga](../supabase/README.md). Os perfis importados ficam separados dos membros ativos até a revisão dos acessos.
 
 ## Validação automatizada
 

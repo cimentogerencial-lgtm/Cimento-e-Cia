@@ -585,7 +585,7 @@ test(
         // 6. Oráculo de integridade relacional (20 domínios + saldos por unidade) permanece 100% íntegro
         const integrity = (
           await db.admin.query(
-            "select cimento_core.validar_integridade_migracao('cimento_app', null) as report",
+            "select cimento_core.validar_integridade_migracao($1::jsonb) as report", [fullReload.body.data.state],
           )
         ).rows[0].report;
         assert.equal(integrity.integridade_ok, true, JSON.stringify(integrity));
@@ -905,7 +905,7 @@ test(
         // Integridade relacional pós-operações permanece 100% aprovada
         const finalIntegrity = (
           await db.admin.query(
-            "select cimento_core.validar_integridade_migracao('cimento_app', null) as report",
+            "select cimento_core.validar_integridade_migracao($1::jsonb) as report", [(await api.callApi("/v1/workspace", { token: "tok-admin" })).body.data.state],
           )
         ).rows[0].report;
         assert.equal(finalIntegrity.integridade_ok, true, JSON.stringify(finalIntegrity));
@@ -913,5 +913,27 @@ test(
         assert.equal(finalIntegrity.estoque_divergencias, 0);
       },
     );
+
+    await t.test("A API recusa totais, parcelas, baixas e exclusões inconsistentes sem avançar a revisão", async () => {
+      const token = "tok-admin";
+      const load = async () => (await api.callApi("/v1/workspace", {token})).body.data;
+      const {state,revision} = await load();
+      const pago = state.receivables.find(t=>t.paidValue>0);
+      assert.ok(pago);
+      const pedido = state.orders.find(o=>o.id===pago.origin);
+      const alterar = campo => state.orders.map(o=>o===pedido?{...o,...campo}:o);
+      for (const changes of [
+        {orders:alterar({value:pedido.value+1})},
+        {orders:alterar({paymentTerm:"15/30/45/60"})},
+        {orders:alterar({stockPosted:false})},
+        {orders:state.orders.filter(o=>o!==pedido)},
+        {receivables:state.receivables.map(t=>t===pago?{...t,paidValue:t.value+1}:t)},
+        {stockEntries:state.stockEntries.map(t=>({...t,allocations:[{qty:t.quantity+1}]}))},
+      ]) {
+        const res=await api.callApi("/v1/workspace/mutations",{token,method:"POST",body:{expectedRevision:revision,changes}});
+        assert.equal(res.status,422,JSON.stringify(res.body));
+      }
+      assert.equal((await load()).revision,revision);
+    });
   },
 );

@@ -1,93 +1,10 @@
--- Etapa 4.1: Camada de API Relacional Segura conectando a interface modular ao schema cimento_core.
--- Preserva integralmente as 50 tabelas, as políticas RLS granulares da Etapa 3.2,
--- o RBAC da Etapa 3.3, o papel cimento_api (NOBYPASSRLS) e as regras de negócio da branch main.
-
--- ============================================================================
--- 1. Colunas de ordenação e atributos auxiliares para projeção relacional sem perdas
--- ============================================================================
-
-alter table cimento_core.configuracoes_operacionais
-  add column core_revision bigint not null default 0,
-  add column idempotency_cache jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(idempotency_cache) = 'object');
-
-alter table cimento_core.vendedores
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column em_catalogo boolean not null default true;
-
-alter table cimento_core.formas_pagamento
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column em_catalogo boolean not null default true;
-
-alter table cimento_core.prazos_pagamento
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column em_catalogo boolean not null default true;
-
-alter table cimento_core.motoristas
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0);
-
-alter table cimento_core.vendedor_cidades
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0);
-
-alter table cimento_core.regras_pagamento
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0);
-
-alter table cimento_core.tabelas_frete
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0);
-
-alter table cimento_core.pedidos_excluidos
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0);
-
-alter table cimento_core.clientes
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.produtos
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.contas_financeiras
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.notas_fiscais
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.entradas_estoque
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column produto_codigo_legado text not null default '',
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.alocacoes_entrada
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.pedidos
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.pedido_itens
-  add column produto_codigo_legado text not null default '',
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.movimentacoes_estoque
-  add column produto_codigo_legado text not null default '',
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
-alter table cimento_core.recebiveis
-  add column ordem_legado bigint check (ordem_legado is null or ordem_legado >= 0),
-  add column atributos_extras jsonb not null default '{}'::jsonb
-    check (jsonb_typeof(atributos_extras) = 'object');
-
+-- Somente o importador técnico, em conexão administrativa direta.
+create function cimento_core.em_importacao() returns boolean
+language sql stable set search_path='' as $check$
+  select session_user = 'postgres' and current_setting('role') in ('none','postgres')
+    and current_setting('cimento.importacao',true) is not distinct from 'on'
+    and auth.uid() is null
+$check$;
 -- ============================================================================
 -- 2. Helpers privados controlados por RBAC para dicionários FK e configurações
 -- ============================================================================
@@ -102,7 +19,7 @@ set search_path = ''
 as $$
 begin
   if not (
-    cimento_app.rls_allowed('write', 'clientes')
+    cimento_core.em_importacao() or cimento_app.rls_allowed('write', 'clientes')
     or cimento_app.rls_allowed('write', 'operacional')
     or cimento_app.rls_allowed('write', 'fretes')
     or cimento_app.rls_allowed('write', 'configuracoes')
@@ -126,7 +43,7 @@ declare
   v_id uuid;
 begin
   if not (
-    cimento_app.rls_allowed('write', 'clientes')
+    cimento_core.em_importacao() or cimento_app.rls_allowed('write', 'clientes')
     or cimento_app.rls_allowed('write', 'operacional')
     or cimento_app.rls_allowed('write', 'configuracoes')
   ) then
@@ -157,7 +74,7 @@ declare
   v_id uuid;
 begin
   if not (
-    cimento_app.rls_allowed('write', 'clientes')
+    cimento_core.em_importacao() or cimento_app.rls_allowed('write', 'clientes')
     or cimento_app.rls_allowed('write', 'operacional')
     or cimento_app.rls_allowed('write', 'configuracoes')
   ) then
@@ -188,7 +105,7 @@ declare
   v_id uuid;
 begin
   if not (
-    cimento_app.rls_allowed('write', 'clientes')
+    cimento_core.em_importacao() or cimento_app.rls_allowed('write', 'clientes')
     or cimento_app.rls_allowed('write', 'operacional')
     or cimento_app.rls_allowed('write', 'configuracoes')
   ) then
@@ -214,7 +131,7 @@ set search_path = ''
 as $$
 begin
   if not (
-    cimento_app.rls_allowed('write', 'clientes')
+    cimento_core.em_importacao() or cimento_app.rls_allowed('write', 'clientes')
     or cimento_app.rls_allowed('write', 'operacional')
     or cimento_app.rls_allowed('write', 'configuracoes')
   ) then
@@ -266,7 +183,7 @@ begin
   on conflict (id) do nothing;
 
   if p_key = '__touch_revision__' then
-    if not cimento_app.rls_allowed('read', '') then
+    if not cimento_core.em_importacao() and not cimento_app.rls_allowed('read', '') then
       raise insufficient_privilege;
     end if;
     if p_core_revision is not null then
@@ -278,7 +195,7 @@ begin
   end if;
 
   if p_key in ('manualStockSequence', 'reusableOrderIds') then
-    if not cimento_app.rls_allowed('write', 'operacional') then
+    if not cimento_core.em_importacao() and not cimento_app.rls_allowed('write', 'operacional') then
       raise insufficient_privilege using message = 'Sem permissão para alterar parâmetros operacionais.';
     end if;
     if p_key = 'manualStockSequence' then
@@ -300,7 +217,7 @@ begin
   end if;
 
   if p_key = 'freightTypes' then
-    if not cimento_app.rls_allowed('write', 'fretes') then
+    if not cimento_core.em_importacao() and not cimento_app.rls_allowed('write', 'fretes') then
       raise insufficient_privilege using message = 'Sem permissão para alterar tipos de frete.';
     end if;
     update cimento_core.configuracoes_operacionais
@@ -309,7 +226,7 @@ begin
     return;
   end if;
 
-  if not cimento_app.rls_allowed('write', 'configuracoes') then
+  if not cimento_core.em_importacao() and not cimento_app.rls_allowed('write', 'configuracoes') then
     raise insufficient_privilege using message = 'Sem permissão para alterar configurações.';
   end if;
 
@@ -478,7 +395,7 @@ begin
       and p.entrada_origem_id is null
       and p.nota_origem = ''
   ),
-  movements as (
+  movements as materialized (
     select * from entry_rows
     union all
     select * from order_rows
@@ -511,6 +428,7 @@ as $$
 declare
   v_state jsonb := cimento_core.legacy_normalized_state(p_raw_state);
   v_all boolean := p_keys is null;
+  excluidas jsonb := coalesce(p_raw_state->'deletedManualStockEntryIds','[]');
   v_touch_stock_balances boolean := false;
   v_unidade_div_id uuid := cimento_core.resolve_unidade_estoque('Divinopolis', true);
   v_unidade_arc_id uuid := cimento_core.resolve_unidade_estoque('Arcos', false);
@@ -545,6 +463,9 @@ declare
   v_price numeric;
   v_val numeric;
   v_paid numeric;
+  v_cidade_relatorio text;
+  v_catalogo_cidades jsonb;
+  v_dados_cliente jsonb;
   v_items_arr jsonb;
   v_extras jsonb;
   v_seen text[];
@@ -1125,7 +1046,7 @@ begin
         from jsonb_array_elements(v_state -> 'stockEntries') with ordinality
       loop
         v_chave := coalesce(nullif(btrim(v_item ->> 'id'), ''), 'ENT-LEGADO-' || v_ord::text);
-        if coalesce(p_raw_state -> 'deletedManualStockEntryIds', '[]'::jsonb) ? v_chave then
+        if excluidas ? v_chave then
           continue;
         end if;
         v_seen := array_append(v_seen, v_chave);
@@ -1236,14 +1157,34 @@ begin
           v_item ->> 'customer'
         );
         v_cidade_id := null;
+        v_cidade_relatorio := null;
         v_text := 'MG';
         if v_cliente_id is not null then
-          select cidade_id, coalesce(nullif(uf, ''), 'MG') into v_cidade_id, v_text
+          select cidade_id, coalesce(nullif(uf, ''), 'MG'),nullif(btrim(cidade_nome),'') into v_cidade_id, v_text, v_cidade_relatorio
           from cimento_core.clientes where id = v_cliente_id;
+        end if;
+        if v_cidade_relatorio is null then
+          -- As cidades conhecidas não mudam entre pedidos do mesmo lote.
+          if v_catalogo_cidades is null then
+            select jsonb_build_object(
+              'freightRates',coalesce(v_state->'freightRates','[]'),
+              'sellerCities',coalesce(v_state->'sellerCities','[]'),
+              'customers',coalesce(jsonb_agg(jsonb_build_object('city',nome) order by primeira),'[]')
+            ) into v_catalogo_cidades from (
+              select x->>'city' nome, min(ord) primeira
+              from jsonb_array_elements(v_state->'customers') with ordinality a(x,ord)
+              where btrim(coalesce(x->>'city',''))<>'' group by 1
+            ) nomes;
+          end if;
+          select jsonb_build_object('document',documento,'name',nome,'address',endereco_completo)
+            into v_dados_cliente from cimento_core.clientes where id=v_cliente_id;
+          v_cidade_relatorio := cimento_core.legacy_order_city(
+            v_catalogo_cidades || jsonb_build_object('customers',
+              jsonb_build_array(coalesce(v_dados_cliente,'{}')) || (v_catalogo_cidades->'customers')),v_item);
         end if;
         if v_cidade_id is null then
           v_cidade_id := cimento_core.api_ensure_referencia_cidade(
-            cimento_core.legacy_order_city(v_state, v_item),
+            v_cidade_relatorio,
             v_text
           );
         end if;
@@ -1296,7 +1237,7 @@ begin
         ) values (
           v_chave,
           v_ord,
-          cimento_core.legacy_order_city(v_state, v_item),
+          v_cidade_relatorio,
           v_cliente_id,
           cimento_core.clean_digits(coalesce(v_item ->> 'customerDoc', v_item ->> 'document')),
           btrim(coalesce(v_item ->> 'customer', '')),
@@ -2401,14 +2342,12 @@ declare
   v_member cimento_app.members;
   v_workspace cimento_app.workspace;
   v_change record;
-  v_domain record;
   v_target text;
   v_allowed boolean;
   v_collection_length integer;
   v_changed_rows jsonb;
   v_row_count bigint;
-  v_first_ordinal bigint;
-  v_last_ordinal bigint;
+
   v_idemp_check jsonb;
   v_payload_hash text;
   v_changed_keys text[] := '{}'::text[];
@@ -2450,6 +2389,10 @@ begin
       using message = 'Os dados foram alterados em outra sessão. Recarregue antes de salvar.';
   end if;
 
+  -- A projeção sob o lock define a mesma ordem de posições entregue pelo GET.
+  if p_changes <> '{}'::jsonb then
+    v_full_state := (cimento_app.cimento_api_load(null)->'state') - 'usersConfig';
+  end if;
   for v_change in select * from jsonb_each(p_changes) loop
     v_allowed := v_member.administrator or case
       when v_change.key in ('customers', 'deletedCustomerKeys') then
@@ -2483,9 +2426,10 @@ begin
 
     v_changed_keys := array_append(v_changed_keys, v_change.key);
 
-    select table_name into v_target
-    from cimento_migration.snapshot_domains()
-    where state_key = v_change.key and state_key <> 'usersConfig';
+    v_target := case when v_change.key in (
+      'customers','stock','orders','stockEntries','movements','notes','receivables',
+      'financialAccounts','freightRates','drivers','salespeople','sellerCities',
+      'paymentMethods','paymentTerms','paymentRules') then v_change.key end;
 
     if v_target is not null then
       if jsonb_typeof(v_change.value) = 'array' then
@@ -2522,31 +2466,22 @@ begin
           using message = 'Posições da coleção inválidas ou duplicadas.';
       end if;
 
-      execute format('delete from cimento_app.%I where ordinal >= $1', v_target)
-      using v_collection_length;
-
-      execute format(
-        'insert into cimento_app.%I as current_row (ordinal, payload)
-         select (value ->> ''ordinal'')::bigint, value -> ''payload''
-         from jsonb_array_elements($1)
-         on conflict (ordinal) do update set payload = excluded.payload
-         where current_row.payload is distinct from excluded.payload',
-        v_target
-      ) using v_changed_rows;
-
-      execute format('select count(*), min(ordinal), max(ordinal) from cimento_app.%I', v_target)
-      into v_row_count, v_first_ordinal, v_last_ordinal;
-      if v_row_count <> v_collection_length or
-        (v_collection_length > 0 and (v_first_ordinal <> 0 or v_last_ordinal <> v_collection_length - 1)) then
-        raise sqlstate '22023'
-          using message = 'A alteração deixaria a coleção incompleta.';
+      -- Substitui posições alteradas, preserva as demais e recusa lacunas.
+      with alteracoes as (
+        select (value->>'ordinal')::bigint pos, value->'payload' item from jsonb_array_elements(v_changed_rows)
+      ), anteriores as (
+        select ordinality-1 pos, value item from jsonb_array_elements(v_full_state->v_target)
+        with ordinality where ordinality <= v_collection_length
+      )
+      select count(*),coalesce(jsonb_agg(coalesce(a.item,b.item) order by pos),'[]'::jsonb)
+        into v_row_count,v_items from anteriores b full join alteracoes a using(pos);
+      if v_row_count <> v_collection_length then
+        raise sqlstate '22023' using message = 'A alteração deixaria a coleção incompleta.';
       end if;
     else
-      update cimento_app.workspace
-      set extra = extra || jsonb_build_object(v_change.key, v_change.value)
-      where id
-      returning * into v_workspace;
+      v_items := v_change.value;
     end if;
+    v_full_state := jsonb_set(v_full_state,array[v_change.key],v_items);
   end loop;
 
   if p_changes <> '{}'::jsonb then
@@ -2559,16 +2494,6 @@ begin
         )
     where id
     returning * into v_workspace;
-
-    -- Reconstrói o snapshot transacional consistente e persiste em cimento_core sob RLS
-    v_full_state := v_workspace.extra;
-    for v_domain in select * from cimento_migration.snapshot_domains() where state_key <> 'usersConfig' loop
-      execute format(
-        'select coalesce(jsonb_agg(payload order by ordinal), ''[]''::jsonb) from cimento_app.%I',
-        v_domain.table_name
-      ) into v_items;
-      v_full_state := v_full_state || jsonb_build_object(v_domain.state_key, v_items);
-    end loop;
 
     perform cimento_core.aplicar_estado_relacional(v_full_state, v_changed_keys, v_workspace.revision);
   end if;
@@ -2811,91 +2736,3 @@ grant execute on function
   public.cimento_api_save(bigint, jsonb, text),
   public.cimento_api_query(text, jsonb)
 to authenticated;
-
--- ============================================================================
--- 7. Sincronização inicial de ordem_legado, em_catalogo e atributos em cimento_core
--- ============================================================================
-
-do $$
-declare
-  v_workspace cimento_app.workspace;
-  v_domain record;
-  v_items jsonb;
-  v_state jsonb;
-  v_report jsonb;
-begin
-  select * into v_workspace from cimento_app.workspace where id;
-  if found then
-    v_state := v_workspace.extra;
-    for v_domain in select * from cimento_migration.snapshot_domains() where state_key <> 'usersConfig' loop
-      execute format(
-        'select coalesce(jsonb_agg(payload order by ordinal), ''[]''::jsonb) from cimento_app.%I',
-        v_domain.table_name
-      ) into v_items;
-      v_state := v_state || jsonb_build_object(v_domain.state_key, v_items);
-    end loop;
-
-    -- Contexto administrativo técnico da migration: sincroniza diretamente e valida integridade
-    update cimento_core.vendedores set em_catalogo = false, ordem_legado = null;
-    if jsonb_typeof(v_state -> 'salespeople') = 'array' then
-      insert into cimento_core.vendedores (nome, nome_normalizado, ativo, em_catalogo, ordem_legado)
-      select distinct on (cimento_core.normalize_key(elem))
-        btrim(elem), cimento_core.normalize_key(elem), true, true, ord - 1
-      from jsonb_array_elements_text(v_state -> 'salespeople') with ordinality as t(elem, ord)
-      where cimento_core.normalize_key(elem) not in ('', 'nao informado')
-      order by cimento_core.normalize_key(elem), ord asc
-      on conflict (nome_normalizado) do update set
-        em_catalogo = true,
-        ordem_legado = excluded.ordem_legado;
-    end if;
-
-    update cimento_core.formas_pagamento set em_catalogo = false, ordem_legado = null;
-    if jsonb_typeof(v_state -> 'paymentMethods') = 'array' then
-      insert into cimento_core.formas_pagamento (nome, nome_normalizado, ativo, em_catalogo, ordem_legado)
-      select distinct on (cimento_core.normalize_key(elem))
-        btrim(elem), cimento_core.normalize_key(elem), true, true, ord - 1
-      from jsonb_array_elements_text(v_state -> 'paymentMethods') with ordinality as t(elem, ord)
-      where cimento_core.normalize_key(elem) <> ''
-      order by cimento_core.normalize_key(elem), ord asc
-      on conflict (nome_normalizado) do update set
-        em_catalogo = true,
-        ordem_legado = excluded.ordem_legado;
-    end if;
-
-    update cimento_core.prazos_pagamento set em_catalogo = false, ordem_legado = null;
-    if jsonb_typeof(v_state -> 'paymentTerms') = 'array' then
-      insert into cimento_core.prazos_pagamento (descricao, descricao_normalizada, ativo, em_catalogo, ordem_legado)
-      select distinct on (cimento_core.normalize_key(elem))
-        btrim(elem), cimento_core.normalize_key(elem), true, true, ord - 1
-      from jsonb_array_elements_text(v_state -> 'paymentTerms') with ordinality as t(elem, ord)
-      where cimento_core.normalize_key(elem) <> ''
-      order by cimento_core.normalize_key(elem), ord asc
-      on conflict (descricao_normalizada) do update set
-        em_catalogo = true,
-        ordem_legado = excluded.ordem_legado;
-    end if;
-
-    if jsonb_typeof(v_state -> 'drivers') = 'array' then
-      update cimento_core.motoristas m
-      set ordem_legado = src.ord - 1
-      from (
-        select distinct on (cimento_core.normalize_key(elem))
-          cimento_core.normalize_key(elem) as norm, ord
-        from jsonb_array_elements_text(v_state -> 'drivers') with ordinality as t(elem, ord)
-        where cimento_core.normalize_key(elem) <> ''
-        order by cimento_core.normalize_key(elem), ord asc
-      ) src
-      where m.nome_normalizado = src.norm;
-    end if;
-
-    update cimento_core.configuracoes_operacionais
-    set core_revision = v_workspace.revision
-    where id;
-
-    v_report := cimento_core.validar_integridade_migracao('cimento_app', null);
-    if (v_report ->> 'integridade_ok')::boolean is not true then
-      raise exception 'Falha de integridade relacional ao ativar camada de API: %', v_report;
-    end if;
-  end if;
-end
-$$;

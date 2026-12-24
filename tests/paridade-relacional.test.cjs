@@ -98,10 +98,11 @@ test(
     const db = await startPostgres(source);
     t.after(() => db.stop());
     const query = (sql, args) => db.admin.query(sql, args);
-    const verify = async () =>
+    const verify = async (estado = source) =>
       (
         await query(
-          "select cimento_core.validar_integridade_migracao() as report",
+          "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
+          [estado],
         )
       ).rows[0].report;
 
@@ -170,14 +171,8 @@ test(
         await query("begin");
         try {
           await query(
-            "update cimento_app.pedidos set payload=$1 where ordinal=0",
-            [source.orders[1]],
+            "update cimento_core.pedidos set ordem_legado=1-ordem_legado where ordem_legado in (0,1)",
           );
-          await query(
-            "update cimento_app.pedidos set payload=$1 where ordinal=1",
-            [source.orders[0]],
-          );
-          await query("select cimento_core.migrar_legado_para_core()");
           const reordered = (
             await query(
               "select frete from cimento_core.consultar_media_ponderada_vendas()",
@@ -278,22 +273,23 @@ test(
       async () => {
         await query("begin");
         try {
-          await query(
-            "insert into cimento_app.contas_financeiras(ordinal,payload) values (99,$1)",
-            [{ id: "", name: "Caixa Extra", balance: 0 }],
-          );
-          await query(
-            "insert into cimento_app.pedidos(ordinal,payload) values (99,$1)",
-            [
-              {
-                ...source.orders[0],
-                salesperson: "Vendedor adicional",
-                payment: "Pagamento adicional",
-              },
-            ],
-          );
-          await query("select cimento_core.migrar_legado_para_core()");
-          const report = await verify();
+          const mais = structuredClone(source);
+          mais.financialAccounts.push({
+            id: "",
+            name: "Caixa Extra",
+            balance: 0,
+          });
+          mais.orders.push({
+            ...source.orders[0],
+            salesperson: "Vendedor adicional",
+            payment: "Pagamento adicional",
+          });
+          await query("select set_config('cimento.importacao','on',true)");
+          await query("select cimento_core.aplicar_estado_relacional($1)", [
+            mais,
+          ]);
+          await query("select cimento_core.preservar_historico($1)", [mais]);
+          const report = await verify(mais);
           assert.equal(report.contagens.contas_financeiras.bate, true);
           assert.equal(report.contagens.vendedores.bate, true);
           assert.equal(report.contagens.formas_pagamento.bate, true);
@@ -316,10 +312,8 @@ test(
         await query("begin");
         try {
           await query(
-            "update cimento_app.fretes set payload=$1 where ordinal=0",
-            [{ ...source.freightRates[0], value: 0 }],
+            "update cimento_core.tabelas_frete set valor=0 where ordem_legado=0",
           );
-          await query("select cimento_core.migrar_legado_para_core()");
           assert.ok(
             (
               await query(
@@ -328,10 +322,8 @@ test(
             ).rows.every((row) => Number(row.frete) === 7),
           );
           await query(
-            "update cimento_app.fretes set payload=$1 where ordinal=1",
-            [{ ...source.freightRates[1], value: 0 }],
+            "update cimento_core.tabelas_frete set valor=0 where ordem_legado=1",
           );
-          await query("select cimento_core.migrar_legado_para_core()");
           assert.ok(
             (
               await query(
@@ -370,8 +362,7 @@ test(
           await assert.rejects(
             runRelationalMigration(db.admin, {
               mode: "aplicar",
-              origem: "cimento_app",
-              batchId: null,
+              raw: JSON.stringify(source),
             }),
             /Integridade/,
           );

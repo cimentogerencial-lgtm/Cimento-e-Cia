@@ -93,8 +93,7 @@ test(
     insert into cimento_core.pesquisas_preco(cliente_id,marca_id,concorrente_id,data_pesquisa,preco_coletado)
       values ('10000000-0000-0000-0000-000000000001','50000000-0000-0000-0000-000000000001',
       '40000000-0000-0000-0000-000000000001','2026-12-14',10);
-    insert into cimento_core.migracoes_relacionais_log(origem,status,resumo)
-      values ('cimento_app','sucesso','{}');
+    insert into cimento_app.perfis_importados(usuario,permissoes) values ('teste','{}') on conflict do nothing;
   `);
     const coreClients = Number(
       (await db.admin.query("select count(*) from cimento_core.clientes"))
@@ -116,10 +115,10 @@ test(
         await client.query("begin");
         if (probeRls) {
           await client.query(
-            `grant usage on schema cimento_app, cimento_core, cimento_migration to ${role}`,
+            `grant usage on schema cimento_app, cimento_core to ${role}`,
           );
           await client.query(
-            `grant select, insert, update, delete on all tables in schema cimento_app, cimento_core, cimento_migration to ${role}`,
+            `grant select, insert, update, delete on all tables in schema cimento_app, cimento_core to ${role}`,
           );
         }
         await client.query(`set local role ${role}`);
@@ -154,16 +153,16 @@ test(
     }
 
     await t.test(
-      "todas as 50 tabelas têm RLS e políticas separadas por operação",
+      "todas as 35 tabelas têm RLS e políticas separadas por operação",
       async () => {
         const result = await db.admin
           .query(`select n.nspname as schema, c.relname as table, c.relrowsecurity,
       array_agg(p.polcmd::text order by p.polcmd::text) filter (where p.oid is not null) as commands
       from pg_class c join pg_namespace n on n.oid=c.relnamespace
       left join pg_policy p on p.polrelid=c.oid
-      where n.nspname in ('cimento_app','cimento_core','cimento_migration') and c.relkind='r'
+      where n.nspname in ('cimento_app','cimento_core') and c.relkind='r'
       group by n.nspname,c.relname,c.relrowsecurity order by n.nspname,c.relname`);
-        assert.equal(result.rows.length, 50);
+        assert.equal(result.rows.length, 35);
         for (const row of result.rows) {
           assert.equal(row.relrowsecurity, true, `${row.schema}.${row.table}`);
           assert.deepEqual(
@@ -187,7 +186,7 @@ test(
           select p.proname, pg_get_userbyid(p.proowner) as owner, p.prosecdef
           from pg_proc p join pg_namespace n on n.oid=p.pronamespace
           where n.nspname='cimento_app' and p.proname in
-            ('cimento_load','cimento_save','cimento_save_profiles','cimento_is_administrator')
+            ('cimento_api_load','cimento_api_save','cimento_save_profiles','cimento_is_administrator')
         `);
         assert.equal(executors.rows.length, 4);
         for (const fn of executors.rows) {
@@ -252,7 +251,7 @@ test(
         const migration = await readFile(
           path.join(
             __dirname,
-            "../supabase/migrations/20261215004930_aplicar_rls_granular.sql",
+            "../supabase/migrations/20261222004722_acesso_relacional.sql",
           ),
           "utf8",
         );
@@ -297,8 +296,8 @@ test(
       has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as anon_access,
       has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as authenticated_access
       from pg_class c join pg_namespace n on n.oid=c.relnamespace
-      where n.nspname in ('cimento_app','cimento_core','cimento_migration') and c.relkind='r'`);
-        assert.equal(result.rows.length, 50);
+      where n.nspname in ('cimento_app','cimento_core') and c.relkind='r'`);
+        assert.equal(result.rows.length, 35);
         for (const row of result.rows) {
           assert.equal(row.anon_access, false, `${row.schema}.${row.table}`);
           assert.equal(
@@ -358,11 +357,6 @@ test(
               identity,
               async (client) => {
                 assert.equal(
-                  (await client.query("select * from cimento_app.clientes"))
-                    .rowCount,
-                  0,
-                );
-                assert.equal(
                   (await client.query("select * from cimento_core.clientes"))
                     .rowCount,
                   0,
@@ -375,11 +369,6 @@ test(
             "leitor",
             async (client) => {
               assert.equal(
-                (await client.query("select * from cimento_app.clientes"))
-                  .rowCount,
-                1,
-              );
-              assert.equal(
                 (await client.query("select * from cimento_core.clientes"))
                   .rowCount,
                 coreClients,
@@ -391,11 +380,6 @@ test(
         await actor(
           null,
           async (client) => {
-            assert.equal(
-              (await client.query("select * from cimento_app.clientes"))
-                .rowCount,
-              0,
-            );
             assert.equal(
               (await client.query("select * from cimento_core.clientes"))
                 .rowCount,
@@ -416,7 +400,7 @@ test(
               identity,
               (client) =>
                 client.query(
-                  "insert into cimento_app.clientes values (1000,'{}')",
+                  "insert into cimento_core.clientes(chave_legado,nome,nome_normalizado) values ('prova','Prova','prova')",
                 ),
               { probeRls: true },
             ),
@@ -427,13 +411,13 @@ test(
               assert.equal(
                 (
                   await client.query(
-                    "update cimento_app.clientes set payload='{}'",
+                    "update cimento_core.clientes set nome='Teste'",
                   )
                 ).rowCount,
                 0,
               );
               assert.equal(
-                (await client.query("delete from cimento_app.clientes"))
+                (await client.query("delete from cimento_core.clientes"))
                   .rowCount,
                 0,
               );
@@ -469,89 +453,7 @@ test(
     );
 
     await t.test(
-      "RLS da API verifica INSERT, UPDATE e DELETE por domínio nas tabelas operacionais",
-      async () => {
-        for (const [identity, table, permitted] of [
-          ["pedidos", "clientes", true],
-          ["clientes", "clientes", true],
-          ["pedidos", "pedidos", true],
-          ["fretes", "fretes", true],
-          ["configuracoes", "motoristas", true],
-          ["admin", "fretes", true],
-          ["clientes", "pedidos", false],
-          ["pedidos", "fretes", false],
-          ["fretes", "clientes", false],
-          ["leitor", "clientes", false],
-        ]) {
-          const options = { role: "cimento_api" };
-          if (permitted) {
-            await actor(
-              identity,
-              async (client) => {
-                assert.equal(
-                  (
-                    await client.query(
-                      `insert into cimento_app.${table} values (1000,'{}')`,
-                    )
-                  ).rowCount,
-                  1,
-                );
-                assert.equal(
-                  (
-                    await client.query(
-                      `update cimento_app.${table} set payload='{"rls":true}' where ordinal=1000`,
-                    )
-                  ).rowCount,
-                  1,
-                );
-                assert.equal(
-                  (
-                    await client.query(
-                      `delete from cimento_app.${table} where ordinal=1000`,
-                    )
-                  ).rowCount,
-                  1,
-                );
-              },
-              options,
-            );
-          } else {
-            await denied(
-              actor(
-                identity,
-                (client) =>
-                  client.query(
-                    `insert into cimento_app.${table} values (1000,'{}')`,
-                  ),
-                options,
-              ),
-            );
-            await actor(
-              identity,
-              async (client) => {
-                assert.equal(
-                  (
-                    await client.query(
-                      `update cimento_app.${table} set payload='{}'`,
-                    )
-                  ).rowCount,
-                  0,
-                );
-                assert.equal(
-                  (await client.query(`delete from cimento_app.${table}`))
-                    .rowCount,
-                  0,
-                );
-              },
-              options,
-            );
-          }
-        }
-      },
-    );
-
-    await t.test(
-      "RLS relacional replica os grupos legados antes da abertura da futura API",
+      "RLS restringe inclusão, alteração e exclusão das tabelas relacionais",
       async () => {
         for (const [identity, table, permitted, insert] of [
           [
@@ -664,7 +566,7 @@ test(
       "dados de migração e logs permanecem fechados inclusive ao papel da API",
       async () => {
         const tables = [
-          "cimento_migration.lotes",
+          "cimento_app.perfis_importados",
           "cimento_core.migracoes_relacionais_log",
         ];
         for (const table of tables) {
@@ -836,7 +738,7 @@ test(
     );
 
     await t.test(
-      "leitura legada permanece global a membros liberados e perfis ficam restritos ao próprio usuário",
+      "leitura relacional permanece global a membros liberados e perfis ficam restritos ao próprio usuário",
       async () => {
         for (const identity of [
           "pedidos",
@@ -886,6 +788,17 @@ test(
               { [key]: [] },
             ]);
             assert.equal(Number(revision), Number(loaded.revision) + 1);
+            if (key === "customers" && permitted) {
+              // Inspeciona a gravação na mesma transação após a RPC do usuário.
+              await client.query("reset role");
+              const saved = await client.query(`
+                select c.ativo from cimento_core.clientes c
+                join cimento_core.visitas_comerciais v on v.cliente_id = c.id
+                join cimento_core.pesquisas_preco p on p.cliente_id = c.id
+                where c.chave_legado = 'rls'
+              `);
+              assert.deepEqual(saved.rows, [{ ativo: false }]);
+            }
           });
           if (permitted) await operation;
           else await denied(operation);

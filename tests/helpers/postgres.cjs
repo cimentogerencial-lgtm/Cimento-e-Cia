@@ -27,8 +27,9 @@ async function startPostgres(initialState) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const port = server.address().port;
   await new Promise((resolve) => server.close(resolve));
-  const options = { windowsHide: true, timeout: 30000, maxBuffer: 1024 * 1024 };
-  let started = false;
+  const options = { windowsHide: true, timeout: 90000, maxBuffer: 1024 * 1024 };
+  let started = false,
+    child;
   const clients = new Set();
   async function stop() {
     await Promise.all([...clients].map((client) => client.end()));
@@ -41,7 +42,12 @@ async function startPostgres(initialState) {
       started = false;
     }
     // O destino absoluto foi conferido antes de criar o cluster; não recebe entrada externa.
-    await fs.rm(safeDirectory, { recursive: true, force: true });
+    await fs.rm(safeDirectory, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 200,
+    });
   }
   async function connect(application_name = "cimento-test") {
     const client = new Client({
@@ -75,20 +81,39 @@ async function startPostgres(initialState) {
       ],
       options,
     );
-    await exec(
-      binaries.pg_ctl,
-      [
-        "-D",
-        data,
-        "-l",
-        path.join(safeDirectory, "server.log"),
-        "-o",
-        `-h 127.0.0.1 -p ${port} -F`,
-        "-w",
-        "start",
-      ],
-      options,
-    );
+    if (platform === "windows") {
+      child = require("node:child_process").spawn(
+        binaries.postgres,
+        ["-D", data, "-h", "127.0.0.1", "-p", String(port), "-F"],
+        { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] },
+      );
+      child.stderr.resume();
+      started = true;
+      for (let i = 0; i < 150; i++) {
+        if (child.exitCode !== null)
+          throw new Error("PostgreSQL local encerrou.");
+        try {
+          await (await connect()).end();
+          break;
+        } catch {
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      }
+    } else
+      await exec(
+        binaries.pg_ctl,
+        [
+          "-D",
+          data,
+          "-l",
+          path.join(safeDirectory, "server.log"),
+          "-o",
+          `-h 127.0.0.1 -p ${port} -F`,
+          "-w",
+          "start",
+        ],
+        options,
+      );
     started = true;
     const admin = await connect();
     // Apenas os contratos do Auth usados pelo SQL da aplicação são simulados.
@@ -102,28 +127,21 @@ async function startPostgres(initialState) {
     for (const file of (await fs.readdir(migrations))
       .filter((name) => name.endsWith(".sql"))
       .sort()) {
-      if (file.includes("ativar_aplicacao_supabase")) {
-        const raw = JSON.stringify(initialState);
-        const manifest = {
-          schemaVersion: 1,
-          documentPath: "testes/dados-ficticios",
-          revision: "test",
-          sourceFormat: "inline",
-          sha256: createHash("sha256").update(raw).digest("hex"),
-          stateBytes: Buffer.byteLength(raw),
-          stateLength: raw.length,
-          counts: Object.fromEntries(
-            Object.entries(initialState)
-              .filter(([, value]) => Array.isArray(value))
-              .map(([key, value]) => [key, value.length]),
-          ),
-        };
+      try {
         await admin.query(
-          "select cimento_migration.import_firestore_snapshot($1,$2)",
-          [raw, manifest],
+          await fs.readFile(path.join(migrations, file), "utf8"),
         );
+      } catch (e) {
+        console.error(file, e.position);
+        throw e;
       }
-      await admin.query(await fs.readFile(path.join(migrations, file), "utf8"));
+    }
+    if (initialState) {
+      const raw = JSON.stringify(initialState);
+      await admin.query("select cimento_core.importar_firestore($1,$2)", [
+        raw,
+        createHash("sha256").update(raw).digest("hex"),
+      ]);
     }
     return { connect, admin, stop, port };
   } catch (error) {

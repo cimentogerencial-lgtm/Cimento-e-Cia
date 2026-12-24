@@ -361,7 +361,10 @@ test(
           where n.nspname = 'cimento_core' and c.relkind = 'r'
           order by c.relname
         `);
-        assert.ok(tables.rows.length >= 30, "deve haver >= 30 tabelas normalizadas");
+        assert.ok(
+          tables.rows.length >= 30,
+          "deve haver >= 30 tabelas normalizadas",
+        );
 
         for (const row of tables.rows) {
           assert.equal(
@@ -443,7 +446,8 @@ test(
           [before.rows[0].id],
         );
         assert.ok(
-          after.rows[0].updated_at.getTime() >= before.rows[0].updated_at.getTime(),
+          after.rows[0].updated_at.getTime() >=
+            before.rows[0].updated_at.getTime(),
         );
       },
     );
@@ -656,7 +660,11 @@ test(
         // 1) Paridade de consultar_pedidos_relatorio vs projectReportOrders
         const expectedReport = consultas.projectReportOrders(
           browser.state.orders,
-          { product: "Cimento CP II 50kg", start: "2026-12-01", end: "2026-12-31" },
+          {
+            product: "Cimento CP II 50kg",
+            start: "2026-12-01",
+            end: "2026-12-31",
+          },
         );
         const sqlReport = await db.admin.query(
           `select codigo, report_qty::float8 as qty, report_value::float8 as value
@@ -664,7 +672,10 @@ test(
            order by codigo`,
         );
         const expectedByCode = new Map(
-          expectedReport.map((o) => [o.id, { qty: o.reportQty, value: o.reportValue }]),
+          expectedReport.map((o) => [
+            o.id,
+            { qty: o.reportQty, value: o.reportValue },
+          ]),
         );
         assert.equal(sqlReport.rows.length, expectedReport.length);
         for (const row of sqlReport.rows) {
@@ -695,7 +706,10 @@ test(
           assert.ok(
             Math.abs(sqlAvg.rows[i].average - expectedAvg[i].average) < 0.001,
           );
-          assert.ok(sqlAvg.rows[i].freight > 0, "deve trazer frete via JOIN sem N+1");
+          assert.ok(
+            sqlAvg.rows[i].freight > 0,
+            "deve trazer frete via JOIN sem N+1",
+          );
         }
 
         // 3) Saldos e recebíveis parametrizados
@@ -809,7 +823,9 @@ test(
         assert.equal(cols.includes("documento"), false);
 
         const lavrasRow = regional.rows.find((r) => r.cidade_nome === "Lavras");
-        const divRow = regional.rows.find((r) => r.cidade_nome === "Divinopolis");
+        const divRow = regional.rows.find(
+          (r) => r.cidade_nome === "Divinopolis",
+        );
 
         // Lavras: apenas 2 coletas válidas (invalidada ignorada): média simples = (34.5 + 35.25)/2 = 34.875,
         // ponderada cidade = (34.5*100 + 35.25*200)/300 = 10500/300 = 35.0000.
@@ -861,23 +877,34 @@ test(
 
         // Confirma migração de lastPrices -> cliente_ultimos_precos e linkedOrderIds -> nota_fiscal_pedidos.
         const lastPricesCount = Number(
-          (await db.admin.query("select count(*) from cimento_core.cliente_ultimos_precos")).rows[0].count,
+          (
+            await db.admin.query(
+              "select count(*) from cimento_core.cliente_ultimos_precos",
+            )
+          ).rows[0].count,
         );
         assert.equal(lastPricesCount, 3);
 
         const noteLinksCount = Number(
-          (await db.admin.query("select count(*) from cimento_core.nota_fiscal_pedidos")).rows[0].count,
+          (
+            await db.admin.query(
+              "select count(*) from cimento_core.nota_fiscal_pedidos",
+            )
+          ).rows[0].count,
         );
         assert.equal(noteLinksCount, 1);
 
         // Simulação (--simular) via script CLI executa e faz rollback sem criar log.
         const logsBefore = Number(
-          (await db.admin.query("select count(*) from cimento_core.migracoes_relacionais_log")).rows[0].count,
+          (
+            await db.admin.query(
+              "select count(*) from cimento_core.migracoes_relacionais_log",
+            )
+          ).rows[0].count,
         );
         const simReport = await runRelationalMigration(db.admin, {
           mode: "simular",
-          origem: "cimento_app",
-          batchId: null,
+          raw: JSON.stringify(richState),
         });
         assert.equal(simReport.revertido, true);
         assert.equal(simReport.integridade_ok, true);
@@ -889,41 +916,33 @@ test(
         );
 
         const logsAfterSim = Number(
-          (await db.admin.query("select count(*) from cimento_core.migracoes_relacionais_log")).rows[0].count,
+          (
+            await db.admin.query(
+              "select count(*) from cimento_core.migracoes_relacionais_log",
+            )
+          ).rows[0].count,
         );
         assert.equal(logsAfterSim, logsBefore);
 
         // Executa duas vezes em modo --aplicar para provar idempotência absoluta.
         const run1 = await runRelationalMigration(db.admin, {
           mode: "aplicar",
-          origem: "cimento_app",
-          batchId: null,
+          raw: JSON.stringify(richState),
         });
         const run2 = await runRelationalMigration(db.admin, {
           mode: "aplicar",
-          origem: "cimento_app",
-          batchId: null,
+          raw: JSON.stringify(richState),
         });
         assert.equal(run1.integridade_ok, true);
         assert.equal(run2.integridade_ok, true);
         assert.deepEqual(run1.contagens, run2.contagens);
         assert.deepEqual(run1.totais, run2.totais);
 
-        // Valida também origem cimento_migration (snapshot bruto verificado).
-        const snapRun = await runRelationalMigration(db.admin, {
-          mode: "aplicar",
-          origem: "cimento_migration",
-          batchId: null,
-        });
-        assert.equal(snapRun.integridade_ok, true);
-        assert.equal(snapRun.origem, "cimento_migration");
-        assert.deepEqual(snapRun.totais, run2.totais);
-
+        assert.equal(run2.ja_importado, true);
         // Modo --verificar apenas lê e valida integridade.
         const verifyReport = await runRelationalMigration(db.admin, {
           mode: "verificar",
-          origem: "cimento_app",
-          batchId: null,
+          raw: JSON.stringify(richState),
         });
         assert.equal(verifyReport.integridade_ok, true);
       },
@@ -932,22 +951,17 @@ test(
     await t.test(
       "2.3: parser CLI e configuração de ambiente não aceitam argumentos nem ausência de credenciais",
       () => {
-        assert.deepEqual(parseCliArgs([]), {
+        assert.throws(() => parseCliArgs([]));
+        assert.deepEqual(parseCliArgs(["dados"]), {
+          directory: "dados",
           mode: "simular",
-          origem: "cimento_app",
-          batchId: null,
         });
-        assert.deepEqual(
-          parseCliArgs(["--aplicar", "--origem=cimento_migration", "--lote=42"]),
-          {
-            mode: "aplicar",
-            origem: "cimento_migration",
-            batchId: 42,
-          },
-        );
-        assert.throws(() => parseCliArgs(["--invalido"]));
-        assert.throws(() => parseCliArgs(["--origem=desconhecida"]));
-        assert.throws(() => parseCliArgs(["--lote=abc"]));
+        assert.deepEqual(parseCliArgs(["dados", "--aplicar"]), {
+          directory: "dados",
+          mode: "aplicar",
+        });
+        assert.throws(() => parseCliArgs(["dados", "--invalido"]));
+        assert.throws(() => parseCliArgs(["dados", "--simular", "--aplicar"]));
         assert.throws(() => buildClientConfig({}));
         assert.deepEqual(
           buildClientConfig({

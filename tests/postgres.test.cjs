@@ -104,7 +104,11 @@ test(
           }
         }),
       );
-      assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+      assert.equal(
+        results.filter((r) => r.status === "fulfilled").length,
+        1,
+        results.map((r) => r.reason?.message).join(" / "),
+      );
       const rejected = results.find((r) => r.status === "rejected");
       assert.equal(rejected.reason.code, "40001");
       return rpc("cimento_load");
@@ -138,6 +142,11 @@ test(
           emission.postPreparedOrder(
             {
               id: rules.nextOrderId(),
+              customer: "Cliente Teste",
+              productId: "cimento",
+              price: 10,
+              deliveryStatus: "Pedido",
+              stockPosted: false,
               date: "2026-12-01",
               qty: 2,
               value: 20,
@@ -163,12 +172,34 @@ test(
           deliveryStatus: "Pedido",
           stockPosted: false,
           stockLocation: "Divinopolis",
-          items: [{ productId: "cimento", product: "Cimento", qty: 8 }],
+          customer: "Cliente Teste",
+          qty: 8,
+          price: 10,
+          value: 80,
+          payment: "Pix",
+          items: [
+            {
+              productId: "cimento",
+              product: "Cimento",
+              qty: 8,
+              price: 10,
+              value: 80,
+            },
+          ],
         });
         await seed({
           stock: [stock],
           stockEntries: [entry],
           orders: [order("PV-01"), order("PV-02")],
+          receivables: ["PV-01", "PV-02"].map((origin) => ({
+            origin,
+            id: origin + "-1",
+            installment: "1/1",
+            due: "2026-12-01",
+            value: 80,
+            paidValue: 0,
+            status: "Aberto",
+          })),
         });
         const browsers = await Promise.all([prepared(), prepared(otherMember)]);
         for (let i = 0; i < browsers.length; i++) {
@@ -233,6 +264,10 @@ test(
           emission.postPreparedOrder(
             {
               id: "PVN-01",
+              customer: "Cliente Teste",
+              productId: "cimento",
+              price: 10,
+              payment: "Pix",
               date: "2026-12-01",
               directLoad: true,
               deliveryStatus: "Entregue",

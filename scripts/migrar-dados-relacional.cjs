@@ -4,54 +4,45 @@ const {
   safeErrorMessage,
 } = require("./lib/environment.cjs");
 
+const { readFileSync } = require("node:fs");
+const { join } = require("node:path");
+const { createHash } = require("node:crypto");
+
 function parseCliArgs(argv = process.argv.slice(2)) {
-  const options = {
-    mode: "simular",
-    origem: "cimento_app",
-    batchId: null,
-  };
-
-  for (const arg of argv) {
-    if (arg === "--aplicar") {
-      options.mode = "aplicar";
-    } else if (arg === "--verificar") {
-      options.mode = "verificar";
-    } else if (arg === "--simular" || arg === "--dry-run") {
-      options.mode = "simular";
-    } else if (arg.startsWith("--origem=")) {
-      options.origem = arg.slice("--origem=".length).trim();
-    } else if (arg.startsWith("--lote=")) {
-      const raw = arg.slice("--lote=".length).trim();
-      if (!/^\d+$/.test(raw)) {
-        throw new Error(
-          "O parâmetro --lote deve ser um número inteiro positivo.",
-        );
-      }
-      options.batchId = Number(raw);
-    } else {
-      throw new Error(
-        `Argumento inválido: ${arg}. Uso: node scripts/migrar-dados-relacional.cjs [--simular|--aplicar|--verificar] [--origem=cimento_app|cimento_migration] [--lote=<id>]`,
-      );
-    }
-  }
-
-  if (!["cimento_app", "cimento_migration"].includes(options.origem)) {
+  const [directory, mode = "--simular"] = argv;
+  if (
+    !directory ||
+    directory.startsWith("-") ||
+    argv.length > 2 ||
+    !["--simular", "--aplicar", "--verificar"].includes(mode)
+  ) {
     throw new Error(
-      "Origem inválida. Use --origem=cimento_app ou --origem=cimento_migration.",
+      "Uso: npm run migrate:relational -- <diretório preparado> [--simular|--aplicar|--verificar]",
     );
   }
+  return { directory, mode: mode.slice(2) };
+}
 
-  return options;
+function loadSnapshot(directory) {
+  const raw = readFileSync(join(directory, "state.json"), "utf8");
+  const m = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+  if (
+    m.documentPath !== "empresas/cimento-e-cia" ||
+    m.schemaVersion !== 1 ||
+    m.stateLength !== raw.length ||
+    m.stateBytes !== Buffer.byteLength(raw) ||
+    m.sha256 !== createHash("sha256").update(raw).digest("hex")
+  ) {
+    throw new Error("O arquivo não confere com o manifesto do Cimento e Cia.");
+  }
+  return raw;
 }
 
 function buildClientConfig(env = process.env) {
   if (env.DATABASE_URL) {
     return {
       connectionString: env.DATABASE_URL,
-      ssl:
-        env.PGSSLMODE === "disable"
-          ? false
-          : { rejectUnauthorized: env.PGSSLMODE === "verify-full" },
+      ssl: env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true },
     };
   }
   if (!["PGHOST", "PGDATABASE", "PGUSER"].every((key) => env[key])) {
@@ -65,43 +56,31 @@ function buildClientConfig(env = process.env) {
     database: env.PGDATABASE,
     user: env.PGUSER,
     password: env.PGPASSWORD,
-    ssl:
-      env.PGSSLMODE === "disable"
-        ? false
-        : env.PGSSLMODE
-          ? { rejectUnauthorized: env.PGSSLMODE === "verify-full" }
-          : undefined,
+    ssl: env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true },
   };
 }
 
-async function runRelationalMigration(client, { mode, origem, batchId }) {
-  if (mode === "verificar") {
-    const result = await client.query(
-      "select cimento_core.validar_integridade_migracao($1, $2) as relatorio",
-      [origem, batchId],
-    );
-    return { modo: mode, ...result.rows[0].relatorio };
-  }
-
+async function runRelationalMigration(client, { mode, raw }) {
+  if (!["aplicar", "simular", "verificar"].includes(mode))
+    throw new Error("Modo inválido");
+  const digest = createHash("sha256").update(raw).digest("hex");
   await client.query("begin");
   try {
-    const result = await client.query(
-      "select cimento_core.migrar_legado_para_core($1, $2) as relatorio",
-      [origem, batchId],
-    );
-    const report = result.rows[0].relatorio;
-    if (mode === "simular") {
-      await client.query("rollback");
-      return { modo: mode, revertido: true, ...report };
-    }
-    if (report?.integridade_ok !== true) {
-      await client.query("rollback");
-      throw new Error(
-        `Integridade pós-carga reprovada; transação revertida. Relatório: ${JSON.stringify(report)}`,
-      );
-    }
-    await client.query("commit");
-    return { modo: mode, revertido: false, ...report };
+    const result =
+      mode === "verificar"
+        ? await client.query(
+            "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
+            [raw],
+          )
+        : await client.query(
+            "select cimento_core.importar_firestore($1,$2) as report",
+            [raw, digest],
+          );
+    const report = result.rows[0].report;
+    if (mode === "aplicar" && report.integridade_ok !== true)
+      throw new Error("Carga recusada");
+    await client.query(mode === "aplicar" ? "commit" : "rollback");
+    return { modo: mode, revertido: mode !== "aplicar", ...report };
   } catch (error) {
     await client.query("rollback").catch(() => {});
     throw error;
@@ -111,6 +90,7 @@ async function runRelationalMigration(client, { mode, origem, batchId }) {
 async function main() {
   loadServerEnvironment();
   const options = parseCliArgs();
+  options.raw = loadSnapshot(options.directory);
   const client = new Client(buildClientConfig());
   await client.connect();
   try {
@@ -132,6 +112,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+  loadSnapshot,
   buildClientConfig,
   parseCliArgs,
   runRelationalMigration,

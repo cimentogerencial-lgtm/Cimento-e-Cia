@@ -4,7 +4,7 @@ const path = require("node:path");
 
 const defaultDocumentPath = "empresas/cimento-e-cia";
 const usage =
-  "Uso: node scripts/preparar-exportacao-firestore.cjs <entrada.json> <novo-diretorio-de-saida> [caminho-documento]";
+  "Uso: node scripts/preparar-exportacao-firestore.cjs <entrada.json|entrada.zip> <novo-diretorio-de-saida> [caminho-documento]";
 
 function isObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -397,7 +397,11 @@ function main(args) {
     throw new Error(
       "Informe um caminho de documento Firestore válido, como empresas/cimento-e-cia.",
     );
-  const byPath = indexDocuments(readDocuments(input));
+  const byPath = indexDocuments(
+    input.toLowerCase().endsWith(".zip")
+      ? require("./lib/firestore-zip.cjs").readExport(input, documentPath)
+      : readDocuments(input),
+  );
   const snapshot = readState(byPath, documentPath);
   const data = Buffer.from(snapshot.text, "utf8");
   if (data.toString("utf8") !== snapshot.text) {

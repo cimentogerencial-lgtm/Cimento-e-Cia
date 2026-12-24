@@ -151,10 +151,11 @@ test(
     const { calculateStockBalances } = await browser.load("estoque/saldos.js");
     const expectedBalances = calculateStockBalances();
     const query = (sql, args) => db.admin.query(sql, args);
-    const verify = async () =>
+    const verify = async (estado = source) =>
       (
         await query(
-          "select cimento_core.validar_integridade_migracao() as report",
+          "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
+          [estado],
         )
       ).rows[0].report;
 
@@ -282,8 +283,7 @@ test(
         for (const mode of ["aplicar", "aplicar", "simular"]) {
           const result = await runRelationalMigration(db.admin, {
             mode,
-            origem: "cimento_app",
-            batchId: null,
+            raw: JSON.stringify(source),
           });
           assert.equal(result.integridade_ok, true);
           assert.deepEqual(result.contagens, before.contagens);

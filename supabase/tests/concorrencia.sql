@@ -18,7 +18,7 @@ begin
   blocked := false;
   begin
     perform public.cimento_save(null, '{"stockLockDate":"2099-01-01"}'::jsonb);
-  exception when serialization_failure then blocked := true;
+  exception when invalid_parameter_value then blocked := true;
   end;
   assert blocked, 'Revisão nula deve ser rejeitada nas coleções';
 
