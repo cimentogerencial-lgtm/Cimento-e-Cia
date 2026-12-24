@@ -2,7 +2,7 @@
 
 ## Modelo implementado
 
-A migration `supabase/migrations/20261222004722_acesso_relacional.sql` define as políticas de acesso. As 32 tabelas de `cimento_core` e as três de `cimento_app` têm RLS habilitada. Os papéis `anon` e `authenticated` não recebem privilégios diretos nas tabelas.
+A migration `supabase/migrations/20261222004722_acesso_relacional.sql` define as políticas de acesso. A tabela de origens de carga segue as políticas operacionais desde a migration `20261222221607_normalizar_origens_e_pagamentos.sql`. As 33 tabelas de `cimento_core` e as três de `cimento_app` têm RLS habilitada. Os papéis `anon` e `authenticated` não recebem privilégios diretos nas tabelas.
 
 O papel interno `cimento_api` é `NOLOGIN`, `NOINHERIT` e `NOBYPASSRLS`. As funções privadas aplicam as permissões e controlam a revisão das gravações.
 

@@ -153,7 +153,7 @@ test(
     }
 
     await t.test(
-      "todas as 35 tabelas têm RLS e políticas separadas por operação",
+      "todas as 36 tabelas têm RLS e políticas separadas por operação",
       async () => {
         const result = await db.admin
           .query(`select n.nspname as schema, c.relname as table, c.relrowsecurity,
@@ -162,7 +162,7 @@ test(
       left join pg_policy p on p.polrelid=c.oid
       where n.nspname in ('cimento_app','cimento_core') and c.relkind='r'
       group by n.nspname,c.relname,c.relrowsecurity order by n.nspname,c.relname`);
-        assert.equal(result.rows.length, 35);
+        assert.equal(result.rows.length, 36);
         for (const row of result.rows) {
           assert.equal(row.relrowsecurity, true, `${row.schema}.${row.table}`);
           assert.deepEqual(
@@ -297,7 +297,7 @@ test(
       has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') as authenticated_access
       from pg_class c join pg_namespace n on n.oid=c.relnamespace
       where n.nspname in ('cimento_app','cimento_core') and c.relkind='r'`);
-        assert.equal(result.rows.length, 35);
+        assert.equal(result.rows.length, 36);
         for (const row of result.rows) {
           assert.equal(row.anon_access, false, `${row.schema}.${row.table}`);
           assert.equal(

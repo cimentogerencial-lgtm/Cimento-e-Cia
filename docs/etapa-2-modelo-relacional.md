@@ -6,7 +6,7 @@ O schema `cimento_core` é a fonte dos dados operacionais. O schema `cimento_app
 
 ### Guardrails Aplicados
 
-- **Integridade referencial explícita:** 32 tabelas normalizadas com `PK`, `created_at`, `updated_at` (mantido via trigger `BEFORE UPDATE`), chaves estrangeiras (`REFERENCES`) com política `ON DELETE` consciente (`RESTRICT` em entidades históricas/financeiras, `CASCADE` em itens 1:N dependentes, `SET NULL` em metadados opcionais) e constraints `NOT NULL`, `CHECK` e `UNIQUE`.
+- **Integridade referencial explícita:** 33 tabelas normalizadas com `PK`, `created_at`, `updated_at` (mantido via trigger `BEFORE UPDATE`), chaves estrangeiras (`REFERENCES`) com política `ON DELETE` consciente (`RESTRICT` em entidades históricas/financeiras, `CASCADE` em itens 1:N dependentes, `SET NULL` em metadados opcionais) e constraints `NOT NULL`, `CHECK` e `UNIQUE`.
 - **Precisão numérica estrita:** `NUMERIC(14,4)` para quantidades, preços unitários, preços coletados e volumes amostrais; `NUMERIC(12,2)` para totais monetários, parcelas, fretes e saldos financeiros. **Zero colunas `FLOAT`/`REAL`/`DOUBLE PRECISION`**.
 - **Segurança por padrão:** `ENABLE ROW LEVEL SECURITY` ativado em 100% das tabelas do schema `cimento_core` e privilégios revogados de `public`, `anon` e `authenticated`.
 - **Antiduplicidade Comercial (Aditivo E.3):** Índice único parcial `ux_pesquisas_preco_antiduplicidade` impondo unicidade em `(cliente_id, data_pesquisa, marca_id, preco_coletado, concorrente_id) WHERE status_validacao = 'valida'`.
