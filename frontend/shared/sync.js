@@ -86,6 +86,7 @@ let pollTimer = null;
 let pending = false;
 let saving = null;
 let mutationVersion = 0;
+let retry;
 let sessionGeneration = 0;
 let profile = null;
 let refreshing = false;
@@ -295,10 +296,14 @@ export async function saveStateToCloudNow() {
     showCloudError(error.message);
     return false;
   }
-  const idempotencyKey =
-    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+  // Reenvio após perda da resposta precisa da chave da mesma operação.
+  const unchanged = retry?.version === version && retry.revision === revision;
+  const idempotencyKey = unchanged
+    ? retry.key
+    : typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
       ? crypto.randomUUID()
       : `mut-${Date.now()}-${version}`;
+  retry = { version, revision, key: idempotencyKey };
   saving = (async () => {
     try {
       const response = await saveWorkspaceMutations({
@@ -311,6 +316,7 @@ export async function saveStateToCloudNow() {
         response && typeof response === "object" && "revision" in response
           ? response.revision
           : response;
+      retry = null;
       revision = next;
       moduleReader?.clear();
       Object.assign(baseline, serialized);
@@ -397,6 +403,7 @@ export function stopSync() {
   }
   refreshing = false;
   profileSaving = false;
+  retry = null;
   saving = null;
   cloudReady = false;
   pending = false;

@@ -401,3 +401,19 @@ test("patches reconstroem inclusão, exclusão e reordenação das coleções", 
     assert.deepEqual(JSON.parse(JSON.stringify(reconstructed)), after);
   }
 });
+
+test("perda da resposta preserva a chave de idempotência até nova alteração", async () => {
+  const h = await syncHarness();
+  const keys = [];
+  h.setHandler(async (name, params) => {
+    keys.push(params.idempotencyKey);
+    if (keys.length === 1) throw new Error("offline");
+    return 2;
+  });
+  h.state.orders.push({ id: "retry" });
+  h.api.saveState();
+  assert.equal(await h.api.saveStateToCloudNow(), false);
+  assert.equal(await h.api.saveStateToCloudNow(), true);
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+});
