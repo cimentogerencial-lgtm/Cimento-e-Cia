@@ -26,11 +26,7 @@ import {
   plainCustomerText,
   today,
 } from "../shared/format.js";
-import {
-  applyUserPermissions,
-  renderAll,
-  userPermissions,
-} from "../shared/navigation.js";
+import { applyUserPermissions, renderAll, userPermissions } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 import {
   defaultPermissions,
@@ -55,8 +51,7 @@ function syncAdminConfigTabs() {
       button.hidden = !isAdmin;
     }
   });
-  const activeTab = qs("[data-config-tab-button].active")?.dataset
-    .configTabButton;
+  const activeTab = qs("[data-config-tab-button].active")?.dataset.configTabButton;
   if (!isAdmin && (!activeTab || adminConfigTabs.has(activeTab))) {
     showConfigTab("vendedores");
   }
@@ -135,13 +130,9 @@ export function renderSalespeopleSettings() {
   qsa('[name="salesperson"]').forEach((select) => {
     const isSaleSelect = select.id === "salesperson";
     const current =
-      select.value ||
-      select.dataset.current ||
-      (isSaleSelect ? "" : state.salespeople[0] || "");
+      select.value || select.dataset.current || (isSaleSelect ? "" : state.salespeople[0] || "");
     select.innerHTML = `${isSaleSelect ? '<option value="">Selecione o vendedor</option>' : ""}${options}`;
-    select.value = state.salespeople.includes(current)
-      ? current
-      : state.salespeople[0] || "";
+    select.value = state.salespeople.includes(current) ? current : state.salespeople[0] || "";
     if (isSaleSelect && !state.salespeople.includes(current)) select.value = "";
   });
   const count = qs("#salespeople-count");
@@ -156,9 +147,7 @@ export function renderSalespeopleSettings() {
           `<option value="${escapeAttr(seller)}" ${seller === current ? "selected" : ""}>${escapeHtml(seller)}</option>`,
       ),
     ].join("");
-    customerSellerFilter.value = state.salespeople.includes(current)
-      ? current
-      : "";
+    customerSellerFilter.value = state.salespeople.includes(current) ? current : "";
   }
   const table = qs("#salespeople-table");
   if (!table) return;
@@ -211,34 +200,21 @@ export function renderCustomerSalespersonOptions(selected = "") {
   const savedValue = plainCustomerText(selected || "");
   const current = normalizeSalespersonName(savedValue) || savedValue;
   const sellers = [...state.salespeople];
-  if (
-    current &&
-    !sellers.some(
-      (seller) => normalizeSearch(seller) === normalizeSearch(current),
-    )
-  ) {
+  if (current && !sellers.some((seller) => normalizeSearch(seller) === normalizeSearch(current))) {
     sellers.push(current);
   }
   select.innerHTML =
     '<option value="">Sem vendedor definido</option>' +
     sellers
-      .map(
-        (seller) =>
-          `<option value="${escapeAttr(seller)}">${escapeHtml(seller)}</option>`,
-      )
+      .map((seller) => `<option value="${escapeAttr(seller)}">${escapeHtml(seller)}</option>`)
       .join("");
-  select.value =
-    sellers.find(
-      (seller) => normalizeSearch(seller) === normalizeSearch(current),
-    ) || "";
+  select.value = sellers.find((seller) => normalizeSearch(seller) === normalizeSearch(current)) || "";
 }
 
 export function renderSellerCitiesSettings() {
   const sellerSelect = qs("#seller-city-salesperson");
   if (sellerSelect)
-    sellerSelect.innerHTML = salespersonOptions(
-      sellerSelect.value || state.salespeople[0] || "",
-    );
+    sellerSelect.innerHTML = salespersonOptions(sellerSelect.value || state.salespeople[0] || "");
   const filterSelect = qs("#seller-city-filter");
   const currentFilter = filterSelect?.value || "";
   if (filterSelect) {
@@ -249,9 +225,7 @@ export function renderSellerCitiesSettings() {
           `<option value="${escapeAttr(seller)}" ${seller === currentFilter ? "selected" : ""}>${escapeHtml(seller)}</option>`,
       ),
     ].join("");
-    filterSelect.value = state.salespeople.includes(currentFilter)
-      ? currentFilter
-      : "";
+    filterSelect.value = state.salespeople.includes(currentFilter) ? currentFilter : "";
   }
   const filteredCities = state.sellerCities.filter(
     (rule) => !filterSelect?.value || rule.salesperson === filterSelect.value,
@@ -297,13 +271,10 @@ export function renderDriverOptions() {
   const saleDriverSelect = qs("#sale-driver");
   if (saleDriverSelect) {
     const current = saleDriverSelect.value || "";
-    const saleOptions =
-      current && !options.includes(current) ? [current, ...options] : options;
+    const saleOptions = current && !options.includes(current) ? [current, ...options] : options;
     saleDriverSelect.innerHTML = [
       `<option value="">Selecione o motorista</option>`,
-      ...saleOptions.map(
-        (name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`,
-      ),
+      ...saleOptions.map((name) => `<option value="${escapeAttr(name)}">${escapeHtml(name)}</option>`),
     ].join("");
     saleDriverSelect.value = saleOptions.includes(current) ? current : "";
   }
@@ -313,13 +284,10 @@ export function renderConfigOrders() {
   const dateInput = qs("#config-orders-date-filter");
   if (dateInput && !dateInput.value) dateInput.value = today;
   const dateFilter = dateInput?.value || today;
-  const numberFilter = normalizeSearch(
-    qs("#config-orders-number-filter")?.value || "",
-  );
+  const numberFilter = normalizeSearch(qs("#config-orders-number-filter")?.value || "");
   const orders = state.orders.filter((order) => {
     const dateMatches = !dateFilter || order.date === dateFilter;
-    const numberMatches =
-      !numberFilter || normalizeSearch(order.id).includes(numberFilter);
+    const numberMatches = !numberFilter || normalizeSearch(order.id).includes(numberFilter);
     return dateMatches && numberMatches;
   });
   const counter = qs("#config-orders-count");
@@ -348,8 +316,7 @@ export function renderConfigOrders() {
 
   const history = qs("#deleted-orders-table");
   const historyCount = qs("#deleted-orders-count");
-  if (historyCount)
-    historyCount.textContent = `${state.deletedOrders.length} exclusoes`;
+  if (historyCount) historyCount.textContent = `${state.deletedOrders.length} exclusoes`;
   if (history) {
     history.innerHTML = state.deletedOrders.length
       ? state.deletedOrders
@@ -374,11 +341,7 @@ export function renderConfigOrders() {
 function addSalesperson(name) {
   const cleanName = name.trim();
   if (!cleanName) return;
-  if (
-    state.salespeople.some(
-      (seller) => normalizeSearch(seller) === normalizeSearch(cleanName),
-    )
-  ) {
+  if (state.salespeople.some((seller) => normalizeSearch(seller) === normalizeSearch(cleanName))) {
     showToast("Vendedor ja cadastrado.");
     return;
   }
@@ -393,9 +356,7 @@ function saveSalesperson(oldName, newName) {
   const index = state.salespeople.indexOf(oldName);
   if (index < 0 || !cleanName) return;
   const duplicate = state.salespeople.some(
-    (seller) =>
-      seller !== oldName &&
-      normalizeSearch(seller) === normalizeSearch(cleanName),
+    (seller) => seller !== oldName && normalizeSearch(seller) === normalizeSearch(cleanName),
   );
   if (duplicate) {
     showToast("Ja existe vendedor com esse nome.");
@@ -415,10 +376,7 @@ function saveSalesperson(oldName, newName) {
     if (rule.salesperson === oldName) rule.salesperson = cleanName;
   });
   state.paymentRules.forEach((rule) => {
-    if (
-      rule.type === "seller" &&
-      normalizeSearch(rule.reference) === normalizeSearch(oldName)
-    )
+    if (rule.type === "seller" && normalizeSearch(rule.reference) === normalizeSearch(oldName))
       rule.reference = cleanName;
   });
   saveState();
@@ -437,9 +395,7 @@ function deleteSalesperson(name) {
     state.customers.some((customer) => customer.salesperson === name) ||
     state.sellerCities.some((rule) => rule.salesperson === name) ||
     state.paymentRules.some(
-      (rule) =>
-        rule.type === "seller" &&
-        normalizeSearch(rule.reference) === normalizeSearch(name),
+      (rule) => rule.type === "seller" && normalizeSearch(rule.reference) === normalizeSearch(name),
     );
   if (used) {
     showToast("Nao e possivel excluir: vendedor ja usado em pedido.");
@@ -458,11 +414,7 @@ function addDriver(name) {
     showToast("Informe o nome completo do motorista.");
     return;
   }
-  if (
-    state.drivers.some(
-      (driver) => normalizeSearch(driver) === normalizeSearch(cleanName),
-    )
-  ) {
+  if (state.drivers.some((driver) => normalizeSearch(driver) === normalizeSearch(cleanName))) {
     showToast("Motorista ja cadastrado.");
     return;
   }
@@ -483,9 +435,7 @@ function saveDriver(oldName, newName) {
     return;
   }
   const duplicate = state.drivers.some(
-    (driver) =>
-      driver !== oldName &&
-      normalizeSearch(driver) === normalizeSearch(cleanName),
+    (driver) => driver !== oldName && normalizeSearch(driver) === normalizeSearch(cleanName),
   );
   if (duplicate) {
     showToast("Ja existe motorista com esse nome.");
@@ -494,16 +444,13 @@ function saveDriver(oldName, newName) {
   state.drivers[index] = cleanName;
   state.drivers = cleanDriverOptions(state.drivers);
   state.orders.forEach((order) => {
-    if (normalizeSearch(order.driver) === normalizeSearch(oldName))
-      order.driver = cleanName;
+    if (normalizeSearch(order.driver) === normalizeSearch(oldName)) order.driver = cleanName;
   });
   state.stockEntries.forEach((entry) => {
-    if (normalizeSearch(entry.loadedBy) === normalizeSearch(oldName))
-      entry.loadedBy = cleanName;
+    if (normalizeSearch(entry.loadedBy) === normalizeSearch(oldName)) entry.loadedBy = cleanName;
   });
   state.notes.forEach((note) => {
-    if (normalizeSearch(note.loadedBy) === normalizeSearch(oldName))
-      note.loadedBy = cleanName;
+    if (normalizeSearch(note.loadedBy) === normalizeSearch(oldName)) note.loadedBy = cleanName;
   });
   saveState();
   saveStateToCloudNow();
@@ -553,15 +500,11 @@ function addSellerCity(city, uf, salesperson) {
 function saveSellerCity(ruleId) {
   const rule = state.sellerCities.find((item) => item.id === ruleId);
   if (!rule) return;
-  const city = qs(
-    `[data-seller-city-name="${CSS.escape(ruleId)}"]`,
-  )?.value.trim();
+  const city = qs(`[data-seller-city-name="${CSS.escape(ruleId)}"]`)?.value.trim();
   const uf = qs(`[data-seller-city-uf="${CSS.escape(ruleId)}"]`)
     ?.value.trim()
     .toUpperCase();
-  const salesperson = qs(
-    `[data-seller-city-salesperson="${CSS.escape(ruleId)}"]`,
-  )?.value;
+  const salesperson = qs(`[data-seller-city-salesperson="${CSS.escape(ruleId)}"]`)?.value;
   if (!city || !state.salespeople.includes(salesperson)) {
     showToast("Informe cidade e vendedor.");
     return;
@@ -572,9 +515,7 @@ function saveSellerCity(ruleId) {
   rule.uf = uf || "";
   rule.salesperson = salesperson;
   const newKey = sellerCityKey(rule);
-  state.deletedSellerCityKeys = (state.deletedSellerCityKeys || []).filter(
-    (key) => key !== newKey,
-  );
+  state.deletedSellerCityKeys = (state.deletedSellerCityKeys || []).filter((key) => key !== newKey);
   if (oldKey !== newKey && !state.deletedSellerCityKeys.includes(oldKey))
     state.deletedSellerCityKeys.push(oldKey);
   state.paymentRules.forEach((paymentRule) => {
@@ -595,8 +536,7 @@ function deleteSellerCity(ruleId) {
   if (rule) {
     const key = sellerCityKey(rule);
     state.deletedSellerCityKeys = state.deletedSellerCityKeys || [];
-    if (!state.deletedSellerCityKeys.includes(key))
-      state.deletedSellerCityKeys.push(key);
+    if (!state.deletedSellerCityKeys.includes(key)) state.deletedSellerCityKeys.push(key);
   }
   state.sellerCities = state.sellerCities.filter((item) => item.id !== ruleId);
   saveState();
@@ -609,17 +549,11 @@ function clearSellerCities() {
     showToast("Nao ha cidades cadastradas para excluir.");
     return;
   }
-  if (
-    !window.confirm(
-      `Excluir todas as ${state.sellerCities.length} cidades cadastradas?`,
-    )
-  )
-    return;
+  if (!window.confirm(`Excluir todas as ${state.sellerCities.length} cidades cadastradas?`)) return;
   state.deletedSellerCityKeys = state.deletedSellerCityKeys || [];
   state.sellerCities.forEach((rule) => {
     const key = sellerCityKey(rule);
-    if (!state.deletedSellerCityKeys.includes(key))
-      state.deletedSellerCityKeys.push(key);
+    if (!state.deletedSellerCityKeys.includes(key)) state.deletedSellerCityKeys.push(key);
   });
   state.sellerCities = [];
   saveState();
@@ -629,13 +563,9 @@ function clearSellerCities() {
 }
 
 export function showConfigTab(tabName) {
-  const resolvedTab =
-    !canManageAccess() && adminConfigTabs.has(tabName) ? "vendedores" : tabName;
+  const resolvedTab = !canManageAccess() && adminConfigTabs.has(tabName) ? "vendedores" : tabName;
   qsa("[data-config-tab-button]").forEach((button) => {
-    button.classList.toggle(
-      "active",
-      button.dataset.configTabButton === resolvedTab,
-    );
+    button.classList.toggle("active", button.dataset.configTabButton === resolvedTab);
   });
   qsa("[data-config-tab-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.configTabPanel !== resolvedTab;
@@ -643,14 +573,8 @@ export function showConfigTab(tabName) {
 }
 
 export function bindSettingsEvents() {
-  qs("#config-orders-date-filter").addEventListener(
-    "input",
-    renderConfigOrders,
-  );
-  qs("#config-orders-number-filter").addEventListener(
-    "input",
-    renderConfigOrders,
-  );
+  qs("#config-orders-date-filter").addEventListener("input", renderConfigOrders);
+  qs("#config-orders-number-filter").addEventListener("input", renderConfigOrders);
   qs("#clear-config-orders-filter").addEventListener("click", () => {
     qs("#config-orders-date-filter").value = today;
     qs("#config-orders-number-filter").value = "";
@@ -665,9 +589,7 @@ export function bindSettingsEvents() {
     deleteOrder(button.dataset.configDeleteOrder, reasonInput?.value || "");
   });
   qsa("[data-config-tab-button]").forEach((button) => {
-    button.addEventListener("click", () =>
-      showConfigTab(button.dataset.configTabButton),
-    );
+    button.addEventListener("click", () => showConfigTab(button.dataset.configTabButton));
   });
   qs("#new-user-form").addEventListener("submit", async (event) => {
     event.preventDefault();
@@ -715,9 +637,7 @@ export function bindSettingsEvents() {
         updatedAt: new Date().toISOString(),
       };
       candidateUser.permissions =
-        wasAdministrator && !nextAdmin
-          ? defaultPermissions()
-          : permissionsForUser(candidateUser);
+        wasAdministrator && !nextAdmin ? defaultPermissions() : permissionsForUser(candidateUser);
 
       const cloudSaved = await saveUsersConfig([candidateUser]);
       if (!cloudSaved) {
@@ -743,9 +663,7 @@ export function bindSettingsEvents() {
       showToast("Somente administradores podem gerenciar acessos.");
       return;
     }
-    const user = users.find(
-      (item) => item.user === button.dataset.savePermissions,
-    );
+    const user = users.find((item) => item.user === button.dataset.savePermissions);
     if (!user) return;
     savingAccess = true;
     button.disabled = true;
@@ -789,9 +707,7 @@ export function bindSettingsEvents() {
   qs("#salespeople-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-salesperson]");
     if (saveButton) {
-      const input = qs(
-        `[data-salesperson="${CSS.escape(saveButton.dataset.saveSalesperson)}"]`,
-      );
+      const input = qs(`[data-salesperson="${CSS.escape(saveButton.dataset.saveSalesperson)}"]`);
       saveSalesperson(saveButton.dataset.saveSalesperson, input.value);
       return;
     }
@@ -806,9 +722,7 @@ export function bindSettingsEvents() {
   qs("#drivers-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-driver]");
     if (saveButton) {
-      const input = qs(
-        `[data-driver="${CSS.escape(saveButton.dataset.saveDriver)}"]`,
-      );
+      const input = qs(`[data-driver="${CSS.escape(saveButton.dataset.saveDriver)}"]`);
       saveDriver(saveButton.dataset.saveDriver, input.value);
       return;
     }
@@ -825,10 +739,7 @@ export function bindSettingsEvents() {
     event.currentTarget.reset();
     renderSellerCitiesSettings();
   });
-  qs("#seller-city-filter").addEventListener(
-    "change",
-    renderSellerCitiesSettings,
-  );
+  qs("#seller-city-filter").addEventListener("change", renderSellerCitiesSettings);
   qs("#clear-seller-city-filter").addEventListener("click", () => {
     qs("#seller-city-filter").value = "";
     renderSellerCitiesSettings();

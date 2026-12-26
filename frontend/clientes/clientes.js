@@ -1,9 +1,5 @@
 import { upsertCustomer, fetchCnpjData } from "./cadastro.js";
-import {
-  customerCityText,
-  findCustomer,
-  customerMatchesSearch,
-} from "./consulta.js";
+import { customerCityText, findCustomer, customerMatchesSearch } from "./consulta.js";
 import { renderCustomerSalespersonOptions } from "../configuracoes/configuracoes.js";
 import {
   canonicalPaymentMethod,
@@ -29,10 +25,7 @@ import {
   plainCustomerText,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import {
-  renderCustomerPaymentOptions,
-  renderCustomerPaymentTermOptions,
-} from "../shared/payments.js";
+import { renderCustomerPaymentOptions, renderCustomerPaymentTermOptions } from "../shared/payments.js";
 import { state } from "../shared/store.js";
 
 let editingCustomerDocument = "";
@@ -83,9 +76,7 @@ function customerAddressWithoutCity(customer) {
     .map((part) => part.trim())
     .filter(Boolean);
   const filtered = parts.filter(
-    (part) =>
-      normalizeSearch(part) !== city &&
-      !normalizeSearch(part).includes(`${city} `),
+    (part) => normalizeSearch(part) !== city && !normalizeSearch(part).includes(`${city} `),
   );
   const withoutCep = filtered
     .join(", ")
@@ -97,13 +88,7 @@ function customerAddressWithoutCity(customer) {
 
 function customerFullAddress(parts = {}) {
   const cityUf = [parts.city, parts.uf].filter(Boolean).join(" - ");
-  return [
-    parts.street,
-    parts.number,
-    parts.complement,
-    parts.neighborhood,
-    cityUf,
-  ]
+  return [parts.street, parts.number, parts.complement, parts.neighborhood, cityUf]
     .map((value) => plainCustomerText(value || ""))
     .filter(Boolean)
     .join(", ");
@@ -132,36 +117,26 @@ export function renderCustomers() {
     if (customerPage) {
       qs("#clientes-anterior").disabled = customerPage.offset === 0;
       qs("#clientes-proxima").disabled = !customerPage.more;
-      qs("#clientes-pagina").textContent =
-        "Página " + (customerPage.offset / 50 + 1);
+      qs("#clientes-pagina").textContent = "Página " + (customerPage.offset / 50 + 1);
     }
   }
-  const search =
-    activeCustomerSearch || qs("#customers-search")?.value.trim() || "";
+  const search = activeCustomerSearch || qs("#customers-search")?.value.trim() || "";
   const cityFilter = normalizeSearch(qs("#customers-city-filter")?.value || "");
   const sellerFilter = qs("#customers-seller-filter")?.value || "";
   const hasFilter = Boolean(search || cityFilter || sellerFilter);
   const customers = hasFilter
     ? state.customers.filter((customer) => {
         const cityMatches =
-          !cityFilter ||
-          normalizeSearch(customerCityText(customer)).includes(cityFilter);
-        const sellerMatches =
-          !sellerFilter ||
-          resolveCustomerSalesperson(customer) === sellerFilter;
-        return (
-          customerMatchesSearch(customer, search) &&
-          cityMatches &&
-          sellerMatches
-        );
+          !cityFilter || normalizeSearch(customerCityText(customer)).includes(cityFilter);
+        const sellerMatches = !sellerFilter || resolveCustomerSalesperson(customer) === sellerFilter;
+        return customerMatchesSearch(customer, search) && cityMatches && sellerMatches;
       })
     : state.customers;
   const visibleCustomers = hasFilter ? customers : customers.slice(0, 120);
   qs("#customers-count").textContent = hasFilter
     ? `${customers.length} encontrados`
     : `${customers.length} clientes`;
-  if (customerPage)
-    qs("#customers-count").textContent = customers.length + " nesta página";
+  if (customerPage) qs("#customers-count").textContent = customers.length + " nesta página";
   const status = qs("#customers-search-status");
   if (status) {
     status.textContent = hasFilter
@@ -221,8 +196,7 @@ function startEditCustomer(documentValue) {
   editingCustomerDocument = customer.document;
   form.elements.document.value = formatDocument(customer.document);
   form.elements.name.value = customer.name;
-  if (form.elements.fantasy)
-    form.elements.fantasy.value = customer.fantasy || "";
+  if (form.elements.fantasy) form.elements.fantasy.value = customer.fantasy || "";
   form.elements.street.value = customer.street || customer.address || "";
   form.elements.number.value = customer.number || "";
   form.elements.neighborhood.value = customer.neighborhood || "";
@@ -235,8 +209,7 @@ function startEditCustomer(documentValue) {
   qs("#customer-form-title").textContent = "Editar cliente";
   qs("#customer-edit-tag").textContent = "Editando";
   qs("#customer-submit-btn").textContent = "Salvar alterações";
-  if (!qs("#clientes").classList.contains("active"))
-    qs('[data-view="clientes"]').click();
+  if (!qs("#clientes").classList.contains("active")) qs('[data-view="clientes"]').click();
   qs("#customer-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -245,8 +218,7 @@ function fillCustomerRegisterForm(customer) {
   const form = qs("#customer-form");
   form.elements.document.value = formatDocument(customer.document);
   form.elements.name.value = customer.name || "";
-  if (form.elements.fantasy)
-    form.elements.fantasy.value = customer.fantasy || "";
+  if (form.elements.fantasy) form.elements.fantasy.value = customer.fantasy || "";
   form.elements.street.value = customer.street || customer.address || "";
   form.elements.number.value = customer.number || "";
   form.elements.neighborhood.value = customer.neighborhood || "";
@@ -274,8 +246,7 @@ async function lookupCustomerRegister() {
     if (registerLookupDocInFlight === doc) return;
     const requestToken = ++registerLookupToken;
     registerLookupController?.abort();
-    const controller =
-      typeof AbortController === "function" ? new AbortController() : null;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
     registerLookupController = controller;
     registerLookupDocInFlight = doc;
 
@@ -290,8 +261,7 @@ async function lookupCustomerRegister() {
       if (requestToken !== registerLookupToken) return;
       customer = upsertCustomer(cnpjData);
     } catch (error) {
-      if (error?.name === "AbortError" || requestToken !== registerLookupToken)
-        return;
+      if (error?.name === "AbortError" || requestToken !== registerLookupToken) return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
       return;
     } finally {
@@ -309,9 +279,7 @@ async function lookupCustomerRegister() {
   }
 
   if (!customer && doc.length === 11) {
-    showToast(
-      "CPF nao possui consulta publica da Receita. Preencha ou importe os dados.",
-    );
+    showToast("CPF nao possui consulta publica da Receita. Preencha ou importe os dados.");
     return;
   }
 
@@ -350,20 +318,12 @@ async function handleCustomerForm(event) {
       uf,
     });
     const phone = String(data.get("phone")).trim();
-    const typedCustomerSalesperson = plainCustomerText(
-      data.get("customerSalesperson") || "",
-    );
+    const typedCustomerSalesperson = plainCustomerText(data.get("customerSalesperson") || "");
     const customerSalesperson =
-      normalizeSalespersonName(typedCustomerSalesperson) ||
-      typedCustomerSalesperson;
-    const typedCustomerPayment = plainCustomerText(
-      data.get("customerPayment") || "",
-    );
-    const customerPayment =
-      canonicalPaymentMethod(typedCustomerPayment) || typedCustomerPayment;
-    const customerPaymentTerm = plainCustomerText(
-      data.get("customerPaymentTerm") || "",
-    );
+      normalizeSalespersonName(typedCustomerSalesperson) || typedCustomerSalesperson;
+    const typedCustomerPayment = plainCustomerText(data.get("customerPayment") || "");
+    const customerPayment = canonicalPaymentMethod(typedCustomerPayment) || typedCustomerPayment;
+    const customerPaymentTerm = plainCustomerText(data.get("customerPaymentTerm") || "");
     if (![11, 14].includes(documentValue.length)) {
       showToast("Informe CPF ou CNPJ valido.");
       return;
@@ -383,10 +343,7 @@ async function handleCustomerForm(event) {
       }
 
       const duplicate = state.customers.find((item) => {
-        return (
-          item.document !== editingCustomerDocument &&
-          item.document === documentValue
-        );
+        return item.document !== editingCustomerDocument && item.document === documentValue;
       });
 
       if (duplicate) {
@@ -425,13 +382,8 @@ async function handleCustomerForm(event) {
       });
 
       state.receivables.forEach((receivable) => {
-        const order = state.orders.find(
-          (item) => item.id === receivable.origin,
-        );
-        if (
-          order?.customerDoc === customer.document ||
-          receivable.customer === oldName
-        ) {
+        const order = state.orders.find((item) => item.id === receivable.origin);
+        if (order?.customerDoc === customer.document || receivable.customer === oldName) {
           receivable.customer = customer.name;
         }
       });
@@ -485,23 +437,16 @@ async function handleCustomerForm(event) {
 function deleteCustomer(documentValue) {
   const customer = findCustomer(documentValue);
   if (!customer) return;
-  const hasOrders = state.orders.some(
-    (order) => order.customerDoc === customer.document,
-  );
+  const hasOrders = state.orders.some((order) => order.customerDoc === customer.document);
   const message = hasOrders
     ? `Excluir ${customer.name}? Os pedidos antigos continuam registrados no historico.`
     : `Excluir ${customer.name}?`;
   if (!window.confirm(message)) return;
-  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys)
-    ? state.deletedCustomerKeys
-    : [];
-  const customerKey =
-    cleanDocument(customer.document) || normalizeSearch(customer.name);
+  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys) ? state.deletedCustomerKeys : [];
+  const customerKey = cleanDocument(customer.document) || normalizeSearch(customer.name);
   if (customerKey && !state.deletedCustomerKeys.includes(customerKey))
     state.deletedCustomerKeys.push(customerKey);
-  state.customers = state.customers.filter(
-    (item) => item.document !== customer.document,
-  );
+  state.customers = state.customers.filter((item) => item.document !== customer.document);
   if (editingCustomerDocument === customer.document) resetCustomerForm();
   saveState();
   renderAll();
@@ -536,12 +481,9 @@ function clearCustomers() {
     : "Apagar todos os clientes cadastrados?";
   if (!window.confirm(message)) return false;
 
-  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys)
-    ? state.deletedCustomerKeys
-    : [];
+  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys) ? state.deletedCustomerKeys : [];
   state.customers.forEach((customer) => {
-    const customerKey =
-      cleanDocument(customer.document) || normalizeSearch(customer.name);
+    const customerKey = cleanDocument(customer.document) || normalizeSearch(customer.name);
     if (customerKey && !state.deletedCustomerKeys.includes(customerKey))
       state.deletedCustomerKeys.push(customerKey);
   });
@@ -581,17 +523,10 @@ function splitImportLine(line, separator) {
 
 function normalizeImportKey(value) {
   const key = normalizeSearch(value);
-  if (key.includes("cpf") || key.includes("cnpj") || key.includes("document"))
-    return "document";
-  if (key.includes("nome") || key.includes("razao") || key.includes("cliente"))
-    return "name";
+  if (key.includes("cpf") || key.includes("cnpj") || key.includes("document")) return "document";
+  if (key.includes("nome") || key.includes("razao") || key.includes("cliente")) return "name";
   if (key.includes("endereco") || key.includes("address")) return "address";
-  if (
-    key.includes("telefone") ||
-    key.includes("whatsapp") ||
-    key.includes("phone")
-  )
-    return "phone";
+  if (key.includes("telefone") || key.includes("whatsapp") || key.includes("phone")) return "phone";
   return "";
 }
 
@@ -606,9 +541,7 @@ function parseCustomersImport(text, fileName = "") {
   const lines = trimmed.split(/\r?\n/).filter(Boolean);
   const firstLine = lines[0] || "";
   const separator =
-    (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length
-      ? ";"
-      : ",";
+    (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ";" : ",";
   const firstValues = splitImportLine(firstLine, separator);
   const keys = firstValues.map(normalizeImportKey);
   const hasHeader = keys.some(Boolean);
@@ -646,12 +579,8 @@ async function importCustomersFile(event) {
     }
     let imported = 0;
     customers.forEach((customer) => {
-      const documentValue = cleanDocument(
-        customer.document || customer.cpf || customer.cnpj || "",
-      );
-      const name = String(
-        customer.name || customer.nome || customer.razaoSocial || "",
-      ).trim();
+      const documentValue = cleanDocument(customer.document || customer.cpf || customer.cnpj || "");
+      const name = String(customer.name || customer.nome || customer.razaoSocial || "").trim();
       if (![11, 14].includes(documentValue.length) || !name) return;
       upsertCustomer({
         document: documentValue,
@@ -681,10 +610,7 @@ async function importCustomersFile(event) {
 
 function showClientTab(tabName) {
   qsa("[data-client-tab-button]").forEach((button) => {
-    button.classList.toggle(
-      "active",
-      button.dataset.clientTabButton === tabName,
-    );
+    button.classList.toggle("active", button.dataset.clientTabButton === tabName);
   });
   qsa("[data-client-tab-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.clientTabPanel !== tabName;
@@ -692,16 +618,10 @@ function showClientTab(tabName) {
 }
 
 export function bindCustomerEvents() {
-  qs("#customer-form").elements.document.addEventListener(
-    "input",
-    cancelRegisterLookup,
-  );
+  qs("#customer-form").elements.document.addEventListener("input", cancelRegisterLookup);
   qs("#customer-form").addEventListener("submit", handleCustomerForm);
   qs("#customer-form").addEventListener("input", normalizeCustomerFormInput);
-  qs("#lookup-customer-register-btn").addEventListener(
-    "click",
-    lookupCustomerRegister,
-  );
+  qs("#lookup-customer-register-btn").addEventListener("click", lookupCustomerRegister);
   qs("#customer-register-document").addEventListener("blur", () => {
     const doc = cleanDocument(qs("#customer-register-document").value);
     if ([11, 14].includes(doc.length)) lookupCustomerRegister();
@@ -716,9 +636,7 @@ export function bindCustomerEvents() {
   qs("#clientes-anterior")?.addEventListener("click", () =>
     customerList(Math.max(0, customerPage.offset - 50)),
   );
-  qs("#clientes-proxima")?.addEventListener("click", () =>
-    customerList(customerPage.offset + 50),
-  );
+  qs("#clientes-proxima")?.addEventListener("click", () => customerList(customerPage.offset + 50));
   qs("#search-customers-btn").addEventListener("click", () => {
     activeCustomerSearch = qs("#customers-search").value.trim();
     customerList();
@@ -736,9 +654,7 @@ export function bindCustomerEvents() {
     });
     qs(selector).addEventListener("input", renderCustomersDebounced);
   });
-  qs("#customers-seller-filter").addEventListener("change", () =>
-    customerList(),
-  );
+  qs("#customers-seller-filter").addEventListener("change", () => customerList());
   qs("#clear-customers-search").addEventListener("click", () => {
     qs("#customers-search").value = "";
     qs("#customers-city-filter").value = "";
@@ -765,8 +681,6 @@ export function bindCustomerEvents() {
       deleteCustomer(deleteButton.dataset.deleteCustomer);
   });
   qsa("[data-client-tab-button]").forEach((button) => {
-    button.addEventListener("click", () =>
-      showClientTab(button.dataset.clientTabButton),
-    );
+    button.addEventListener("click", () => showClientTab(button.dataset.clientTabButton));
   });
 }

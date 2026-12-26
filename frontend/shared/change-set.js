@@ -28,11 +28,7 @@ export function captureChanges(state, baseline) {
   return { changes, serialized };
 }
 
-export function buildWritePayload(
-  changes,
-  baseline,
-  { keyed = false, partial = false } = {},
-) {
+export function buildWritePayload(changes, baseline, { keyed = false, partial = false } = {}) {
   const payload = {};
   for (const [key, value] of Object.entries(changes)) {
     if (!collectionKeys.has(key) || !Array.isArray(value)) {
@@ -51,13 +47,9 @@ export function buildWritePayload(
         (Array.isArray(partial) ? partial.includes(key) : partial) &&
         ["customers", "orders", "stockEntries", "receivables"].includes(key)
       ) {
-        throw new Error(
-          "Não é possível substituir uma lista a partir de uma página parcial.",
-        );
+        throw new Error("Não é possível substituir uma lista a partir de uma página parcial.");
       }
-      if (
-        ["customers", "orders", "receivables", "stockEntries"].includes(key)
-      ) {
+      if (["customers", "orders", "receivables", "stockEntries"].includes(key)) {
         payload[key] = value;
         continue;
       }
@@ -71,10 +63,7 @@ export function buildWritePayload(
 
     const patch = { length: value.length, items };
     // Reordenações extensas podem ser menores na representação completa.
-    payload[key] =
-      JSON.stringify(patch).length < JSON.stringify(value).length
-        ? patch
-        : value;
+    payload[key] = JSON.stringify(patch).length < JSON.stringify(value).length ? patch : value;
   }
   return payload;
 }
@@ -82,8 +71,7 @@ export function buildWritePayload(
 // O endereço de uma linha é sua chave estável. Uma edição não depende
 // da posição de uma página local dentro da coleção inteira.
 function upsertsFor(key, records, previous) {
-  if (!["orders", "customers", "stockEntries", "receivables"].includes(key))
-    return null;
+  if (!["orders", "customers", "stockEntries", "receivables"].includes(key)) return null;
   const identity =
     key === "customers"
       ? (row) =>
@@ -91,16 +79,14 @@ function upsertsFor(key, records, previous) {
           (row.name ? "nome:" + String(row.name).trim().toLowerCase() : "")
       : (row) => row.id;
   const before = new Map(previous.map((row) => [identity(row), row]));
-  if (before.size !== previous.length || [...before.keys()].some((id) => !id))
-    return null;
+  if (before.size !== previous.length || [...before.keys()].some((id) => !id)) return null;
   const seen = new Set();
   const upserts = [];
   for (const row of records) {
     const id = identity(row);
     if (!id || seen.has(id)) return null;
     seen.add(id);
-    if (JSON.stringify(row) !== JSON.stringify(before.get(id)))
-      upserts.push(row);
+    if (JSON.stringify(row) !== JSON.stringify(before.get(id))) upserts.push(row);
   }
   if ([...before.keys()].some((id) => !seen.has(id))) return null;
   return upserts.length > 0 && upserts.length <= 500 ? { upserts } : null;

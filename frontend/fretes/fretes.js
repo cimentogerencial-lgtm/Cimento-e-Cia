@@ -1,18 +1,7 @@
 import { forceOpenView } from "../shared/navigation.js";
-import {
-  normalizeFreightRatesList,
-  freightRateFor,
-  freightCityKey,
-} from "./regras.js";
-import {
-  customerCityText,
-  destinationCity,
-  findCustomer,
-} from "../clientes/consulta.js";
-import {
-  driverOptions,
-  showConfigTab,
-} from "../configuracoes/configuracoes.js";
+import { normalizeFreightRatesList, freightRateFor, freightCityKey } from "./regras.js";
+import { customerCityText, destinationCity, findCustomer } from "../clientes/consulta.js";
+import { driverOptions, showConfigTab } from "../configuracoes/configuracoes.js";
 import { cleanDriverName } from "../configuracoes/regras.js";
 import {
   buildDailyLoadGroups,
@@ -42,18 +31,12 @@ import { state } from "../shared/store.js";
 let activeFreightRateType = "entrega";
 
 function freightTypeLabel(type) {
-  return type === "retorno"
-    ? "Retorno"
-    : type === "galpao"
-      ? "Galpao"
-      : "Entrega";
+  return type === "retorno" ? "Retorno" : type === "galpao" ? "Galpao" : "Entrega";
 }
 
 function freightTripRows() {
   const rows = [];
-  const noteLoads = buildDailyLoadGroups(
-    state.stockEntries.filter(isInvoiceStockEntry),
-  );
+  const noteLoads = buildDailyLoadGroups(state.stockEntries.filter(isInvoiceStockEntry));
 
   noteLoads.forEach((load) => {
     const entry = dailyLoadPrimaryEntry(load);
@@ -69,13 +52,9 @@ function freightTripRows() {
       const allocations = entryAllocations(item);
       allocations.forEach((allocation) => {
         if (allocation.type === "order") {
-          const order = state.orders.find(
-            (candidate) => candidate.id === allocation.orderId,
-          );
+          const order = state.orders.find((candidate) => candidate.id === allocation.orderId);
           if (!order) return;
-          const customer = order.customerDoc
-            ? findCustomer(order.customerDoc)
-            : null;
+          const customer = order.customerDoc ? findCustomer(order.customerDoc) : null;
           addDestination(
             `order:${order.id}`,
             {
@@ -83,16 +62,12 @@ function freightTripRows() {
               city: freightCityKey(destinationCity(customer, order.address)),
               orderId: order.id,
               invoice: entry.invoice || "-",
-              defaultType:
-                order.freightType === "retorno" ? "retorno" : "entrega",
+              defaultType: order.freightType === "retorno" ? "retorno" : "entrega",
             },
             allocation.qty,
           );
         }
-        if (
-          allocation.type === "stock" &&
-          stockLocations.includes(allocation.location)
-        ) {
+        if (allocation.type === "stock" && stockLocations.includes(allocation.location)) {
           addDestination(
             `stock:${allocation.location}`,
             {
@@ -109,13 +84,9 @@ function freightTripRows() {
 
       if (!allocations.length) {
         const orderId = item.generatedOrderId || item.linkedOrderId;
-        const order = orderId
-          ? state.orders.find((candidate) => candidate.id === orderId)
-          : null;
+        const order = orderId ? state.orders.find((candidate) => candidate.id === orderId) : null;
         if (order) {
-          const customer = order.customerDoc
-            ? findCustomer(order.customerDoc)
-            : null;
+          const customer = order.customerDoc ? findCustomer(order.customerDoc) : null;
           addDestination(
             `order:${order.id}`,
             {
@@ -123,8 +94,7 @@ function freightTripRows() {
               city: freightCityKey(destinationCity(customer, order.address)),
               orderId: order.id,
               invoice: entry.invoice || "-",
-              defaultType:
-                order.freightType === "retorno" ? "retorno" : "entrega",
+              defaultType: order.freightType === "retorno" ? "retorno" : "entrega",
             },
             item.quantity,
           );
@@ -183,10 +153,7 @@ export function renderFreights() {
   const drivers = driverOptions();
   driverSelect.innerHTML = [
     `<option value="">Todos os motoristas</option>`,
-    ...drivers.map(
-      (driver) =>
-        `<option value="${escapeAttr(driver)}">${escapeHtml(driver)}</option>`,
-    ),
+    ...drivers.map((driver) => `<option value="${escapeAttr(driver)}">${escapeHtml(driver)}</option>`),
   ].join("");
   driverSelect.value = drivers.includes(currentDriver) ? currentDriver : "";
 
@@ -230,9 +197,7 @@ function freightRateCities() {
     new Map(
       [
         ...state.sellerCities.map((rule) => freightCityKey(rule.city)),
-        ...state.customers.map((customer) =>
-          freightCityKey(customerCityText(customer)),
-        ),
+        ...state.customers.map((customer) => freightCityKey(customerCityText(customer))),
         ...freightTripRows().map((row) => freightCityKey(row.city)),
         ...state.freightRates.map((rate) => freightCityKey(rate.city)),
         ...stockLocations,
@@ -247,22 +212,15 @@ export function renderFreightSettings() {
   const table = qs("#freight-rates-table");
   if (!table) return;
   qsa("[data-freight-rate-tab]").forEach((button) =>
-    button.classList.toggle(
-      "active",
-      button.dataset.freightRateTab === activeFreightRateType,
-    ),
+    button.classList.toggle("active", button.dataset.freightRateTab === activeFreightRateType),
   );
   qs("#freight-city-options").innerHTML = freightRateCities()
     .map((city) => `<option value="${escapeAttr(city)}"></option>`)
     .join("");
-  const cityFilter = normalizeSearch(
-    qs("#freight-rate-city-filter")?.value || "",
-  );
+  const cityFilter = normalizeSearch(qs("#freight-rate-city-filter")?.value || "");
   const rates = state.freightRates
     .filter((rate) => rate.type === activeFreightRateType)
-    .filter(
-      (rate) => !cityFilter || normalizeSearch(rate.city).includes(cityFilter),
-    )
+    .filter((rate) => !cityFilter || normalizeSearch(rate.city).includes(cityFilter))
     .sort((a, b) => a.city.localeCompare(b.city, "pt-BR"));
   qs("#freight-rates-count").textContent = `${rates.length} cidades`;
   table.innerHTML = rates.length
@@ -293,8 +251,7 @@ function addFreightRate(city, value) {
   }
   const existing = state.freightRates.find(
     (rate) =>
-      rate.type === activeFreightRateType &&
-      normalizeSearch(rate.city) === normalizeSearch(cleanCity),
+      rate.type === activeFreightRateType && normalizeSearch(rate.city) === normalizeSearch(cleanCity),
   );
   if (existing) existing.value = amount;
   else
@@ -307,21 +264,16 @@ function addFreightRate(city, value) {
   saveState();
   renderAll();
   showConfigTab("fretes-config");
-  showToast(
-    existing ? "Valor do frete atualizado." : "Valor do frete cadastrado.",
-  );
+  showToast(existing ? "Valor do frete atualizado." : "Valor do frete cadastrado.");
   return true;
 }
 
 function saveFreightRate(rateId) {
   const rate = state.freightRates.find((item) => item.id === rateId);
   if (!rate) return;
-  rate.city = freightCityKey(
-    qs(`[data-freight-rate-city="${CSS.escape(rateId)}"]`)?.value || rate.city,
-  );
+  rate.city = freightCityKey(qs(`[data-freight-rate-city="${CSS.escape(rateId)}"]`)?.value || rate.city);
   rate.value = parseMoneyInput(
-    qs(`[data-freight-rate-value="${CSS.escape(rateId)}"]`)?.value ||
-      rate.value,
+    qs(`[data-freight-rate-value="${CSS.escape(rateId)}"]`)?.value || rate.value,
   );
   state.freightRates = normalizeFreightRatesList(state.freightRates);
   saveState();
@@ -339,14 +291,12 @@ function deleteFreightRate(rateId) {
 }
 
 export function bindFreightEvents() {
-  [
-    "#freight-date-start-filter",
-    "#freight-date-end-filter",
-    "#freight-driver-filter",
-  ].forEach((selector) => {
-    qs(selector).addEventListener("input", renderFreights);
-    qs(selector).addEventListener("change", renderFreights);
-  });
+  ["#freight-date-start-filter", "#freight-date-end-filter", "#freight-driver-filter"].forEach(
+    (selector) => {
+      qs(selector).addEventListener("input", renderFreights);
+      qs(selector).addEventListener("change", renderFreights);
+    },
+  );
   qs("#clear-freight-filter").addEventListener("click", () => {
     qs("#freight-date-start-filter").value = today;
     qs("#freight-date-end-filter").value = today;
@@ -368,18 +318,10 @@ export function bindFreightEvents() {
   });
   qs("#freight-rate-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    if (
-      addFreightRate(
-        qs("#freight-rate-city").value,
-        qs("#freight-rate-value").value,
-      )
-    )
+    if (addFreightRate(qs("#freight-rate-city").value, qs("#freight-rate-value").value))
       event.currentTarget.reset();
   });
-  qs("#freight-rate-city-filter").addEventListener(
-    "input",
-    renderFreightSettings,
-  );
+  qs("#freight-rate-city-filter").addEventListener("input", renderFreightSettings);
   qs("#clear-freight-rate-filter").addEventListener("click", () => {
     qs("#freight-rate-city-filter").value = "";
     renderFreightSettings();

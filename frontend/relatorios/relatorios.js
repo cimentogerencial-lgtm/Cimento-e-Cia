@@ -1,8 +1,4 @@
-import {
-  projectReportOrders,
-  weightedAverageRows,
-  weightedAverageSummaryRows,
-} from "./consultas.js";
+import { projectReportOrders, weightedAverageRows, weightedAverageSummaryRows } from "./consultas.js";
 import { downloadExcelWorkbook } from "./exportacao.js";
 import { normalizeSalespersonName } from "../configuracoes/regras.js";
 import { cityFromOrder, orderItems } from "../pedidos/regras.js";
@@ -27,9 +23,7 @@ function reportMonths() {
     const date = new Date(base);
     date.setMonth(base.getMonth() - offset);
     const key = date.toISOString().slice(0, 7);
-    const label = date
-      .toLocaleDateString("pt-BR", { month: "short", year: "2-digit" })
-      .replace(".", "");
+    const label = date.toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", "");
     return { key, label };
   });
 }
@@ -44,27 +38,13 @@ function salesReportData() {
   const months = reportMonths();
   const filteredOrders = salesReportFilteredOrders();
   const monthTotals = months.map((month) => {
-    const orders = filteredOrders.filter(
-      (order) => String(order.date || "").slice(0, 7) === month.key,
-    );
+    const orders = filteredOrders.filter((order) => String(order.date || "").slice(0, 7) === month.key);
     const salesOrders = orders.filter((order) => order.pickupOrder !== true);
     const pickupOrders = orders.filter((order) => order.pickupOrder === true);
-    const value = salesOrders.reduce(
-      (sum, order) => sum + Number(order.reportValue || 0),
-      0,
-    );
-    const pickupValue = pickupOrders.reduce(
-      (sum, order) => sum + Number(order.reportValue || 0),
-      0,
-    );
-    const bags = salesOrders.reduce(
-      (sum, order) => sum + Number(order.reportQty || 0),
-      0,
-    );
-    const pickupBags = pickupOrders.reduce(
-      (sum, order) => sum + Number(order.reportQty || 0),
-      0,
-    );
+    const value = salesOrders.reduce((sum, order) => sum + Number(order.reportValue || 0), 0);
+    const pickupValue = pickupOrders.reduce((sum, order) => sum + Number(order.reportValue || 0), 0);
+    const bags = salesOrders.reduce((sum, order) => sum + Number(order.reportQty || 0), 0);
+    const pickupBags = pickupOrders.reduce((sum, order) => sum + Number(order.reportQty || 0), 0);
     return {
       month,
       orders: salesOrders.length,
@@ -114,18 +94,14 @@ function registeredProductNames() {
     const key = normalizeSearch(product);
     if (key && !products.has(key)) products.set(key, product);
   });
-  return Array.from(products.values()).sort((a, b) =>
-    a.localeCompare(b, "pt-BR"),
-  );
+  return Array.from(products.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
 function sellerReportData() {
   const months = sellerReportMonths();
   const start = qs("#seller-report-start-filter")?.value || "";
   const end = qs("#seller-report-end-filter")?.value || "";
-  const productFilter = normalizeSearch(
-    qs("#seller-report-product-filter")?.value || "",
-  );
+  const productFilter = normalizeSearch(qs("#seller-report-product-filter")?.value || "");
   const productOptions = registeredProductNames();
   const productSelect = qs("#seller-report-product-filter");
   if (productSelect) {
@@ -133,15 +109,12 @@ function sellerReportData() {
     productSelect.innerHTML = [
       `<option value="">Todos os produtos</option>`,
       ...productOptions.map(
-        (product) =>
-          `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
+        (product) => `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
       ),
     ].join("");
     productSelect.value =
-      productOptions.find(
-        (product) =>
-          normalizeSearch(product) === normalizeSearch(currentProduct),
-      ) || "";
+      productOptions.find((product) => normalizeSearch(product) === normalizeSearch(currentProduct)) ||
+      "";
   }
   const reportOrders = projectReportOrders(state.orders, {
     start,
@@ -151,26 +124,15 @@ function sellerReportData() {
   const sellerGroups = new Map();
   reportOrders.forEach((order) => {
     const key = reportSellerKey(order.salesperson);
-    if (!sellerGroups.has(key))
-      sellerGroups.set(key, reportSellerLabel(order.salesperson));
+    if (!sellerGroups.has(key)) sellerGroups.set(key, reportSellerLabel(order.salesperson));
   });
   const rows = Array.from(sellerGroups, ([key, label]) => ({ key, label }))
     .map((seller) => {
-      const orders = reportOrders.filter(
-        (order) => reportSellerKey(order.salesperson) === seller.key,
-      );
+      const orders = reportOrders.filter((order) => reportSellerKey(order.salesperson) === seller.key);
       const monthStats = months.map((month) => {
-        const monthOrders = orders.filter(
-          (order) => String(order.date || "").slice(0, 7) === month.key,
-        );
-        const value = monthOrders.reduce(
-          (sum, order) => sum + Number(order.reportValue || 0),
-          0,
-        );
-        const bags = monthOrders.reduce(
-          (sum, order) => sum + Number(order.reportQty || 0),
-          0,
-        );
+        const monthOrders = orders.filter((order) => String(order.date || "").slice(0, 7) === month.key);
+        const value = monthOrders.reduce((sum, order) => sum + Number(order.reportValue || 0), 0);
+        const bags = monthOrders.reduce((sum, order) => sum + Number(order.reportQty || 0), 0);
         return {
           month,
           value,
@@ -179,14 +141,8 @@ function sellerReportData() {
           average: bags ? value / bags : 0,
         };
       });
-      const bags = orders.reduce(
-        (sum, order) => sum + Number(order.reportQty || 0),
-        0,
-      );
-      const total = orders.reduce(
-        (sum, order) => sum + Number(order.reportValue || 0),
-        0,
-      );
+      const bags = orders.reduce((sum, order) => sum + Number(order.reportQty || 0), 0);
+      const total = orders.reduce((sum, order) => sum + Number(order.reportValue || 0), 0);
       return {
         seller: seller.label,
         monthStats,
@@ -203,25 +159,14 @@ function sellerReportData() {
 function exportSalesReportExcel() {
   const { sellerFilter, months, monthTotals } = salesReportData();
   const totalValue = monthTotals.reduce((sum, item) => sum + item.value, 0);
-  const totalPickupValue = monthTotals.reduce(
-    (sum, item) => sum + item.pickupValue,
-    0,
-  );
+  const totalPickupValue = monthTotals.reduce((sum, item) => sum + item.pickupValue, 0);
   const totalBags = monthTotals.reduce((sum, item) => sum + item.bags, 0);
-  const totalPickupBags = monthTotals.reduce(
-    (sum, item) => sum + item.pickupBags,
-    0,
-  );
+  const totalPickupBags = monthTotals.reduce((sum, item) => sum + item.pickupBags, 0);
   const totalOrders = monthTotals.reduce((sum, item) => sum + item.orders, 0);
-  const totalPickupOrders = monthTotals.reduce(
-    (sum, item) => sum + item.pickupOrders,
-    0,
-  );
+  const totalPickupOrders = monthTotals.reduce((sum, item) => sum + item.pickupOrders, 0);
   downloadExcelWorkbook(`relatorio-vendas-${today}.xls`, [
     {
-      name: sellerFilter
-        ? `Relatorio de vendas - ${sellerFilter}`
-        : "Relatorio de vendas",
+      name: sellerFilter ? `Relatorio de vendas - ${sellerFilter}` : "Relatorio de vendas",
       headers: ["Indicador", ...months.map((month) => month.label), "Total"],
       rows: [
         [
@@ -324,29 +269,18 @@ function salesCompositionRows(indicator = activeSalesCompositionIndicator) {
     );
 }
 
-function filteredSalesCompositionRows(
-  indicator = activeSalesCompositionIndicator,
-) {
+function filteredSalesCompositionRows(indicator = activeSalesCompositionIndicator) {
   const start = qs("#sales-composition-start-filter")?.value || "";
   const end = qs("#sales-composition-end-filter")?.value || "";
-  const order = normalizeSearch(
-    qs("#sales-composition-order-filter")?.value || "",
-  );
-  const customer = normalizeSearch(
-    qs("#sales-composition-customer-filter")?.value || "",
-  );
-  const product = normalizeSearch(
-    qs("#sales-composition-product-filter")?.value || "",
-  );
-  const seller = normalizeSearch(
-    qs("#sales-composition-seller-filter")?.value || "",
-  );
+  const order = normalizeSearch(qs("#sales-composition-order-filter")?.value || "");
+  const customer = normalizeSearch(qs("#sales-composition-customer-filter")?.value || "");
+  const product = normalizeSearch(qs("#sales-composition-product-filter")?.value || "");
+  const seller = normalizeSearch(qs("#sales-composition-seller-filter")?.value || "");
   return salesCompositionRows(indicator).filter((row) => {
     if (start && row.date < start) return false;
     if (end && row.date > end) return false;
     if (order && !normalizeSearch(row.orderId).includes(order)) return false;
-    if (customer && !normalizeSearch(row.customer).includes(customer))
-      return false;
+    if (customer && !normalizeSearch(row.customer).includes(customer)) return false;
     if (product && normalizeSearch(row.product) !== product) return false;
     if (seller && normalizeSearch(row.seller) !== seller) return false;
     return true;
@@ -368,37 +302,26 @@ function renderSalesComposition(indicator = activeSalesCompositionIndicator) {
     productSelect.innerHTML = [
       `<option value="">Todos os produtos</option>`,
       ...products.map(
-        (product) =>
-          `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
+        (product) => `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
       ),
     ].join("");
     productSelect.value =
-      products.find(
-        (product) =>
-          normalizeSearch(product) === normalizeSearch(currentProduct),
-      ) || "";
+      products.find((product) => normalizeSearch(product) === normalizeSearch(currentProduct)) || "";
   }
   const sellerSelect = qs("#sales-composition-seller-filter");
   if (sellerSelect) {
     const currentSeller = sellerSelect.value || "";
     const sellers = Array.from(
       new Map(
-        (state.salespeople || [])
-          .filter(Boolean)
-          .map((seller) => [normalizeSearch(seller), seller]),
+        (state.salespeople || []).filter(Boolean).map((seller) => [normalizeSearch(seller), seller]),
       ).values(),
     ).sort((a, b) => a.localeCompare(b, "pt-BR"));
     sellerSelect.innerHTML = [
       `<option value="">Todos os vendedores</option>`,
-      ...sellers.map(
-        (seller) =>
-          `<option value="${escapeAttr(seller)}">${escapeHtml(seller)}</option>`,
-      ),
+      ...sellers.map((seller) => `<option value="${escapeAttr(seller)}">${escapeHtml(seller)}</option>`),
     ].join("");
     sellerSelect.value =
-      sellers.find(
-        (seller) => normalizeSearch(seller) === normalizeSearch(currentSeller),
-      ) || "";
+      sellers.find((seller) => normalizeSearch(seller) === normalizeSearch(currentSeller)) || "";
   }
   const rows = filteredSalesCompositionRows(indicator);
   const totalQty = rows.reduce((sum, row) => sum + row.qty, 0);
@@ -438,14 +361,7 @@ function exportSalesCompositionExcel() {
     [
       {
         name: config.label,
-        headers: [
-          "Data",
-          "Pedido",
-          "Cliente",
-          "Produto",
-          "Quantidade",
-          "Valor",
-        ],
+        headers: ["Data", "Pedido", "Cliente", "Produto", "Quantidade", "Valor"],
         rows: rows.map((row) => [
           { value: formatDateBR(row.date), className: "date" },
           { value: row.orderId },
@@ -463,13 +379,7 @@ function exportSellerReportExcel() {
   const { months, rows } = sellerReportData();
   const monthSheets = months.map((month, monthIndex) => ({
     name: month.label.slice(0, 31),
-    headers: [
-      "Vendedor",
-      "Valor vendido",
-      "Sacos",
-      "Pedidos",
-      "Preço médio por saco",
-    ],
+    headers: ["Vendedor", "Valor vendido", "Sacos", "Pedidos", "Preço médio por saco"],
     rows: rows.map((row) => {
       const stats = row.monthStats[monthIndex];
       return [
@@ -483,13 +393,7 @@ function exportSellerReportExcel() {
   }));
   const totalSheet = {
     name: "Total do período",
-    headers: [
-      "Vendedor",
-      "Valor vendido",
-      "Sacos",
-      "Pedidos",
-      "Preço médio por saco",
-    ],
+    headers: ["Vendedor", "Valor vendido", "Sacos", "Pedidos", "Preço médio por saco"],
     rows: rows.map((row) => [
       { value: row.seller },
       { value: row.total, className: "money" },
@@ -498,30 +402,19 @@ function exportSellerReportExcel() {
       { value: row.average, className: "money" },
     ]),
   };
-  downloadExcelWorkbook(`vendas-por-vendedor-${today}.xls`, [
-    ...monthSheets,
-    totalSheet,
-  ]);
+  downloadExcelWorkbook(`vendas-por-vendedor-${today}.xls`, [...monthSheets, totalSheet]);
 }
 
 function exportWeightedReportExcel() {
   const detailRows = weightedAverageOrders().sort(
     (a, b) =>
-      String(a.date || "").localeCompare(String(b.date || "")) ||
-      a.city.localeCompare(b.city, "pt-BR"),
+      String(a.date || "").localeCompare(String(b.date || "")) || a.city.localeCompare(b.city, "pt-BR"),
   );
   const summaryRows = weightedAverageSummaryRows(detailRows);
   downloadExcelWorkbook(`media-ponderada-${today}.xls`, [
     {
       name: "Media ponderada",
-      headers: [
-        "Cidade",
-        "Produto",
-        "Quantidade",
-        "Valor total",
-        "Frete unitario",
-        "Preco medio",
-      ],
+      headers: ["Cidade", "Produto", "Quantidade", "Valor total", "Frete unitario", "Preco medio"],
       rows: summaryRows.map((row) => [
         { value: row.city },
         { value: row.product },
@@ -575,15 +468,11 @@ export function renderSalesReport() {
     productSelect.innerHTML = [
       `<option value="">Todos os produtos</option>`,
       ...products.map(
-        (product) =>
-          `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
+        (product) => `<option value="${escapeAttr(product)}">${escapeHtml(product)}</option>`,
       ),
     ].join("");
     productSelect.value =
-      products.find(
-        (product) =>
-          normalizeSearch(product) === normalizeSearch(currentProduct),
-      ) || "";
+      products.find((product) => normalizeSearch(product) === normalizeSearch(currentProduct)) || "";
   }
 
   const { months, monthTotals } = salesReportData();
@@ -592,20 +481,11 @@ export function renderSalesReport() {
     ${months.map((month) => `<th class="right">${escapeHtml(month.label)}</th>`).join("")}
     <th class="right">Total</th>`;
   const totalSales = monthTotals.reduce((sum, item) => sum + item.value, 0);
-  const totalPickupSales = monthTotals.reduce(
-    (sum, item) => sum + item.pickupValue,
-    0,
-  );
+  const totalPickupSales = monthTotals.reduce((sum, item) => sum + item.pickupValue, 0);
   const totalCementBags = monthTotals.reduce((sum, item) => sum + item.bags, 0);
-  const totalPickupBags = monthTotals.reduce(
-    (sum, item) => sum + item.pickupBags,
-    0,
-  );
+  const totalPickupBags = monthTotals.reduce((sum, item) => sum + item.pickupBags, 0);
   const totalOrders = monthTotals.reduce((sum, item) => sum + item.orders, 0);
-  const totalPickupOrders = monthTotals.reduce(
-    (sum, item) => sum + item.pickupOrders,
-    0,
-  );
+  const totalPickupOrders = monthTotals.reduce((sum, item) => sum + item.pickupOrders, 0);
 
   const indicatorLabel = (label, indicator) => `
     <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
@@ -653,8 +533,7 @@ export function renderSalesReport() {
     </tr>
   `;
 
-  if (activeSalesCompositionIndicator)
-    renderSalesComposition(activeSalesCompositionIndicator);
+  if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);
 
   renderSellerReport();
 }
@@ -691,9 +570,7 @@ function renderSellerReport() {
   const { months, rows } = sellerReportData();
   qs("#seller-sales-count").textContent = `${rows.length} vendedores`;
   const monthBlocks = months
-    .map((month, index) =>
-      sellerReportTable(month.label, rows, (row) => row.monthStats[index]),
-    )
+    .map((month, index) => sellerReportTable(month.label, rows, (row) => row.monthStats[index]))
     .join("");
   const totalBlock = sellerReportTable(
     "Total do período",
@@ -725,10 +602,7 @@ function setSellerReportPeriod(period) {
 
 function showReportTab(tabName) {
   qsa("[data-report-tab-button]").forEach((button) => {
-    button.classList.toggle(
-      "active",
-      button.dataset.reportTabButton === tabName,
-    );
+    button.classList.toggle("active", button.dataset.reportTabButton === tabName);
   });
   qsa("[data-report-tab-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.reportTabPanel !== tabName;
@@ -771,9 +645,7 @@ function renderWeightedProductOptions(showAll = false) {
   if (!input || !options) return;
   const parts = String(input.value || "").split(/[;,]/);
   const search = showAll ? "" : normalizeSearch(parts[parts.length - 1] || "");
-  const selected = new Set(
-    parts.slice(0, -1).map(normalizeSearch).filter(Boolean),
-  );
+  const selected = new Set(parts.slice(0, -1).map(normalizeSearch).filter(Boolean));
   const products = weightedFilterProducts()
     .filter((product) => !selected.has(normalizeSearch(product)))
     .filter((product) => !search || normalizeSearch(product).includes(search));
@@ -888,12 +760,10 @@ export function bindReportEvents() {
     "#sales-composition-seller-filter",
   ].forEach((selector) => {
     qs(selector).addEventListener("input", () => {
-      if (activeSalesCompositionIndicator)
-        renderSalesComposition(activeSalesCompositionIndicator);
+      if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);
     });
     qs(selector).addEventListener("change", () => {
-      if (activeSalesCompositionIndicator)
-        renderSalesComposition(activeSalesCompositionIndicator);
+      if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);
     });
   });
   qs("#clear-sales-composition-filter").addEventListener("click", () => {
@@ -907,47 +777,28 @@ export function bindReportEvents() {
     ].forEach((selector) => {
       qs(selector).value = "";
     });
-    if (activeSalesCompositionIndicator)
-      renderSalesComposition(activeSalesCompositionIndicator);
+    if (activeSalesCompositionIndicator) renderSalesComposition(activeSalesCompositionIndicator);
   });
-  qs("#export-sales-composition").addEventListener(
-    "click",
-    exportSalesCompositionExcel,
-  );
+  qs("#export-sales-composition").addEventListener("click", exportSalesCompositionExcel);
   qs("#close-sales-composition").addEventListener("click", () => {
     activeSalesCompositionIndicator = "";
     qs("#sales-composition-panel").hidden = true;
   });
   qs("#export-sales-report").addEventListener("click", exportSalesReportExcel);
-  qs("#sales-report-product-filter").addEventListener(
-    "change",
-    renderSalesReport,
+  qs("#sales-report-product-filter").addEventListener("change", renderSalesReport);
+  qs("#export-seller-report").addEventListener("click", exportSellerReportExcel);
+  ["#seller-report-start-filter", "#seller-report-end-filter", "#seller-report-product-filter"].forEach(
+    (selector) => {
+      qs(selector).addEventListener("input", renderSellerReport);
+      qs(selector).addEventListener("change", renderSellerReport);
+    },
   );
-  qs("#export-seller-report").addEventListener(
-    "click",
-    exportSellerReportExcel,
-  );
-  [
-    "#seller-report-start-filter",
-    "#seller-report-end-filter",
-    "#seller-report-product-filter",
-  ].forEach((selector) => {
-    qs(selector).addEventListener("input", renderSellerReport);
-    qs(selector).addEventListener("change", renderSellerReport);
-  });
   qsa("[data-seller-report-period]").forEach((button) => {
-    button.addEventListener("click", () =>
-      setSellerReportPeriod(button.dataset.sellerReportPeriod),
-    );
+    button.addEventListener("click", () => setSellerReportPeriod(button.dataset.sellerReportPeriod));
   });
-  qs("#export-weighted-report").addEventListener(
-    "click",
-    exportWeightedReportExcel,
-  );
+  qs("#export-weighted-report").addEventListener("click", exportWeightedReportExcel);
   qsa("[data-report-tab-button]").forEach((button) => {
-    button.addEventListener("click", () =>
-      showReportTab(button.dataset.reportTabButton),
-    );
+    button.addEventListener("click", () => showReportTab(button.dataset.reportTabButton));
   });
   [
     "#weighted-city-filter",
@@ -958,12 +809,8 @@ export function bindReportEvents() {
     qs(selector).addEventListener("input", renderWeightedAverageReport);
     qs(selector).addEventListener("change", renderWeightedAverageReport);
   });
-  qs("#weighted-product-filter").addEventListener("focus", () =>
-    renderWeightedProductOptions(false),
-  );
-  qs("#weighted-product-filter").addEventListener("input", () =>
-    renderWeightedProductOptions(false),
-  );
+  qs("#weighted-product-filter").addEventListener("focus", () => renderWeightedProductOptions(false));
+  qs("#weighted-product-filter").addEventListener("input", () => renderWeightedProductOptions(false));
   qs("#toggle-weighted-product-options").addEventListener("click", () => {
     const options = qs("#weighted-product-options");
     if (!options.hidden) {
@@ -974,8 +821,7 @@ export function bindReportEvents() {
   });
   qs("#weighted-product-options").addEventListener("click", (event) => {
     const button = event.target.closest("[data-weighted-product-option]");
-    if (button)
-      selectWeightedProductOption(button.dataset.weightedProductOption);
+    if (button) selectWeightedProductOption(button.dataset.weightedProductOption);
   });
   document.addEventListener("click", (event) => {
     if (

@@ -7,19 +7,10 @@ const { config, port, host } = readConfig(loadServerEnvironment());
 const server = createApp(config).listen(port, host, () => {
   const address = "http://" + host + ":" + port + "/";
   console.log("Cimento & Cia disponível em " + address);
-  if (
-    process.platform === "win32" &&
-    host === "127.0.0.1" &&
-    process.argv.includes("--abrir")
-  ) {
-    execFile(
-      "cmd.exe",
-      ["/d", "/c", "start", "", address],
-      { windowsHide: true },
-      (error) => {
-        if (error) console.error("Abra " + address + " no navegador.");
-      },
-    );
+  if (process.platform === "win32" && host === "127.0.0.1" && process.argv.includes("--abrir")) {
+    execFile("cmd.exe", ["/d", "/c", "start", "", address], { windowsHide: true }, (error) => {
+      if (error) console.error("Abra " + address + " no navegador.");
+    });
   }
 });
 server.on("error", (error) => {

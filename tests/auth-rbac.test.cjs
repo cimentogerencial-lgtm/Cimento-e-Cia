@@ -325,18 +325,12 @@ test("revogação de acesso (42501) durante polling encerra sincronização e no
 
   await timers[0]();
   assert.equal(sync.cloudReady, false);
-  assert.equal(
-    revokedDetail?.message,
-    "Acesso não autorizado ao Cimento & Cia.",
-  );
+  assert.equal(revokedDetail?.message, "Acesso não autorizado ao Cimento & Cia.");
 });
 
 async function loadEdgeFunction(values, fetcher) {
   let handler;
-  const source = await fs.readFile(
-    path.join(root, "supabase/functions/manage-users/index.ts"),
-    "utf8",
-  );
+  const source = await fs.readFile(path.join(root, "supabase/functions/manage-users/index.ts"), "utf8");
   const context = vm.createContext({
     Deno: {
       env: { get: (name) => values[name] },
@@ -359,8 +353,7 @@ async function loadEdgeFunction(values, fetcher) {
       new vm.SyntheticModule(
         Object.keys(security),
         function () {
-          for (const key of Object.keys(security))
-            this.setExport(key, security[key]);
+          for (const key of Object.keys(security)) this.setExport(key, security[key]);
         },
         { context },
       ),
@@ -380,8 +373,7 @@ test("manage-users rejeita token ausente com 401 e valida senha forte (>=8), e-m
       networkCalls += 1;
       const route = new URL(url).pathname;
       if (route === "/auth/v1/user") return Response.json({ id: "admin-1" });
-      if (route === "/rest/v1/rpc/cimento_is_administrator")
-        return Response.json(true);
+      if (route === "/rest/v1/rpc/cimento_is_administrator") return Response.json(true);
       throw new Error("Não deveria criar usuário em payload inválido: " + route);
     },
   );
@@ -484,21 +476,11 @@ test("UI oculta abas de acessos/permissões para não-administrador com permiss�
   });
   config.renderUsersSettings();
 
-  const acessosBtn = dom.window.document.querySelector(
-    '[data-config-tab-button="acessos"]',
-  );
-  const permissoesBtn = dom.window.document.querySelector(
-    '[data-config-tab-button="permissoes"]',
-  );
-  const vendedoresBtn = dom.window.document.querySelector(
-    '[data-config-tab-button="vendedores"]',
-  );
-  const acessosPanel = dom.window.document.querySelector(
-    '[data-config-tab-panel="acessos"]',
-  );
-  const vendedoresPanel = dom.window.document.querySelector(
-    '[data-config-tab-panel="vendedores"]',
-  );
+  const acessosBtn = dom.window.document.querySelector('[data-config-tab-button="acessos"]');
+  const permissoesBtn = dom.window.document.querySelector('[data-config-tab-button="permissoes"]');
+  const vendedoresBtn = dom.window.document.querySelector('[data-config-tab-button="vendedores"]');
+  const acessosPanel = dom.window.document.querySelector('[data-config-tab-panel="acessos"]');
+  const vendedoresPanel = dom.window.document.querySelector('[data-config-tab-panel="vendedores"]');
 
   assert.equal(acessosBtn.hidden, true);
   assert.equal(permissoesBtn.hidden, true);

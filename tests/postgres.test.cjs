@@ -15,18 +15,12 @@ test(
     t.after(() => db.stop());
     const member = "00000000-0000-0000-0000-000000000001";
     const otherMember = "00000000-0000-0000-0000-000000000002";
-    await db.admin.query(
-      "insert into auth.users values ($1,'teste@example.test')",
-      [member],
-    );
+    await db.admin.query("insert into auth.users values ($1,'teste@example.test')", [member]);
     await db.admin.query(
       "select public.cimento_register_member($1,'teste@example.test','Teste','Administrador','{}')",
       [member],
     );
-    await db.admin.query(
-      "insert into auth.users values ($1,'outro@example.test')",
-      [otherMember],
-    );
+    await db.admin.query("insert into auth.users values ($1,'outro@example.test')", [otherMember]);
     await db.admin.query(
       "select public.cimento_register_member($1,'outro@example.test','Outro teste','Administrador','{}')",
       [otherMember],
@@ -35,9 +29,7 @@ test(
     async function transaction(name = "cimento-writer", identity = member) {
       const client = await db.connect(name);
       await client.query("begin; set local role authenticated");
-      await client.query("select set_config('request.jwt.claim.sub',$1,true)", [
-        identity,
-      ]);
+      await client.query("select set_config('request.jwt.claim.sub',$1,true)", [identity]);
       return client;
     }
     async function rpc(name, args = [], identity = member) {
@@ -45,9 +37,7 @@ test(
       try {
         const result = await client.query(
           `select public.${name}(${args.map((_, i) => "$" + (i + 1)).join(",")}) as result`,
-          args.map((value) =>
-            Array.isArray(value) ? JSON.stringify(value) : value,
-          ),
+          args.map((value) => (Array.isArray(value) ? JSON.stringify(value) : value)),
         );
         await client.query("commit");
         return result.rows[0].result;
@@ -67,10 +57,7 @@ test(
       const browser = await loadApplication();
       Object.assign(browser.state, loaded.state);
       const baseline = Object.fromEntries(
-        Object.entries(browser.state).map(([key, value]) => [
-          key,
-          JSON.stringify(value),
-        ]),
+        Object.entries(browser.state).map(([key, value]) => [key, JSON.stringify(value)]),
       );
       const patch = await browser.load("shared/change-set.js");
       return {
@@ -78,25 +65,19 @@ test(
         identity,
         revision: loaded.revision,
         payload: () =>
-          patch.buildWritePayload(
-            patch.captureChanges(browser.state, baseline).changes,
-            baseline,
-          ),
+          patch.buildWritePayload(patch.captureChanges(browser.state, baseline).changes, baseline),
       };
     }
     async function compete(first, second) {
       assert.equal(first.revision, second.revision);
       const results = await Promise.allSettled(
         [first, second].map(async (browser) => {
-          const client = await transaction(
-            "cimento-competition",
-            browser.identity,
-          );
+          const client = await transaction("cimento-competition", browser.identity);
           try {
-            const result = await client.query(
-              "select public.cimento_save($1,$2)",
-              [browser.revision, browser.payload()],
-            );
+            const result = await client.query("select public.cimento_save($1,$2)", [
+              browser.revision,
+              browser.payload(),
+            ]);
             await client.query("commit");
             return result;
           } finally {
@@ -204,20 +185,11 @@ test(
         const browsers = await Promise.all([prepared(), prepared(otherMember)]);
         for (let i = 0; i < browsers.length; i++) {
           const logistics = await browsers[i].load("logistica/regras.js");
-          assert.equal(
-            logistics.transitionOrderStage(
-              browsers[i].state.orders[i],
-              "Entregue",
-            ).ok,
-            true,
-          );
+          assert.equal(logistics.transitionOrderStage(browsers[i].state.orders[i], "Entregue").ok, true);
         }
         const result = await compete(...browsers);
         assert.equal(result.state.stock[0].locations.Divinopolis, 2);
-        assert.equal(
-          result.state.orders.filter((order) => order.stockPosted).length,
-          1,
-        );
+        assert.equal(result.state.orders.filter((order) => order.stockPosted).length, 1);
         assert.equal(result.state.movements.length, 1);
       },
     );
@@ -238,10 +210,7 @@ test(
         const browsers = await Promise.all([prepared(), prepared(otherMember)]);
         for (const browser of browsers) {
           const finance = await browser.load("financeiro/regras.js");
-          assert.equal(
-            finance.receiveReceivableValue(browser.state.receivables[0], 100),
-            true,
-          );
+          assert.equal(finance.receiveReceivableValue(browser.state.receivables[0], 100), true);
         }
         const result = await compete(...browsers);
         assert.equal(result.state.receivables[0].paidValue, 100);
@@ -252,9 +221,7 @@ test(
       "distribuições concorrentes da mesma nota não excedem a quantidade disponível",
       async () => {
         await seed({
-          stock: [
-            { ...stock, qty: 100, locations: { Divinopolis: 100, Arcos: 0 } },
-          ],
+          stock: [{ ...stock, qty: 100, locations: { Divinopolis: 100, Arcos: 0 } }],
           stockEntries: [{ ...entry, quantity: 100 }],
           notes: [{ number: "100", supplier: "Teste" }],
         });
@@ -288,65 +255,53 @@ test(
         assert.equal(result.state.receivables.length, 1);
       },
     );
-    await t.test(
-      "leitura aguarda escritor e recebe dados e revisão da mesma transação",
-      async () => {
-        const base = await rpc("cimento_load");
-        const writer = await transaction();
-        const reader = await transaction("cimento-consistency-reader");
-        try {
-          await writer.query("select public.cimento_save($1,$2)", [
-            base.revision,
-            { stockLockDate: "2026-12-01" },
-          ]);
-          const loading = reader.query(
-            "select public.cimento_load() as result",
+    await t.test("leitura aguarda escritor e recebe dados e revisão da mesma transação", async () => {
+      const base = await rpc("cimento_load");
+      const writer = await transaction();
+      const reader = await transaction("cimento-consistency-reader");
+      try {
+        await writer.query("select public.cimento_save($1,$2)", [
+          base.revision,
+          { stockLockDate: "2026-12-01" },
+        ]);
+        const loading = reader.query("select public.cimento_load() as result");
+        let blocked = false;
+        for (let i = 0; i < 100; i++) {
+          const result = await db.admin.query(
+            "select cardinality(pg_blocking_pids(pid)) > 0 as blocked from pg_stat_activity where application_name='cimento-consistency-reader'",
           );
-          let blocked = false;
-          for (let i = 0; i < 100; i++) {
-            const result = await db.admin.query(
-              "select cardinality(pg_blocking_pids(pid)) > 0 as blocked from pg_stat_activity where application_name='cimento-consistency-reader'",
-            );
-            if (result.rows[0]?.blocked) {
-              blocked = true;
-              break;
-            }
-            await new Promise((resolve) => setTimeout(resolve, 10));
+          if (result.rows[0]?.blocked) {
+            blocked = true;
+            break;
           }
-          assert.equal(
-            blocked,
-            true,
-            "o leitor deve aguardar a trava de workspace",
-          );
-          await writer.query("commit");
-          const result = (await loading).rows[0].result;
-          assert.equal(result.revision, base.revision + 1);
-          assert.equal(result.state.stockLockDate, "2026-12-01");
-          await reader.query("commit");
-        } finally {
-          await writer.end();
-          await reader.end();
+          await new Promise((resolve) => setTimeout(resolve, 10));
         }
-      },
-    );
-    await t.test(
-      "erro em uma coleção reverte todas as coleções e a revisão",
-      async () => {
-        const before = await rpc("cimento_load");
-        await assert.rejects(
-          rpc("cimento_save", [
-            before.revision,
-            {
-              customers: [{ name: "Não persistir" }],
-              orders: { length: 2, items: [] },
-            },
-          ]),
-        );
-        const after = await rpc("cimento_load");
-        assert.equal(after.revision, before.revision);
-        assert.deepEqual(after.state.customers, before.state.customers);
-      },
-    );
+        assert.equal(blocked, true, "o leitor deve aguardar a trava de workspace");
+        await writer.query("commit");
+        const result = (await loading).rows[0].result;
+        assert.equal(result.revision, base.revision + 1);
+        assert.equal(result.state.stockLockDate, "2026-12-01");
+        await reader.query("commit");
+      } finally {
+        await writer.end();
+        await reader.end();
+      }
+    });
+    await t.test("erro em uma coleção reverte todas as coleções e a revisão", async () => {
+      const before = await rpc("cimento_load");
+      await assert.rejects(
+        rpc("cimento_save", [
+          before.revision,
+          {
+            customers: [{ name: "Não persistir" }],
+            orders: { length: 2, items: [] },
+          },
+        ]),
+      );
+      const after = await rpc("cimento_load");
+      assert.equal(after.revision, before.revision);
+      assert.deepEqual(after.state.customers, before.state.customers);
+    });
     await t.test(
       "dois administradores não sobrescrevem alterações de acesso com revisão antiga",
       async () => {
@@ -370,52 +325,32 @@ test(
             ),
           ),
         );
-        assert.equal(
-          results.filter((result) => result.status === "fulfilled").length,
-          1,
-        );
-        assert.equal(
-          results.find((result) => result.status === "rejected").reason.code,
-          "40001",
-        );
+        assert.equal(results.filter((result) => result.status === "fulfilled").length, 1);
+        assert.equal(results.find((result) => result.status === "rejected").reason.code, "40001");
         const after = await rpc("cimento_load");
         assert.equal(after.revision, before.revision + 1);
         assert.match(
-          after.state.usersConfig.find((profile) => profile.authId === member)
-            .name,
+          after.state.usersConfig.find((profile) => profile.authId === member).name,
           /^Alteração [01]$/,
         );
       },
     );
-    await t.test(
-      "acesso sem vínculo não pode consultar nem gravar dados",
-      async () => {
-        const unknown = "00000000-0000-0000-0000-000000000099";
-        await assert.rejects(rpc("cimento_load", [], unknown), {
-          code: "42501",
-        });
-        const before = await rpc("cimento_load");
-        await assert.rejects(
-          rpc(
-            "cimento_save",
-            [before.revision, { stockLockDate: "2099-12-01" }],
-            unknown,
-          ),
-          { code: "42501" },
-        );
-        assert.equal((await rpc("cimento_load")).revision, before.revision);
-      },
-    );
-    await t.test(
-      "regressões SQL anteriores também passam no cluster descartável",
-      async () => {
-        await db.admin.query(
-          await readFile(
-            path.join(__dirname, "../supabase/tests/concorrencia.sql"),
-            "utf8",
-          ),
-        );
-      },
-    );
+    await t.test("acesso sem vínculo não pode consultar nem gravar dados", async () => {
+      const unknown = "00000000-0000-0000-0000-000000000099";
+      await assert.rejects(rpc("cimento_load", [], unknown), {
+        code: "42501",
+      });
+      const before = await rpc("cimento_load");
+      await assert.rejects(
+        rpc("cimento_save", [before.revision, { stockLockDate: "2099-12-01" }], unknown),
+        { code: "42501" },
+      );
+      assert.equal((await rpc("cimento_load")).revision, before.revision);
+    });
+    await t.test("regressões SQL anteriores também passam no cluster descartável", async () => {
+      await db.admin.query(
+        await readFile(path.join(__dirname, "../supabase/tests/concorrencia.sql"), "utf8"),
+      );
+    });
   },
 );

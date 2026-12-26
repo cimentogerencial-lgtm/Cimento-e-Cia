@@ -8,50 +8,27 @@ import {
   dailyLoadGroupId,
 } from "./cargas.js";
 import { cleanDriverName } from "../configuracoes/regras.js";
-import {
-  entryAllocations,
-  entryRemainingQuantity,
-} from "../estoque/quantidades.js";
+import { entryAllocations, entryRemainingQuantity } from "../estoque/quantidades.js";
 import { stockLocations } from "../estoque/regras.js";
 import { receivableBalance } from "../financeiro/regras.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import {
-  saveState,
-  dashboardSummary,
-  refreshView,
-  cloudReady,
-} from "../shared/sync.js";
-import {
-  escapeAttr,
-  escapeHtml,
-  formatQty,
-  money,
-  normalizeSearch,
-  today,
-} from "../shared/format.js";
+import { saveState, dashboardSummary, refreshView, cloudReady } from "../shared/sync.js";
+import { escapeAttr, escapeHtml, formatQty, money, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
 export function renderDashboard() {
-  const openSales = state.receivables.reduce(
-    (sum, item) => sum + receivableBalance(item),
-    0,
-  );
+  const openSales = state.receivables.reduce((sum, item) => sum + receivableBalance(item), 0);
 
   const overdue = state.receivables.reduce((sum, item) => {
     const balance = receivableBalance(item);
     return balance > 0 && item.due && item.due < today ? sum + balance : sum;
   }, 0);
 
-  qs("#finance-open").textContent = money.format(
-    dashboardSummary?.open ?? openSales,
-  );
+  qs("#finance-open").textContent = money.format(dashboardSummary?.open ?? openSales);
   const financeOverdue = qs("#finance-overdue");
-  if (financeOverdue)
-    financeOverdue.textContent = money.format(
-      dashboardSummary?.overdue ?? overdue,
-    );
+  if (financeOverdue) financeOverdue.textContent = money.format(dashboardSummary?.overdue ?? overdue);
 
   renderDailyLoadBoard();
 }
@@ -61,17 +38,10 @@ function dailyLoadCardClass(load) {
   const entry = dailyLoadPrimaryEntry(load);
   const noteEntries = load?.entries?.length ? load.entries : [entry];
   const allocations = noteEntries.flatMap((item) => entryAllocations(item));
-  if (
-    noteEntries.some(
-      (item) =>
-        item.distributionStarted && entryRemainingQuantity(item) > 0.009,
-    )
-  )
+  if (noteEntries.some((item) => item.distributionStarted && entryRemainingQuantity(item) > 0.009))
     return "issue";
-  if (allocations.some((allocation) => allocation.type === "order"))
-    return "linked";
-  if (allocations.some((allocation) => allocation.type === "stock"))
-    return "stock";
+  if (allocations.some((allocation) => allocation.type === "order")) return "linked";
+  if (allocations.some((allocation) => allocation.type === "stock")) return "stock";
   const linkedOrderId = entry.generatedOrderId || entry.linkedOrderId;
   const hasLocation = stockLocations.includes(entry.location);
   if (linkedOrderId) return "linked";
@@ -89,12 +59,7 @@ function dailyLoadDriverMatches(entry, driverName) {
   return dailyLoadDriverKey(entry).includes(normalizeSearch(driverName));
 }
 
-function assignDailyLoadEntry(
-  slots,
-  entry,
-  preferredSlots,
-  allowFallback = false,
-) {
+function assignDailyLoadEntry(slots, entry, preferredSlots, allowFallback = false) {
   const slotIndex = preferredSlots.find((index) => !slots[index]);
   if (slotIndex !== undefined) {
     slots[slotIndex] = entry;
@@ -110,9 +75,7 @@ function assignDailyLoadEntry(
 }
 
 function dailyLoadDestinationLabels(load) {
-  const entries = load?.entries?.length
-    ? load.entries
-    : [dailyLoadPrimaryEntry(load)];
+  const entries = load?.entries?.length ? load.entries : [dailyLoadPrimaryEntry(load)];
   const allocations = entries.flatMap((entry) => entryAllocations(entry));
   if (allocations.length) {
     const labels = allocations.map((allocation) => {
@@ -122,22 +85,15 @@ function dailyLoadDestinationLabels(load) {
       const order = state.orders.find((item) => item.id === allocation.orderId);
       return `${allocation.orderId || "Pedido"} ${order?.customer || "Cliente nao informado"}: ${formatQty(allocation.qty)}`;
     });
-    const pending = entries.reduce(
-      (sum, entry) => sum + entryRemainingQuantity(entry),
-      0,
-    );
-    if (pending > 0.009)
-      labels.push(`Saldo sem destino: ${formatQty(pending)}`);
+    const pending = entries.reduce((sum, entry) => sum + entryRemainingQuantity(entry), 0);
+    if (pending > 0.009) labels.push(`Saldo sem destino: ${formatQty(pending)}`);
     return labels;
   }
   const entry = dailyLoadPrimaryEntry(load);
   const linkedOrderId = entry.generatedOrderId || entry.linkedOrderId;
-  const order = linkedOrderId
-    ? state.orders.find((item) => item.id === linkedOrderId)
-    : null;
+  const order = linkedOrderId ? state.orders.find((item) => item.id === linkedOrderId) : null;
   if (order) return [`${order.id} ${order.customer}`];
-  if (stockLocations.includes(entry.location))
-    return [`Estoque ${entry.location}`];
+  if (stockLocations.includes(entry.location)) return [`Estoque ${entry.location}`];
   return ["Sem destino"];
 }
 
@@ -148,9 +104,7 @@ function organizeDailyLoadSlots(entries) {
     const secondDate = String(b.issueDateTime || b.date || b.importedAt || "");
     const dateOrder = firstDate.localeCompare(secondDate);
     if (dateOrder !== 0) return dateOrder;
-    return String(a.invoice || a.id || "").localeCompare(
-      String(b.invoice || b.id || ""),
-    );
+    return String(a.invoice || a.id || "").localeCompare(String(b.invoice || b.id || ""));
   });
   const fixedDrivers = [
     { name: "hailton", slots: [0, 4] },
@@ -185,21 +139,16 @@ function organizeDailyLoadSlots(entries) {
 
   fixedDrivers.forEach((driver) => {
     sortedEntries
-      .filter(
-        (entry) =>
-          !usedEntries.has(entry) && dailyLoadDriverMatches(entry, driver.name),
-      )
+      .filter((entry) => !usedEntries.has(entry) && dailyLoadDriverMatches(entry, driver.name))
       .forEach((entry) => {
-        if (assignDailyLoadEntry(slots, entry, driver.slots, false))
-          usedEntries.add(entry);
+        if (assignDailyLoadEntry(slots, entry, driver.slots, false)) usedEntries.add(entry);
       });
   });
 
   sortedEntries
     .filter((entry) => !usedEntries.has(entry))
     .forEach((entry) => {
-      if (assignDailyLoadEntry(slots, entry, [18, 19], false))
-        usedEntries.add(entry);
+      if (assignDailyLoadEntry(slots, entry, [18, 19], false)) usedEntries.add(entry);
     });
 
   return slots;
@@ -209,8 +158,7 @@ function dashboardDateNumber(dateValue) {
   const parts = String(dateValue || "")
     .split("-")
     .map(Number);
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part)))
-    return NaN;
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return NaN;
   return Date.UTC(parts[0], parts[1] - 1, parts[2]) / 86400000;
 }
 
@@ -218,8 +166,7 @@ function datePartsFromIso(dateValue) {
   const parts = String(dateValue || "")
     .split("-")
     .map(Number);
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part)))
-    return null;
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return null;
   return { year: parts[0], month: parts[1], day: parts[2] };
 }
 
@@ -252,9 +199,7 @@ function easterSundayIso(year) {
 function addDaysIso(dateValue, days) {
   const parts = datePartsFromIso(dateValue);
   if (!parts) return "";
-  const date = new Date(
-    Date.UTC(parts.year, parts.month - 1, parts.day + days),
-  );
+  const date = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + days));
   return isoFromUtcDate(date);
 }
 
@@ -340,25 +285,18 @@ function toggleDashboardDateLock() {
   const dateInput = qs("#dashboard-lock-date");
   const date = dateInput?.value || today;
   const nextLocked = !isDashboardDateLocked(date);
-  if (
-    !state.dashboardLockOverrides ||
-    typeof state.dashboardLockOverrides !== "object"
-  ) {
+  if (!state.dashboardLockOverrides || typeof state.dashboardLockOverrides !== "object") {
     state.dashboardLockOverrides = {};
   }
   state.dashboardLockOverrides[date] = nextLocked;
   saveState();
   renderDashboardLockSettings();
   renderDailyLoadBoard();
-  showToast(
-    nextLocked ? "Painel da data travado." : "Painel da data destravado.",
-  );
+  showToast(nextLocked ? "Painel da data travado." : "Painel da data destravado.");
 }
 
 function unresolvedLoadDates() {
-  const groups = buildDailyLoadGroups(
-    state.stockEntries.filter(isInvoiceStockEntry),
-  );
+  const groups = buildDailyLoadGroups(state.stockEntries.filter(isInvoiceStockEntry));
   return Array.from(
     new Set(
       groups
@@ -375,10 +313,7 @@ function unresolvedLoadDates() {
 function renderDailyLoadAlert(selectedDate) {
   const alert = qs("#daily-load-alert");
   if (!alert) return;
-  const dates =
-    selectedDate === today
-      ? (dashboardSummary?.pendingDates ?? unresolvedLoadDates())
-      : [];
+  const dates = selectedDate === today ? (dashboardSummary?.pendingDates ?? unresolvedLoadDates()) : [];
   alert.hidden = !dates.length;
   alert.textContent = dates.length
     ? `CARGA SEM DESTINO: ${dates.map((date) => date.split("-").reverse().join("/")).join(", ")}`
@@ -394,9 +329,7 @@ function renderDailyLoadBoard() {
   renderDailyLoadAlert(dateInput.value);
 
   const entries = state.stockEntries.filter(
-    (entry) =>
-      isInvoiceStockEntry(entry) &&
-      (entry.panelDate || entry.date) === dateInput.value,
+    (entry) => isInvoiceStockEntry(entry) && (entry.panelDate || entry.date) === dateInput.value,
   );
   const groups = buildDailyLoadGroups(entries).slice(0, 24);
 
@@ -414,9 +347,7 @@ function renderDailyLoadBoard() {
       }
 
       const entry = dailyLoadPrimaryEntry(load);
-      const order = load.isWarehouseOrder
-        ? state.orders.find((item) => item.id === load.orderId)
-        : null;
+      const order = load.isWarehouseOrder ? state.orders.find((item) => item.id === load.orderId) : null;
       const customerLabel =
         load.isWarehouseOrder && order
           ? escapeHtml(`${order.id} ${order.customer}`)
@@ -444,10 +375,7 @@ function renderDailyLoadBoard() {
 
 function updateDailyLoadPanelDate(entryId, panelDate) {
   const currentPanelDate = qs("#daily-load-date")?.value || today;
-  if (
-    isDashboardDateLocked(currentPanelDate) ||
-    isDashboardDateLocked(panelDate)
-  ) {
+  if (isDashboardDateLocked(currentPanelDate) || isDashboardDateLocked(panelDate)) {
     showToast("Painel travado. Destrave para alterar.");
     renderDailyLoadBoard();
     return;
@@ -489,13 +417,10 @@ function moveDailyLoadEntry(entryId, slotIndex) {
   );
   if (!entries.length && !orderLoad) return;
   const targetSlot = Number(slotIndex);
-  if (!Number.isInteger(targetSlot) || targetSlot < 0 || targetSlot > 23)
-    return;
+  if (!Number.isInteger(targetSlot) || targetSlot < 0 || targetSlot > 23) return;
   const currentPanelDate = selectedPanelDate;
   const previousSlot =
-    orderLoad?.dailyLoadSlot ||
-    entries.find((entry) => hasDailyLoadSlot(entry))?.dailyLoadSlot ||
-    "";
+    orderLoad?.dailyLoadSlot || entries.find((entry) => hasDailyLoadSlot(entry))?.dailyLoadSlot || "";
   const displacedGroupId = state.stockEntries.find((item) => {
     return (
       !entries.includes(item) &&
@@ -548,18 +473,11 @@ export function bindDashboardEvents() {
     const day = event.target.value;
     if (!cloudReady) return renderDailyLoadBoard();
     if (!day || !(await refreshView("dashboard", { day }))) {
-      if (event.target.value === day)
-        event.target.value = dashboardSummary?.day ?? today;
+      if (event.target.value === day) event.target.value = dashboardSummary?.day ?? today;
     }
   });
-  qs("#dashboard-lock-date").addEventListener(
-    "input",
-    renderDashboardLockSettings,
-  );
-  qs("#dashboard-config-lock-btn").addEventListener(
-    "click",
-    toggleDashboardDateLock,
-  );
+  qs("#dashboard-lock-date").addEventListener("input", renderDashboardLockSettings);
+  qs("#dashboard-config-lock-btn").addEventListener("click", toggleDashboardDateLock);
   qs("#daily-load-grid").addEventListener("change", (event) => {
     const input = event.target.closest("[data-load-panel-date]");
     if (!input) return;

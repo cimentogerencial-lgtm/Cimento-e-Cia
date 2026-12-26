@@ -1,24 +1,11 @@
 import { transitionOrderStage } from "./regras.js";
 import { assertStockDateUnlocked } from "../estoque/guards.js";
-import {
-  cleanDriverOptions,
-  driverFirstName,
-} from "../configuracoes/regras.js";
+import { cleanDriverOptions, driverFirstName } from "../configuracoes/regras.js";
 import { orderItemsHtml } from "../pedidos/pedidos.js";
 import { orderStockDate } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import {
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
-import {
-  escapeAttr,
-  escapeHtml,
-  formatQty,
-  normalizeSearch,
-  today,
-} from "../shared/format.js";
+import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
@@ -34,8 +21,7 @@ export function renderLogistics() {
   const filterStage = qs("#logistics-stage-filter")?.value || "";
 
   const orders = state.orders.filter((order) => {
-    const dateMatches =
-      order.date >= filterStartDate && order.date <= filterEndDate;
+    const dateMatches = order.date >= filterStartDate && order.date <= filterEndDate;
     const stageMatches =
       !filterStage ||
       (filterStage === "Nao entregue"
@@ -100,9 +86,7 @@ async function updateOrderStage(orderId, nextStage, button = null) {
       if (result.reason === "locked")
         assertStockDateUnlocked(
           orderStockDate(order),
-          result.nextStage === "Entregue"
-            ? "baixar este pedido"
-            : "estornar a baixa deste pedido",
+          result.nextStage === "Entregue" ? "baixar este pedido" : "estornar a baixa deste pedido",
         );
       if (result.reason === "stock")
         showToast(
@@ -157,20 +141,12 @@ export function bindLogisticsEvents() {
   qs("#logistics-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-logistics-action]");
     if (!button) return;
-    updateOrderStage(
-      button.dataset.logisticsAction,
-      button.dataset.stage,
-      button,
-    );
+    updateOrderStage(button.dataset.logisticsAction, button.dataset.stage, button);
   });
   qs("#logistics-table").addEventListener("change", (event) => {
     const field = event.target.closest("[data-logistics-field]");
     if (field) {
-      updateOrderLogisticsField(
-        field.dataset.logisticsField,
-        field.dataset.field,
-        field.value,
-      );
+      updateOrderLogisticsField(field.dataset.logisticsField, field.dataset.field, field.value);
     }
   });
 }

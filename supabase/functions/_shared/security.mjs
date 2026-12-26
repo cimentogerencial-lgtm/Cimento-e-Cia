@@ -16,10 +16,7 @@ export function redactSecrets(message, secrets = []) {
   }
   return text
     .replace(/\bsb_secret_[A-Za-z0-9_-]+\b/g, "[REDACTED]")
-    .replace(
-      /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-      "[REDACTED_TOKEN]",
-    )
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g, "[REDACTED_TOKEN]")
     .replace(
       /(\b(?:password|senha|PGPASSWORD|access_token|refresh_token)["']?\s*[:=]\s*)(?:"[^"\r\n]*"|'[^'\r\n]*'|[^\s,;}]+)/gi,
       "$1[REDACTED]",
@@ -61,8 +58,7 @@ export function publicSupabaseConfig(env) {
   }
   if (
     key.startsWith("sb_secret_") ||
-    ((!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key) ||
-      /substitua|placeholder/i.test(key)) &&
+    ((!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key) || /substitua|placeholder/i.test(key)) &&
       jwtRole(key) !== "anon")
   ) {
     throw new Error(

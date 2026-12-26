@@ -2,17 +2,10 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { loadApplication } = require("./helpers/modules.cjs");
 const { startPostgres } = require("./helpers/postgres.cjs");
-const {
-  runRelationalMigration,
-} = require("../scripts/migrar-dados-relacional.cjs");
+const { runRelationalMigration } = require("../scripts/migrar-dados-relacional.cjs");
 
 function fixture(base) {
-  const order = (
-    id,
-    type,
-    customerDoc = "123",
-    address = "Rua Teste, Lavras / MG",
-  ) => ({
+  const order = (id, type, customerDoc = "123", address = "Rua Teste, Lavras / MG") => ({
     id,
     date: "2026-12-01",
     customerDoc,
@@ -99,12 +92,8 @@ test(
     t.after(() => db.stop());
     const query = (sql, args) => db.admin.query(sql, args);
     const verify = async (estado = source) =>
-      (
-        await query(
-          "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
-          [estado],
-        )
-      ).rows[0].report;
+      (await query("select cimento_core.validar_integridade_migracao($1::jsonb) as report", [estado]))
+        .rows[0].report;
 
     await t.test(
       "Recebido com paidValue ausente, zero, null ou vazio mantém a quitação legada",
@@ -126,64 +115,45 @@ test(
       },
     );
 
-    await t.test(
-      "cidade e frete derivados de endereço coincidem com o JavaScript",
-      async () => {
-        const row = (
-          await query(
-            "select cidade_nome from cimento_core.consultar_pedidos_relatorio() where codigo='PV-03'",
-          )
-        ).rows[0];
-        assert.equal(row.cidade_nome, rules.cityFromOrder(source.orders[2]));
-        const actual = (
-          await query(
-            "select cidade,frete from cimento_core.consultar_media_ponderada_vendas()",
-          )
-        ).rows;
-        assert.ok(
-          actual.every(
-            (row) => row.cidade !== "NAO INFORMADO" && Number(row.frete) === 3,
-          ),
-        );
-      },
-    );
+    await t.test("cidade e frete derivados de endereço coincidem com o JavaScript", async () => {
+      const row = (
+        await query(
+          "select cidade_nome from cimento_core.consultar_pedidos_relatorio() where codigo='PV-03'",
+        )
+      ).rows[0];
+      assert.equal(row.cidade_nome, rules.cityFromOrder(source.orders[2]));
+      const actual = (
+        await query("select cidade,frete from cimento_core.consultar_media_ponderada_vendas()")
+      ).rows;
+      assert.ok(actual.every((row) => row.cidade !== "NAO INFORMADO" && Number(row.frete) === 3));
+    });
 
-    await t.test(
-      "frete é o primeiro não zero da lista, incluindo filtros e reordenação",
-      async () => {
-        const expected = reports.weightedAverageSummaryRows(
-          reports.weightedAverageRows(source.orders),
+    await t.test("frete é o primeiro não zero da lista, incluindo filtros e reordenação", async () => {
+      const expected = reports.weightedAverageSummaryRows(reports.weightedAverageRows(source.orders));
+      const actual = (
+        await query("select cidade,produto,frete from cimento_core.consultar_media_ponderada_vendas()")
+      ).rows;
+      for (const row of actual) {
+        const match = expected.find(
+          (value) =>
+            value.city.toLowerCase() === row.cidade.toLowerCase() && value.product === row.produto,
         );
-        const actual = (
-          await query(
-            "select cidade,produto,frete from cimento_core.consultar_media_ponderada_vendas()",
-          )
+        assert.ok(match);
+        assert.equal(Number(row.frete), match.freight);
+      }
+      await query("begin");
+      try {
+        await query(
+          "update cimento_core.pedidos set ordem_legado=1-ordem_legado where ordem_legado in (0,1)",
+        );
+        const reordered = (
+          await query("select frete from cimento_core.consultar_media_ponderada_vendas()")
         ).rows;
-        for (const row of actual) {
-          const match = expected.find(
-            (value) =>
-              value.city.toLowerCase() === row.cidade.toLowerCase() &&
-              value.product === row.produto,
-          );
-          assert.ok(match);
-          assert.equal(Number(row.frete), match.freight);
-        }
-        await query("begin");
-        try {
-          await query(
-            "update cimento_core.pedidos set ordem_legado=1-ordem_legado where ordem_legado in (0,1)",
-          );
-          const reordered = (
-            await query(
-              "select frete from cimento_core.consultar_media_ponderada_vendas()",
-            )
-          ).rows;
-          assert.ok(reordered.every((row) => Number(row.frete) === 7));
-        } finally {
-          await query("rollback");
-        }
-      },
-    );
+        assert.ok(reordered.every((row) => Number(row.frete) === 7));
+      } finally {
+        await query("rollback");
+      }
+    });
 
     await t.test(
       "contagens explicam descartes e referências adicionais em todos os domínios",
@@ -193,14 +163,8 @@ test(
         assert.equal(report.contagens_ok, true);
         assert.equal(report.contagens.clientes.lidos, 5);
         assert.equal(report.contagens.clientes.esperados, 3);
-        assert.ok(
-          report.contagens.vendedores.esperados >
-            report.contagens.vendedores.lidos,
-        );
-        assert.ok(
-          report.contagens.formas_pagamento.esperados >
-            report.contagens.formas_pagamento.lidos,
-        );
+        assert.ok(report.contagens.vendedores.esperados > report.contagens.vendedores.lidos);
+        assert.ok(report.contagens.formas_pagamento.esperados > report.contagens.formas_pagamento.lidos);
         for (const [name, counts] of Object.entries(report.contagens)) {
           assert.equal(counts.core, counts.esperados, name);
           assert.equal(counts.bate, true, name);
@@ -208,134 +172,112 @@ test(
       },
     );
 
-    await t.test(
-      "cidade respeita todas as prioridades e formatos de endereço do legado",
-      async () => {
-        const cases = [
-          {
-            customer: { city: "Campinas", uf: "SP" },
-            address: "Rua, Lavras / MG",
-          },
-          {
-            customer: { address: "Atendido em Arcos" },
-            address: "Rua, Lavras / MG",
-            sellerCities: [{ city: "Arcos" }],
-          },
-          { address: "Rua, Lavras / MG" },
-          { address: "Rua, Alfenas - MG" },
-          { address: "Rua, Varginha, MG, CEP 37000-000" },
-          { address: "Rua, Centro / MG" },
-          { address: "Entrega em Lavras", freightRates: [{ city: "Lavras" }] },
-          {
-            address: "Entrega em Lavras Novas",
-            freightRates: [{ city: "Lavras" }, { city: "Lavras Novas" }],
-          },
-          {
-            address: "Entrega em LavrasNovas",
-            freightRates: [{ city: "Lavras" }],
-          },
-          {
-            address: "Entrega em São Tomé / MG",
-            freightRates: [{ city: "São Tomé / MG" }],
-          },
-          {
-            address: "Entrega em Lavras  Novas",
-            freightRates: [{ city: "Lavras Novas" }],
-          },
-        ];
-        for (const item of cases) {
-          const state = {
-            ...structuredClone(source),
-            customers: [{ document: "123", name: "Cliente", ...item.customer }],
-            sellerCities: item.sellerCities || [],
-            freightRates: item.freightRates || [],
-          };
-          const order = {
-            customerDoc: "123",
-            customer: "Cliente",
-            address: item.address,
-          };
-          Object.assign(browser.state, state);
-          const result = (
-            await query(
-              "select cimento_core.legacy_order_city($1,$2) as city",
-              [state, order],
-            )
-          ).rows[0].city;
-          assert.equal(result, rules.cityFromOrder(order), item.address);
-        }
-        Object.assign(browser.state, structuredClone(source));
-      },
-    );
+    await t.test("cidade respeita todas as prioridades e formatos de endereço do legado", async () => {
+      const cases = [
+        {
+          customer: { city: "Campinas", uf: "SP" },
+          address: "Rua, Lavras / MG",
+        },
+        {
+          customer: { address: "Atendido em Arcos" },
+          address: "Rua, Lavras / MG",
+          sellerCities: [{ city: "Arcos" }],
+        },
+        { address: "Rua, Lavras / MG" },
+        { address: "Rua, Alfenas - MG" },
+        { address: "Rua, Varginha, MG, CEP 37000-000" },
+        { address: "Rua, Centro / MG" },
+        { address: "Entrega em Lavras", freightRates: [{ city: "Lavras" }] },
+        {
+          address: "Entrega em Lavras Novas",
+          freightRates: [{ city: "Lavras" }, { city: "Lavras Novas" }],
+        },
+        {
+          address: "Entrega em LavrasNovas",
+          freightRates: [{ city: "Lavras" }],
+        },
+        {
+          address: "Entrega em São Tomé / MG",
+          freightRates: [{ city: "São Tomé / MG" }],
+        },
+        {
+          address: "Entrega em Lavras  Novas",
+          freightRates: [{ city: "Lavras Novas" }],
+        },
+      ];
+      for (const item of cases) {
+        const state = {
+          ...structuredClone(source),
+          customers: [{ document: "123", name: "Cliente", ...item.customer }],
+          sellerCities: item.sellerCities || [],
+          freightRates: item.freightRates || [],
+        };
+        const order = {
+          customerDoc: "123",
+          customer: "Cliente",
+          address: item.address,
+        };
+        Object.assign(browser.state, state);
+        const result = (
+          await query("select cimento_core.legacy_order_city($1,$2) as city", [state, order])
+        ).rows[0].city;
+        assert.equal(result, rules.cityFromOrder(order), item.address);
+      }
+      Object.assign(browser.state, structuredClone(source));
+    });
 
-    await t.test(
-      "contagens aceitam contas sem id e referências de pedidos consolidados",
-      async () => {
-        await query("begin");
-        try {
-          const mais = structuredClone(source);
-          mais.financialAccounts.push({
-            id: "",
-            name: "Caixa Extra",
-            balance: 0,
-          });
-          mais.orders.push({
-            ...source.orders[0],
-            salesperson: "Vendedor adicional",
-            payment: "Pagamento adicional",
-          });
-          await query("select set_config('cimento.importacao','on',true)");
-          await query("select cimento_core.aplicar_estado_relacional($1)", [
-            mais,
-          ]);
-          await query("select cimento_core.preservar_historico($1)", [mais]);
-          const report = await verify(mais);
-          assert.equal(report.contagens.contas_financeiras.bate, true);
-          assert.equal(report.contagens.vendedores.bate, true);
-          assert.equal(report.contagens.formas_pagamento.bate, true);
-          assert.equal(report.contagens.pedido_itens.bate, true);
-        } finally {
-          await query("rollback");
-        }
-      },
-    );
+    await t.test("contagens aceitam contas sem id e referências de pedidos consolidados", async () => {
+      await query("begin");
+      try {
+        const mais = structuredClone(source);
+        mais.financialAccounts.push({
+          id: "",
+          name: "Caixa Extra",
+          balance: 0,
+        });
+        mais.orders.push({
+          ...source.orders[0],
+          salesperson: "Vendedor adicional",
+          payment: "Pagamento adicional",
+        });
+        await query("select set_config('cimento.importacao','on',true)");
+        await query("select cimento_core.aplicar_estado_relacional($1)", [mais]);
+        await query("select cimento_core.preservar_historico($1)", [mais]);
+        const report = await verify(mais);
+        assert.equal(report.contagens.contas_financeiras.bate, true);
+        assert.equal(report.contagens.vendedores.bate, true);
+        assert.equal(report.contagens.formas_pagamento.bate, true);
+        assert.equal(report.contagens.pedido_itens.bate, true);
+      } finally {
+        await query("rollback");
+      }
+    });
 
-    await t.test(
-      "frete zero é ignorado e o filtro de data precede a escolha do frete",
-      async () => {
-        const filtered = (
-          await query(
-            "select frete from cimento_core.consultar_media_ponderada_vendas(null,null,'2026-12-02')",
-          )
-        ).rows;
-        assert.ok(filtered.every((row) => Number(row.frete) === 7));
-        await query("begin");
-        try {
-          await query(
-            "update cimento_core.tabelas_frete set valor=0 where ordem_legado=0",
-          );
-          assert.ok(
-            (
-              await query(
-                "select frete from cimento_core.consultar_media_ponderada_vendas()",
-              )
-            ).rows.every((row) => Number(row.frete) === 7),
-          );
-          await query(
-            "update cimento_core.tabelas_frete set valor=0 where ordem_legado=1",
-          );
-          assert.ok(
-            (
-              await query(
-                "select frete from cimento_core.consultar_media_ponderada_vendas()",
-              )
-            ).rows.every((row) => Number(row.frete) === 0),
-          );
-        } finally {
-          await query("rollback");
-        }
-      },
-    );
+    await t.test("frete zero é ignorado e o filtro de data precede a escolha do frete", async () => {
+      const filtered = (
+        await query(
+          "select frete from cimento_core.consultar_media_ponderada_vendas(null,null,'2026-12-02')",
+        )
+      ).rows;
+      assert.ok(filtered.every((row) => Number(row.frete) === 7));
+      await query("begin");
+      try {
+        await query("update cimento_core.tabelas_frete set valor=0 where ordem_legado=0");
+        assert.ok(
+          (await query("select frete from cimento_core.consultar_media_ponderada_vendas()")).rows.every(
+            (row) => Number(row.frete) === 7,
+          ),
+        );
+        await query("update cimento_core.tabelas_frete set valor=0 where ordem_legado=1");
+        assert.ok(
+          (await query("select frete from cimento_core.consultar_media_ponderada_vendas()")).rows.every(
+            (row) => Number(row.frete) === 0,
+          ),
+        );
+      } finally {
+        await query("rollback");
+      }
+    });
 
     await t.test("helpers corretivos continuam privados", async () => {
       const result = await query(
@@ -354,11 +296,8 @@ test(
           const before = await verify();
           assert.equal(before.integridade_ok, false);
           assert.equal(before.contagens.clientes.bate, false);
-          const logs = (
-            await query(
-              "select count(*) from cimento_core.migracoes_relacionais_log",
-            )
-          ).rows[0].count;
+          const logs = (await query("select count(*) from cimento_core.migracoes_relacionais_log"))
+            .rows[0].count;
           await assert.rejects(
             runRelationalMigration(db.admin, {
               mode: "aplicar",
@@ -367,43 +306,32 @@ test(
             /Integridade/,
           );
           assert.equal(
-            (
-              await query(
-                "select count(*) from cimento_core.migracoes_relacionais_log",
-              )
-            ).rows[0].count,
+            (await query("select count(*) from cimento_core.migracoes_relacionais_log")).rows[0].count,
             logs,
           );
         } finally {
-          await query(
-            "delete from cimento_core.clientes where documento='888'",
-          );
+          await query("delete from cimento_core.clientes where documento='888'");
         }
       },
     );
 
-    await t.test(
-      "cliente ausente e item excedente também reprovam a conferência",
-      async () => {
-        await query("begin");
-        try {
-          await query(
-            "delete from cimento_core.clientes where documento='999'",
-          );
-          assert.equal((await verify()).integridade_ok, false);
-        } finally {
-          await query("rollback");
-        }
-        await query("begin");
-        try {
-          await query(
-            "insert into cimento_core.pedido_itens(pedido_id,ordem,quantidade) select id,99,0 from cimento_core.pedidos limit 1",
-          );
-          assert.equal((await verify()).integridade_ok, false);
-        } finally {
-          await query("rollback");
-        }
-      },
-    );
+    await t.test("cliente ausente e item excedente também reprovam a conferência", async () => {
+      await query("begin");
+      try {
+        await query("delete from cimento_core.clientes where documento='999'");
+        assert.equal((await verify()).integridade_ok, false);
+      } finally {
+        await query("rollback");
+      }
+      await query("begin");
+      try {
+        await query(
+          "insert into cimento_core.pedido_itens(pedido_id,ordem,quantidade) select id,99,0 from cimento_core.pedidos limit 1",
+        );
+        assert.equal((await verify()).integridade_ok, false);
+      } finally {
+        await query("rollback");
+      }
+    });
   },
 );

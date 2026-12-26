@@ -1,14 +1,8 @@
 import { state } from "../shared/store.js";
 import { normalizeSearch } from "../shared/format.js";
 import { makeEmptyLocations, syncProductTotal } from "../estoque/regras.js";
-import {
-  beginEntryDistribution,
-  updateInvoiceDistributionStatus,
-} from "../estoque/alocacoes.js";
-import {
-  entryAllocations,
-  entryRemainingQuantity,
-} from "../estoque/quantidades.js";
+import { beginEntryDistribution, updateInvoiceDistributionStatus } from "../estoque/alocacoes.js";
+import { entryAllocations, entryRemainingQuantity } from "../estoque/quantidades.js";
 import { buildReceivablesForOrder } from "../financeiro/regras.js";
 
 // Recebe o pedido já validado pela tela. Não lê formulário nem dispara persistência.
@@ -34,12 +28,8 @@ export function postPreparedOrder(
     order.deliveryStatus = "Pedido";
   }
   if (sourceEntry) {
-    const allocationEntries = sourceEntryGroup.length
-      ? sourceEntryGroup
-      : [sourceEntry];
-    const groupedItemByEntryId = new Map(
-      groupedDirectItems.map((item) => [item.sourceEntryId, item]),
-    );
+    const allocationEntries = sourceEntryGroup.length ? sourceEntryGroup : [sourceEntry];
+    const groupedItemByEntryId = new Map(groupedDirectItems.map((item) => [item.sourceEntryId, item]));
     allocationEntries.forEach((entry) => {
       const allocationQty = groupedItemByEntryId.has(entry.id)
         ? Number(groupedItemByEntryId.get(entry.id).qty || 0)
@@ -68,9 +58,7 @@ export function postPreparedOrder(
           note.number === entry.invoice &&
           normalizeSearch(note.supplier) === normalizeSearch(entry.supplier)
         ) {
-          note.linkedOrderIds = Array.isArray(note.linkedOrderIds)
-            ? note.linkedOrderIds
-            : [];
+          note.linkedOrderIds = Array.isArray(note.linkedOrderIds) ? note.linkedOrderIds : [];
           if (!note.linkedOrderIds.includes(id)) note.linkedOrderIds.push(id);
           note.linkedOrderId = id;
         }

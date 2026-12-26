@@ -52,8 +52,7 @@ export const ALLOWED_WORKSPACE_KEYS = new Set([
   "freightTypes",
 ]);
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 export function isPlainObject(value) {
@@ -74,9 +73,7 @@ export function isValidIsoDate(value) {
   const [year, month, day] = value.split("-").map(Number);
   const parsed = new Date(Date.UTC(year, month - 1, day));
   return (
-    parsed.getUTCFullYear() === year &&
-    parsed.getUTCMonth() === month - 1 &&
-    parsed.getUTCDate() === day
+    parsed.getUTCFullYear() === year && parsed.getUTCMonth() === month - 1 && parsed.getUTCDate() === day
   );
 }
 
@@ -171,13 +168,9 @@ function validateDomainRecord(domain, record, path, details) {
       if (
         record.deliveryStatus !== undefined &&
         record.deliveryStatus !== "" &&
-        ![
-          "Pedido",
-          "Nao entregue",
-          "Entregue",
-          "Em carregamento",
-          "Saiu para entrega",
-        ].includes(record.deliveryStatus)
+        !["Pedido", "Nao entregue", "Entregue", "Em carregamento", "Saiu para entrega"].includes(
+          record.deliveryStatus,
+        )
       ) {
         pushError("deliveryStatus", "INVALID_ENUM", "Status de entrega do pedido inválido.");
       }
@@ -258,11 +251,7 @@ function validateDomainRecord(domain, record, path, details) {
         } else {
           for (const [loc, locQty] of Object.entries(record.locations)) {
             if (!isOptionalFiniteNumber(locQty)) {
-              pushError(
-                `locations.${loc}`,
-                "INVALID_TYPE",
-                "Saldo da unidade deve ser numérico.",
-              );
+              pushError(`locations.${loc}`, "INVALID_TYPE", "Saldo da unidade deve ser numérico.");
             }
           }
         }
@@ -458,8 +447,7 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
   }
 
   const candidateKey =
-    headerIdempotencyKey ||
-    (sanitized.idempotencyKey !== undefined ? sanitized.idempotencyKey : "");
+    headerIdempotencyKey || (sanitized.idempotencyKey !== undefined ? sanitized.idempotencyKey : "");
   let idempotencyKey = null;
   if (candidateKey !== "" && candidateKey !== null && candidateKey !== undefined) {
     if (
@@ -512,11 +500,18 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
           });
         } else if (isPlainObject(value)) {
           if ("upserts" in value) {
-            if (!["orders", "customers", "stockEntries", "receivables"].includes(key)
-                || Object.keys(value).length !== 1 || !Array.isArray(value.upserts)
-                || value.upserts.length < 1 || value.upserts.length > 500) {
-              details.push({ field: "changes." + key, code: "INVALID_UPSERT",
-                message: "Lote de registros inválido." });
+            if (
+              !["orders", "customers", "stockEntries", "receivables"].includes(key) ||
+              Object.keys(value).length !== 1 ||
+              !Array.isArray(value.upserts) ||
+              value.upserts.length < 1 ||
+              value.upserts.length > 500
+            ) {
+              details.push({
+                field: "changes." + key,
+                code: "INVALID_UPSERT",
+                message: "Lote de registros inválido.",
+              });
             } else {
               value.upserts.forEach((record, index) => {
                 validateDomainRecord(key, record, "changes." + key + ".upserts[" + index + "]", details);
@@ -875,10 +870,7 @@ export function validateRelationalQueryParams(resource, searchParams) {
       }
       const multiProdutos = searchParams.getAll("produto");
       const csvProdutos = searchParams.get("produtos");
-      const combined = [
-        ...multiProdutos,
-        ...(csvProdutos ? csvProdutos.split(",") : []),
-      ]
+      const combined = [...multiProdutos, ...(csvProdutos ? csvProdutos.split(",") : [])]
         .map((item) => sanitizePayload(item.trim()))
         .filter(Boolean);
       if (combined.length > 0) {

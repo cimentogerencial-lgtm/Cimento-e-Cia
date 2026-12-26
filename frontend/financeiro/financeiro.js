@@ -22,8 +22,7 @@ let financeCurrentPage = 1;
 
 export function renderFinancialAccounts() {
   const accountsCount = qs("#financial-accounts-count");
-  if (accountsCount)
-    accountsCount.textContent = `${state.financialAccounts.length} contas`;
+  if (accountsCount) accountsCount.textContent = `${state.financialAccounts.length} contas`;
   const accountsTable = qs("#financial-accounts-table");
   if (accountsTable) {
     accountsTable.innerHTML = state.financialAccounts
@@ -37,8 +36,7 @@ export function renderFinancialAccounts() {
       )
       .join("");
   }
-  qs("#accounts-settings-count").textContent =
-    `${state.financialAccounts.length} contas`;
+  qs("#accounts-settings-count").textContent = `${state.financialAccounts.length} contas`;
   qs("#accounts-settings-table").innerHTML = state.financialAccounts
     .map(
       (account) => `
@@ -75,41 +73,26 @@ let financeTimer;
 function fetchFinancePage(delay = 0) {
   if (!financePage) return renderReceivables();
   clearTimeout(financeTimer);
-  financeTimer = setTimeout(
-    () => refreshView("financeiro", financeOptions()),
-    delay,
-  );
+  financeTimer = setTimeout(() => refreshView("financeiro", financeOptions()), delay);
 }
 
 export function renderReceivables() {
-  const clientFilter = normalizeSearch(
-    qs("#finance-filter-client")?.value || "",
-  );
+  const clientFilter = normalizeSearch(qs("#finance-filter-client")?.value || "");
   const orderFilter = normalizeSearch(qs("#finance-filter-order")?.value || "");
   const dueDate = qs("#finance-filter-due")?.value || "";
   const valueFilter = parseMoneyInput(qs("#finance-filter-value")?.value || "");
-  const sellerFilter = normalizeSearch(
-    qs("#finance-filter-seller")?.value || "",
-  );
-  const paymentFilter = normalizeSearch(
-    qs("#finance-filter-payment")?.value || "",
-  );
+  const sellerFilter = normalizeSearch(qs("#finance-filter-seller")?.value || "");
+  const paymentFilter = normalizeSearch(qs("#finance-filter-payment")?.value || "");
   const statusFilter = qs("#finance-filter-status")?.value || "";
   const receivables = state.receivables
     .filter((item) => {
       const value = Number(item.value || 0);
-      const clientMatches =
-        !clientFilter || normalizeSearch(item.customer).includes(clientFilter);
-      const orderMatches =
-        !orderFilter || normalizeSearch(item.origin).includes(orderFilter);
+      const clientMatches = !clientFilter || normalizeSearch(item.customer).includes(clientFilter);
+      const orderMatches = !orderFilter || normalizeSearch(item.origin).includes(orderFilter);
       const dueMatches = !dueDate || item.due === dueDate;
-      const valueMatches =
-        !valueFilter || Math.abs(value - valueFilter) <= 0.009;
-      const sellerMatches =
-        !sellerFilter ||
-        normalizeSearch(item.salesperson).includes(sellerFilter);
-      const paymentMatches =
-        !paymentFilter || normalizeSearch(item.payment).includes(paymentFilter);
+      const valueMatches = !valueFilter || Math.abs(value - valueFilter) <= 0.009;
+      const sellerMatches = !sellerFilter || normalizeSearch(item.salesperson).includes(sellerFilter);
+      const paymentMatches = !paymentFilter || normalizeSearch(item.payment).includes(paymentFilter);
       const statusMatches = !statusFilter || item.status === statusFilter;
       return (
         clientMatches &&
@@ -124,22 +107,12 @@ export function renderReceivables() {
     .sort((a, b) => String(a.due || "").localeCompare(String(b.due || "")));
   const summary = financePage?.summary;
   const count = summary?.count ?? receivables.length;
-  if (financePage)
-    financeCurrentPage = 1 + Math.floor(financePage.offset / financePageSize);
+  if (financePage) financeCurrentPage = 1 + Math.floor(financePage.offset / financePageSize);
   const receivablesCount = qs("#receivables-count");
   if (receivablesCount) receivablesCount.textContent = `${count} recebimentos`;
-  const valueTotal = receivables.reduce(
-    (sum, item) => sum + Number(item.value || 0),
-    0,
-  );
-  const paidTotal = receivables.reduce(
-    (sum, item) => sum + Number(item.paidValue || 0),
-    0,
-  );
-  const balanceTotal = receivables.reduce(
-    (sum, item) => sum + receivableBalance(item),
-    0,
-  );
+  const valueTotal = receivables.reduce((sum, item) => sum + Number(item.value || 0), 0);
+  const paidTotal = receivables.reduce((sum, item) => sum + Number(item.paidValue || 0), 0);
+  const balanceTotal = receivables.reduce((sum, item) => sum + receivableBalance(item), 0);
   const overdueTotal = receivables.reduce((sum, item) => {
     const balance = receivableBalance(item);
     return balance > 0 && item.due && item.due < today ? sum + balance : sum;
@@ -148,34 +121,23 @@ export function renderReceivables() {
   financeCurrentPage = Math.min(Math.max(1, financeCurrentPage), totalPages);
   const pageStart = (financeCurrentPage - 1) * financePageSize;
   const pageRows = financePage
-    ? financePage.ids
-        .map((id) => receivables.find((r) => r.id === id))
-        .filter(Boolean)
+    ? financePage.ids.map((id) => receivables.find((r) => r.id === id)).filter(Boolean)
     : receivables.slice(pageStart, pageStart + financePageSize);
   const pageEnd = count ? pageStart + pageRows.length : 0;
-  qs("#finance-value-total").textContent = money.format(
-    summary?.value ?? valueTotal,
-  );
-  qs("#finance-paid-total").textContent = money.format(
-    summary?.paid ?? paidTotal,
-  );
+  qs("#finance-value-total").textContent = money.format(summary?.value ?? valueTotal);
+  qs("#finance-paid-total").textContent = money.format(summary?.paid ?? paidTotal);
   qs("#finance-balance-total").textContent = money.format(
     summary ? summary.value - summary.paid : balanceTotal,
   );
-  qs("#finance-open").textContent = money.format(
-    summary ? summary.value - summary.paid : balanceTotal,
-  );
-  qs("#finance-overdue").textContent = money.format(
-    summary?.overdue ?? overdueTotal,
-  );
+  qs("#finance-open").textContent = money.format(summary ? summary.value - summary.paid : balanceTotal);
+  qs("#finance-overdue").textContent = money.format(summary?.overdue ?? overdueTotal);
   const pageInfo = qs("#finance-page-info");
   if (pageInfo)
     pageInfo.textContent = count
       ? `${pageStart + 1} - ${pageEnd} de ${count} recebimentos`
       : "0 recebimentos";
   const pageLabel = qs("#finance-page-label");
-  if (pageLabel)
-    pageLabel.textContent = `Pagina ${financeCurrentPage} de ${totalPages}`;
+  if (pageLabel) pageLabel.textContent = `Pagina ${financeCurrentPage} de ${totalPages}`;
   const prevButton = qs("#finance-prev-page");
   if (prevButton) prevButton.disabled = financeCurrentPage <= 1;
   const nextButton = qs("#finance-next-page");
@@ -240,9 +202,7 @@ function cancelReceivablePayment(receivableId) {
   if (!receivable || Number(receivable.paidValue || 0) <= 0) return;
   const paidValue = Number(receivable.paidValue || 0);
   if (receivable.accountId) {
-    const account = state.financialAccounts.find(
-      (item) => item.id === receivable.accountId,
-    );
+    const account = state.financialAccounts.find((item) => item.id === receivable.accountId);
     if (account) {
       account.balance = Number(account.balance || 0) - paidValue;
       account.updatedAt = new Date().toISOString();
@@ -251,8 +211,7 @@ function cancelReceivablePayment(receivableId) {
   receivable.paidValue = 0;
   receivable.paymentDate = "";
   receivable.status = "Aberto";
-  receivable.cancelledBy =
-    getLoggedUser()?.name || getLoggedUser()?.user || "Usuario nao informado";
+  receivable.cancelledBy = getLoggedUser()?.name || getLoggedUser()?.user || "Usuario nao informado";
   receivable.cancelledAt = new Date().toISOString();
   receivable.receivedBy = "";
   receivable.updatedAt = new Date().toISOString();
@@ -266,11 +225,7 @@ function cancelReceivablePayment(receivableId) {
 
 function updateReceivableField(receivableId, field, value) {
   const receivable = state.receivables.find((item) => item.id === receivableId);
-  if (
-    !receivable ||
-    (receivable.status === "Recebido" && field !== "billingStatus")
-  )
-    return;
+  if (!receivable || (receivable.status === "Recebido" && field !== "billingStatus")) return;
   receivable[field] = value;
   receivable.updatedAt = new Date().toISOString();
   const order = state.orders.find((item) => item.id === receivable.origin);
@@ -283,8 +238,7 @@ function updateReceivableField(receivableId, field, value) {
 function payReceivable(receivableId, requestedAmount = 0, paymentDate = today) {
   const receivable = state.receivables.find((item) => item.id === receivableId);
   if (!receivable || receivable.status === "Recebido") return;
-  receivable.accountId =
-    receivable.accountId || state.financialAccounts[0]?.id || "";
+  receivable.accountId = receivable.accountId || state.financialAccounts[0]?.id || "";
   const balance = receivableBalance(receivable);
   const amount = requestedAmount > 0 ? requestedAmount : balance;
   if (amount > balance + 0.009) {
@@ -306,9 +260,7 @@ function payReceivable(receivableId, requestedAmount = 0, paymentDate = today) {
   renderAll();
   if (financePage) fetchFinancePage(150);
   showToast(
-    receivable.status === "Recebido"
-      ? "Conta baixada no financeiro."
-      : "Baixa parcial registrada.",
+    receivable.status === "Recebido" ? "Conta baixada no financeiro." : "Baixa parcial registrada.",
   );
 }
 
@@ -344,9 +296,7 @@ function deleteFinancialAccount(accountId) {
     showToast("Esta conta ja foi usada em baixa financeira.");
     return;
   }
-  state.financialAccounts = state.financialAccounts.filter(
-    (item) => item.id !== accountId,
-  );
+  state.financialAccounts = state.financialAccounts.filter((item) => item.id !== accountId);
   saveState();
   renderAll();
   if (financePage) fetchFinancePage(150);
@@ -369,39 +319,23 @@ export function bindFinanceEvents() {
     }
     const button = event.target.closest("[data-receivable-pay]");
     if (!button) return;
-    const input = qs(
-      `[data-partial-pay="${CSS.escape(button.dataset.receivablePay)}"]`,
-    );
+    const input = qs(`[data-partial-pay="${CSS.escape(button.dataset.receivablePay)}"]`);
     const paymentDate =
-      qs(`[data-payment-date="${CSS.escape(button.dataset.receivablePay)}"]`)
-        ?.value || today;
-    payReceivable(
-      button.dataset.receivablePay,
-      parseMoneyInput(input?.value || ""),
-      paymentDate,
-    );
+      qs(`[data-payment-date="${CSS.escape(button.dataset.receivablePay)}"]`)?.value || today;
+    payReceivable(button.dataset.receivablePay, parseMoneyInput(input?.value || ""), paymentDate);
   });
   qs("#receivables-table").addEventListener("keydown", (event) => {
     const input = event.target.closest("[data-partial-pay]");
     if (!input || event.key !== "Enter") return;
     event.preventDefault();
     const paymentDate =
-      qs(`[data-payment-date="${CSS.escape(input.dataset.partialPay)}"]`)
-        ?.value || today;
-    payReceivable(
-      input.dataset.partialPay,
-      parseMoneyInput(input.value || ""),
-      paymentDate,
-    );
+      qs(`[data-payment-date="${CSS.escape(input.dataset.partialPay)}"]`)?.value || today;
+    payReceivable(input.dataset.partialPay, parseMoneyInput(input.value || ""), paymentDate);
   });
   qs("#receivables-table").addEventListener("change", (event) => {
     const payment = event.target.closest("[data-receivable-payment]");
     if (payment) {
-      updateReceivableField(
-        payment.dataset.receivablePayment,
-        "payment",
-        payment.value,
-      );
+      updateReceivableField(payment.dataset.receivablePayment, "payment", payment.value);
       return;
     }
   });
@@ -457,14 +391,11 @@ export function bindFinanceEvents() {
   qs("#accounts-settings-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-account]");
     if (saveButton) {
-      const input = qs(
-        `[data-account-name="${CSS.escape(saveButton.dataset.saveAccount)}"]`,
-      );
+      const input = qs(`[data-account-name="${CSS.escape(saveButton.dataset.saveAccount)}"]`);
       saveFinancialAccount(saveButton.dataset.saveAccount, input.value);
       return;
     }
     const deleteButton = event.target.closest("[data-delete-account]");
-    if (deleteButton)
-      deleteFinancialAccount(deleteButton.dataset.deleteAccount);
+    if (deleteButton) deleteFinancialAccount(deleteButton.dataset.deleteAccount);
   });
 }

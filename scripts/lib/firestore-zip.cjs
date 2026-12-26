@@ -18,31 +18,19 @@ function* files(zip) {
     const size = h.readUInt16LE(28);
     const name = h.toString("utf8", 46, 46 + size);
     offset += 46 + size + h.readUInt16LE(30) + h.readUInt16LE(32);
-    if (name.endsWith("/") || name.endsWith(".overall_export_metadata"))
-      continue;
+    if (name.endsWith("/") || name.endsWith(".overall_export_metadata")) continue;
     const key = /(?:^|_)output-(\d+)$/.exec(name);
-    check(
-      key || name.endsWith(".export_metadata"),
-      "Arquivo inesperado no ZIP.",
-    );
+    check(key || name.endsWith(".export_metadata"), "Arquivo inesperado no ZIP.");
     const read = () => {
       const start = h.readUInt32LE(42);
       check(zip.readUInt32LE(start) === 0x04034b50 && !(h.readUInt16LE(8) & 1));
-      const pos =
-        start +
-        30 +
-        zip.readUInt16LE(start + 26) +
-        zip.readUInt16LE(start + 28);
+      const pos = start + 30 + zip.readUInt16LE(start + 26) + zip.readUInt16LE(start + 28);
       const raw = zip.subarray(pos, pos + h.readUInt32LE(20));
       const method = h.readUInt16LE(10);
       check(method === 0 || method === 8);
-      const data =
-        method === 0
-          ? raw
-          : inflateRawSync(raw, { maxOutputLength: 256 * 1024 * 1024 });
+      const data = method === 0 ? raw : inflateRawSync(raw, { maxOutputLength: 256 * 1024 * 1024 });
       check(
-        data.length === h.readUInt32LE(24) &&
-          crc32(data) === h.readUInt32LE(16),
+        data.length === h.readUInt32LE(24) && crc32(data) === h.readUInt32LE(16),
         "Falha de CRC no ZIP.",
       );
       return data;
@@ -56,9 +44,7 @@ function* files(zip) {
     }
   }
   check(metadata && files.size);
-  const listed = [...metadata.toString("latin1").matchAll(/output-(\d+)/g)].map(
-    (m) => m[1],
-  );
+  const listed = [...metadata.toString("latin1").matchAll(/output-(\d+)/g)].map((m) => m[1]);
   check(
     listed.length === files.size &&
       new Set(listed).size === listed.length &&
@@ -73,16 +59,11 @@ function* records(data) {
   let parts = [];
   for (let block = 0; block < data.length; block += 32768) {
     const end = Math.min(block + 32768, data.length);
-    for (let p = block; p + 7 <= end; ) {
+    for (let p = block; p + 7 <= end;) {
       const size = data.readUInt16LE(p + 4);
       const type = data[p + 6];
       if (!type && !size) break;
-      check(
-        type >= 1 &&
-          type <= 4 &&
-          p + 7 + size <= end &&
-          type <= 2 === !parts.length,
-      );
+      check(type >= 1 && type <= 4 && p + 7 + size <= end && type <= 2 === !parts.length);
       parts.push(data.subarray(p + 7, p + 7 + size));
       p += 7 + size;
       if (type === 1 || type === 4) {
@@ -137,17 +118,13 @@ function readExport(file, documentPath) {
       db ??= database;
       check(database === db);
       const path = fields(key[14][0]);
-      check(
-        path[2].length === 1 && path[4]?.length === 1,
-        "Documento aninhado ou sem nome.",
-      );
+      check(path[2].length === 1 && path[4]?.length === 1, "Documento aninhado ou sem nome.");
       const name = decoder.decode(path[4][0]);
       const parent = decoder.decode(path[2][0]);
       const doc = { path: parent + "/" + name, data: {} };
       docs.push(doc);
       if (!main && doc.path === documentPath) main = doc;
-      if (parent !== collection || !(name === id || name.startsWith(id + "-")))
-        continue;
+      if (parent !== collection || !(name === id || name.startsWith(id + "-"))) continue;
       for (const prop of [...(entity[15] || []), ...(entity[16] || [])]) {
         const field = fields(prop);
         if (!field[3] || !field[5]) continue;
@@ -169,8 +146,7 @@ function readExport(file, documentPath) {
       }
       // Manter somente os textos da revisão ativa. Os IDs históricos incluem a revisão.
       if (name !== id && name.includes("-revision-")) {
-        if (main && doc.data.revision !== main.data.revision)
-          delete doc.data.text;
+        if (main && doc.data.revision !== main.data.revision) delete doc.data.text;
       }
     }
   }

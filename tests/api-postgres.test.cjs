@@ -27,21 +27,15 @@ async function createRealPostgresApiHarness(t, db, tokenDirectory) {
     }),
     cimento_save_profiles: (body) => ({
       sql: "select public.cimento_save_profiles($1::jsonb, $2) as result",
-      values: [
-        JSON.stringify(body?.p_profiles ?? []),
-        body?.p_expected_revision ?? null,
-      ],
+      values: [JSON.stringify(body?.p_profiles ?? []), body?.p_expected_revision ?? null],
     }),
     cimento_ler_modulo: (body) => ({
-      sql:"select public.cimento_ler_modulo($1,$2,$3,$4,$5) as result",
-      values:[body.p_chaves,body.p_inicio,body.p_tamanho,body.p_dia,body.p_busca],
+      sql: "select public.cimento_ler_modulo($1,$2,$3,$4,$5) as result",
+      values: [body.p_chaves, body.p_inicio, body.p_tamanho, body.p_dia, body.p_busca],
     }),
     cimento_api_query: (body) => ({
       sql: "select public.cimento_api_query($1, $2::jsonb) as result",
-      values: [
-        body?.p_resource ?? "",
-        JSON.stringify(body?.p_filters ?? {}),
-      ],
+      values: [body?.p_resource ?? "", JSON.stringify(body?.p_filters ?? {})],
     }),
   };
 
@@ -72,9 +66,7 @@ async function createRealPostgresApiHarness(t, db, tokenDirectory) {
     try {
       await client.query("begin");
       await client.query("set local role authenticated");
-      await client.query("select set_config('request.jwt.claim.sub', $1, true)", [
-        userRecord.id,
-      ]);
+      await client.query("select set_config('request.jwt.claim.sub', $1, true)", [userRecord.id]);
       const queryResult = await client.query(sql, values);
       await client.query("commit");
       return Response.json(queryResult.rows[0].result, { status: 200 });
@@ -93,10 +85,14 @@ async function createRealPostgresApiHarness(t, db, tokenDirectory) {
     }
   }
 
-  const handler = await startApi(t, {
-    SUPABASE_URL: "https://postgres.example.test",
-    SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
-  }, upstreamFetch);
+  const handler = await startApi(
+    t,
+    {
+      SUPABASE_URL: "https://postgres.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+    },
+    upstreamFetch,
+  );
 
   async function callApi(pathAndQuery, { method = "GET", token = "", body, headers = {} } = {}) {
     const reqHeaders = {
@@ -199,11 +195,32 @@ test(
     const tokens = new Map();
     const actors = [
       ["tok-admin", "00000000-0000-0000-0000-000000000401", "Gestão", {}, true, true],
-      ["tok-clientes", "00000000-0000-0000-0000-000000000402", "Comercial", { clientes: true }, true, true],
+      [
+        "tok-clientes",
+        "00000000-0000-0000-0000-000000000402",
+        "Comercial",
+        { clientes: true },
+        true,
+        true,
+      ],
       ["tok-pedidos", "00000000-0000-0000-0000-000000000403", "Vendas", { pedidos: true }, true, true],
-      ["tok-financeiro", "00000000-0000-0000-0000-000000000404", "Financeiro", { financeiro: true }, true, true],
+      [
+        "tok-financeiro",
+        "00000000-0000-0000-0000-000000000404",
+        "Financeiro",
+        { financeiro: true },
+        true,
+        true,
+      ],
       ["tok-fretes", "00000000-0000-0000-0000-000000000405", "Logística", { fretes: true }, true, true],
-      ["tok-config", "00000000-0000-0000-0000-000000000406", "Operação", { configuracoes: true }, true, true],
+      [
+        "tok-config",
+        "00000000-0000-0000-0000-000000000406",
+        "Operação",
+        { configuracoes: true },
+        true,
+        true,
+      ],
       ["tok-leitor", "00000000-0000-0000-0000-000000000407", "Painel", { dashboard: true }, true, true],
       ["tok-inativo", "00000000-0000-0000-0000-000000000408", "Vendas", { pedidos: true }, false, true],
       ["tok-sem-perm", "00000000-0000-0000-0000-000000000409", "Novo", {}, true, true],
@@ -215,15 +232,15 @@ test(
       await db.admin.query("insert into auth.users values ($1, $2)", [id, email]);
       tokens.set(token, { id, email });
       if (registerMember) {
-        await db.admin.query(
-          "select public.cimento_register_member($1, $2, $3, $4, $5)",
-          [id, email, `Usuário ${token}`, role, perms],
-        );
+        await db.admin.query("select public.cimento_register_member($1, $2, $3, $4, $5)", [
+          id,
+          email,
+          `Usuário ${token}`,
+          role,
+          perms,
+        ]);
         if (!active) {
-          await db.admin.query(
-            "update cimento_app.members set active = false where auth_id = $1",
-            [id],
-          );
+          await db.admin.query("update cimento_app.members set active = false where auth_id = $1", [id]);
         }
       }
     }
@@ -235,10 +252,7 @@ test(
       async () => {
         // Sem token ou token inválido -> 401
         assert.equal((await api.callApi("/v1/health")).status, 401);
-        assert.equal(
-          (await api.callApi("/v1/workspace", { token: "token-falso" })).status,
-          401,
-        );
+        assert.equal((await api.callApi("/v1/workspace", { token: "token-falso" })).status, 401);
 
         // Sem vínculo, inativo e sem permissões -> 403 FORBIDDEN (42501)
         for (const blockedToken of ["tok-sem-vinculo", "tok-inativo", "tok-sem-perm"]) {
@@ -360,7 +374,7 @@ test(
 
         async function flushThroughApi(actorToken) {
           const { changes, serialized } = captureChanges(browser.state, baseline);
-          const writePayload = buildWritePayload(changes, baseline, {keyed:true});
+          const writePayload = buildWritePayload(changes, baseline, { keyed: true });
           const res = await api.callApi("/v1/workspace/mutations", {
             method: "POST",
             token: actorToken,
@@ -451,9 +465,7 @@ test(
         order1.stockPosted = true;
 
         // Segundo pedido em Lavras para validar frete e média ponderada
-        const lavrasCustomer = browser.state.customers.find(
-          (c) => c.document === "12345678000199",
-        );
+        const lavrasCustomer = browser.state.customers.find((c) => c.document === "12345678000199");
         const order2Id = nextOrderId("PV");
         const order2Items = buildStandardOrderItems(prod1, 15, 38, "Divinopolis");
         const order2 = {
@@ -499,17 +511,15 @@ test(
         await flushThroughApi("tok-financeiro");
 
         // 4. Consulta incremental (?knownRevision=) traz apenas as chaves alteradas na última revisão
-        const unchangedCheck = await api.callApi(
-          `/v1/workspace?knownRevision=${revision}`,
-          { token: "tok-leitor" },
-        );
+        const unchangedCheck = await api.callApi(`/v1/workspace?knownRevision=${revision}`, {
+          token: "tok-leitor",
+        });
         assert.equal(unchangedCheck.status, 200);
         assert.equal(unchangedCheck.body.data.unchanged, true);
 
-        const deltaLoad = await api.callApi(
-          `/v1/workspace?knownRevision=${revBeforeFinance}`,
-          { token: "tok-leitor" },
-        );
+        const deltaLoad = await api.callApi(`/v1/workspace?knownRevision=${revBeforeFinance}`, {
+          token: "tok-leitor",
+        });
         assert.equal(deltaLoad.status, 200);
         assert.equal(deltaLoad.body.data.partial, true);
         assert.ok(Array.isArray(deltaLoad.body.data.state.receivables));
@@ -519,9 +529,7 @@ test(
         // 5. Carga completa a partir de cimento_core reconstrói 100% do estado sem perda de paridade
         const fullReload = await api.callApi("/v1/workspace", { token: "tok-admin" });
         assert.equal(fullReload.status, 200);
-        const reloadedOrder1 = fullReload.body.data.state.orders.find(
-          (o) => o.id === order1Id,
-        );
+        const reloadedOrder1 = fullReload.body.data.state.orders.find((o) => o.id === order1Id);
         assert.ok(reloadedOrder1);
         assert.equal(reloadedOrder1.items.length, 2);
         assert.equal(reloadedOrder1.deliveryStatus, "Entregue");
@@ -530,9 +538,9 @@ test(
 
         // 6. Oráculo de integridade relacional (20 domínios + saldos por unidade) permanece 100% íntegro
         const integrity = (
-          await db.admin.query(
-            "select cimento_core.validar_integridade_migracao($1::jsonb) as report", [fullReload.body.data.state],
-          )
+          await db.admin.query("select cimento_core.validar_integridade_migracao($1::jsonb) as report", [
+            fullReload.body.data.state,
+          ])
         ).rows[0].report;
         assert.equal(integrity.integridade_ok, true, JSON.stringify(integrity));
         assert.equal(integrity.contagens_ok, true);
@@ -575,28 +583,21 @@ test(
         const jsWeighted = reports.weightedAverageSummaryRows(
           reports.weightedAverageRows(browser.state.orders),
         );
-        const apiWeighted = await api.callApi(
-          "/v1/relatorios/media-ponderada-vendas?cidade=Lavras",
-          { token: "tok-leitor" },
-        );
+        const apiWeighted = await api.callApi("/v1/relatorios/media-ponderada-vendas?cidade=Lavras", {
+          token: "tok-leitor",
+        });
         assert.equal(apiWeighted.status, 200);
         assert.equal(apiWeighted.body.data.items.length, 1);
-        const lavrasExpected = jsWeighted.find(
-          (r) => r.city.toLowerCase() === "lavras",
-        );
+        const lavrasExpected = jsWeighted.find((r) => r.city.toLowerCase() === "lavras");
         assert.equal(
           Number(apiWeighted.body.data.items[0].media_ponderada),
           Number(lavrasExpected.average.toFixed(4)),
         );
-        assert.equal(
-          Number(apiWeighted.body.data.items[0].frete),
-          lavrasExpected.freight,
-        );
+        assert.equal(Number(apiWeighted.body.data.items[0].frete), lavrasExpected.freight);
 
-        const apiReceivables = await api.callApi(
-          "/v1/financeiro/recebiveis-resumo?status=Aberto",
-          { token: "tok-leitor" },
-        );
+        const apiReceivables = await api.callApi("/v1/financeiro/recebiveis-resumo?status=Aberto", {
+          token: "tok-leitor",
+        });
         assert.equal(apiReceivables.status, 200);
         assert.equal(apiReceivables.body.data.items.length, 2);
       },
@@ -638,9 +639,7 @@ test(
         const loser = resA.status === 409 ? resA : resB;
         const winnerKey = resA.status === 200 ? "idem-concurrent-a" : "idem-concurrent-b";
         const winnerDrivers =
-          resA.status === 200
-            ? ["Marcos", "Motorista Sessão A"]
-            : ["Marcos", "Motorista Sessão B"];
+          resA.status === 200 ? ["Marcos", "Motorista Sessão A"] : ["Marcos", "Motorista Sessão B"];
 
         assert.equal(winner.body.data.revision, baseRevision + 1);
         assert.equal(winner.body.data.idempotentReplay, false);
@@ -830,13 +829,10 @@ test(
         assert.equal(allocRow.pedido_codigo, directOrderId);
 
         // Carga direta NÃO baixa o estoque físico do galpão (permanece 180 em Divinópolis)
-        const stockAfterDirect = await api.callApi(
-          "/v1/estoque/saldos?unidade=Divinopolis",
-          { token: "tok-leitor" },
-        );
-        const cp2After = stockAfterDirect.body.data.items.find(
-          (r) => r.codigo_legado === "cp-ii-50",
-        );
+        const stockAfterDirect = await api.callApi("/v1/estoque/saldos?unidade=Divinopolis", {
+          token: "tok-leitor",
+        });
+        const cp2After = stockAfterDirect.body.data.items.find((r) => r.codigo_legado === "cp-ii-50");
         assert.equal(Number(cp2After.quantidade), 180);
 
         const deletedHistory = (
@@ -850,9 +846,9 @@ test(
 
         // Integridade relacional pós-operações permanece 100% aprovada
         const finalIntegrity = (
-          await db.admin.query(
-            "select cimento_core.validar_integridade_migracao($1::jsonb) as report", [(await api.callApi("/v1/workspace", { token: "tok-admin" })).body.data.state],
-          )
+          await db.admin.query("select cimento_core.validar_integridade_migracao($1::jsonb) as report", [
+            (await api.callApi("/v1/workspace", { token: "tok-admin" })).body.data.state,
+          ])
         ).rows[0].report;
         assert.equal(finalIntegrity.integridade_ok, true, JSON.stringify(finalIntegrity));
         assert.equal(finalIntegrity.contagens_ok, true);
@@ -860,66 +856,102 @@ test(
       },
     );
 
-    await t.test("A API recusa totais, parcelas, baixas e exclusões inconsistentes sem avançar a revisão", async () => {
-      const token = "tok-admin";
-      const load = async () => (await api.callApi("/v1/workspace", {token})).body.data;
-      const {state,revision} = await load();
-      const pago = state.receivables.find(t=>t.paidValue>0);
-      assert.ok(pago);
-      const pedido = state.orders.find(o=>o.id===pago.origin);
-      const alterar = campo => state.orders.map(o=>o===pedido?{...o,...campo}:o);
-      for (const changes of [
-        {orders:alterar({value:pedido.value+1})},
-        {orders:alterar({paymentTerm:"15/30/45/60"})},
-        {orders:alterar({stockPosted:false})},
-        {orders:state.orders.filter(o=>o!==pedido)},
-        {receivables:state.receivables.map(t=>t===pago?{...t,paidValue:t.value+1}:t)},
-        {stockEntries:state.stockEntries.map(t=>({...t,allocations:[{qty:t.quantity+1}]}))},
-      ]) {
-        const res=await api.callApi("/v1/workspace/mutations",{token,method:"POST",body:{expectedRevision:revision,changes}});
-        assert.equal(res.status,422,JSON.stringify(res.body));
-      }
-      assert.equal((await load()).revision,revision);
-    });
-    await t.test("Leitura por módulo e edições por chave preservam páginas vizinhas e recusam revisões antigas", async () => {
-      const token = "tok-admin";
-      const session = await api.callApi("/v1/modulo",{token});
-      assert.equal(session.status,200, JSON.stringify(session.body));
-      assert.deepEqual(Object.keys(session.body.data.state),["usersConfig"]);
-      assert.equal((await api.callApi("/v1/modulo?key=orders&limit=501",{token})).status,400);
-      assert.equal((await api.callApi("/v1/modulo?key=orders",{token:"tok-inativo"})).status,403);
-      const first=await api.callApi("/v1/modulo?key=stockEntries&limit=1",{token});
-      const second=await api.callApi("/v1/modulo?key=stockEntries&limit=1&offset=1",{token});
-      assert.ok(first.body.data.more.includes("stockEntries"));
-      const entry=first.body.data.state.stockEntries[0];
-      const other=second.body.data.state.stockEntries[0];
-      assert.notEqual(entry.id, other.id);
-      const mutate=(observation,id)=>api.callApi("/v1/workspace/mutations",{
-        token,method:"POST",headers:{"Idempotency-Key":id},
-        body:{expectedRevision:first.body.data.revision,
-          changes:{stockEntries:{upserts:[{...entry,observation}]}}}
-      });
-      const race=await Promise.all([mutate("A","lote-entrada-001"),mutate("B","lote-entrada-002")]);
-      assert.deepEqual(race.map(r=>r.status).sort(),[200,409],JSON.stringify(race));
-      const rows=(await api.callApi("/v1/modulo?key=stockEntries",{token})).body.data.state.stockEntries;
-      assert.deepEqual(rows[1],other);
-      assert.equal(rows[0].observation,race[0].status===200?"A":"B");
-      const dash=(await api.callApi("/v1/modulo?key=dashboard&day=2026-12-01",{token})).body.data;
-      const page=(await api.callApi("/v1/modulo?key=orderPage&limit=1",{token})).body.data;
-      assert.equal(page.orderPage.ids.length,1);
-      assert.equal(page.state.orders[0].id,page.orderPage.ids[0]);
-      assert.ok(page.state.receivables.every(t=>t.origin===page.state.orders[0].id));
-      const prices=await api.callApi("/v1/modulo?key=lastPrice&search="+encodeURIComponent(JSON.stringify({document:"123",product:"teste"})),{token});
-      assert.equal(prices.status,200);
-      assert.equal(dash.state.receivables,undefined);
-      assert.equal(dash.dashboard.day,"2026-12-01");
-      const finance=await api.callApi("/v1/modulo?key=financePage&limit=1",{token});
-      assert.equal(finance.status,200,JSON.stringify(finance.body));
-      assert.equal(finance.body.data.finance.ids.length,1);
-      assert.ok(finance.body.data.finance.summary.count>=1);
-      const empty=await api.callApi("/v1/modulo?key=financePage&search="+encodeURIComponent(JSON.stringify({cliente:"inexistente123"})),{token});
-      assert.equal(empty.body.data.finance.summary.count,0);
-      assert.equal(empty.body.data.state.receivables.length,0);
-    });
+    await t.test(
+      "A API recusa totais, parcelas, baixas e exclusões inconsistentes sem avançar a revisão",
+      async () => {
+        const token = "tok-admin";
+        const load = async () => (await api.callApi("/v1/workspace", { token })).body.data;
+        const { state, revision } = await load();
+        const pago = state.receivables.find((t) => t.paidValue > 0);
+        assert.ok(pago);
+        const pedido = state.orders.find((o) => o.id === pago.origin);
+        const alterar = (campo) => state.orders.map((o) => (o === pedido ? { ...o, ...campo } : o));
+        for (const changes of [
+          { orders: alterar({ value: pedido.value + 1 }) },
+          { orders: alterar({ paymentTerm: "15/30/45/60" }) },
+          { orders: alterar({ stockPosted: false }) },
+          { orders: state.orders.filter((o) => o !== pedido) },
+          {
+            receivables: state.receivables.map((t) =>
+              t === pago ? { ...t, paidValue: t.value + 1 } : t,
+            ),
+          },
+          {
+            stockEntries: state.stockEntries.map((t) => ({
+              ...t,
+              allocations: [{ qty: t.quantity + 1 }],
+            })),
+          },
+        ]) {
+          const res = await api.callApi("/v1/workspace/mutations", {
+            token,
+            method: "POST",
+            body: { expectedRevision: revision, changes },
+          });
+          assert.equal(res.status, 422, JSON.stringify(res.body));
+        }
+        assert.equal((await load()).revision, revision);
+      },
+    );
+    await t.test(
+      "Leitura por módulo e edições por chave preservam páginas vizinhas e recusam revisões antigas",
+      async () => {
+        const token = "tok-admin";
+        const session = await api.callApi("/v1/modulo", { token });
+        assert.equal(session.status, 200, JSON.stringify(session.body));
+        assert.deepEqual(Object.keys(session.body.data.state), ["usersConfig"]);
+        assert.equal((await api.callApi("/v1/modulo?key=orders&limit=501", { token })).status, 400);
+        assert.equal((await api.callApi("/v1/modulo?key=orders", { token: "tok-inativo" })).status, 403);
+        const first = await api.callApi("/v1/modulo?key=stockEntries&limit=1", { token });
+        const second = await api.callApi("/v1/modulo?key=stockEntries&limit=1&offset=1", { token });
+        assert.ok(first.body.data.more.includes("stockEntries"));
+        const entry = first.body.data.state.stockEntries[0];
+        const other = second.body.data.state.stockEntries[0];
+        assert.notEqual(entry.id, other.id);
+        const mutate = (observation, id) =>
+          api.callApi("/v1/workspace/mutations", {
+            token,
+            method: "POST",
+            headers: { "Idempotency-Key": id },
+            body: {
+              expectedRevision: first.body.data.revision,
+              changes: { stockEntries: { upserts: [{ ...entry, observation }] } },
+            },
+          });
+        const race = await Promise.all([
+          mutate("A", "lote-entrada-001"),
+          mutate("B", "lote-entrada-002"),
+        ]);
+        assert.deepEqual(race.map((r) => r.status).sort(), [200, 409], JSON.stringify(race));
+        const rows = (await api.callApi("/v1/modulo?key=stockEntries", { token })).body.data.state
+          .stockEntries;
+        assert.deepEqual(rows[1], other);
+        assert.equal(rows[0].observation, race[0].status === 200 ? "A" : "B");
+        const dash = (await api.callApi("/v1/modulo?key=dashboard&day=2026-12-01", { token })).body.data;
+        const page = (await api.callApi("/v1/modulo?key=orderPage&limit=1", { token })).body.data;
+        assert.equal(page.orderPage.ids.length, 1);
+        assert.equal(page.state.orders[0].id, page.orderPage.ids[0]);
+        assert.ok(page.state.receivables.every((t) => t.origin === page.state.orders[0].id));
+        const prices = await api.callApi(
+          "/v1/modulo?key=lastPrice&search=" +
+            encodeURIComponent(JSON.stringify({ document: "123", product: "teste" })),
+          { token },
+        );
+        assert.equal(prices.status, 200);
+        assert.equal(dash.state.receivables, undefined);
+        assert.equal(dash.dashboard.day, "2026-12-01");
+        const finance = await api.callApi("/v1/modulo?key=financePage&limit=1", { token });
+        assert.equal(finance.status, 200, JSON.stringify(finance.body));
+        assert.equal(finance.body.data.finance.ids.length, 1);
+        assert.ok(finance.body.data.finance.summary.count >= 1);
+        const empty = await api.callApi(
+          "/v1/modulo?key=financePage&search=" +
+            encodeURIComponent(JSON.stringify({ cliente: "inexistente123" })),
+          { token },
+        );
+        assert.equal(empty.body.data.finance.summary.count, 0);
+        assert.equal(empty.body.data.state.receivables.length, 0);
+      },
+    );
   },
 );

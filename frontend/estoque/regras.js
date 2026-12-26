@@ -15,40 +15,25 @@ export function makeEmptyLocations() {
 
 export function normalizeLocation(value) {
   const normalized = normalizeSearch(value);
-  return (
-    stockLocations.find(
-      (location) => normalizeSearch(location) === normalized,
-    ) || "Divinopolis"
-  );
+  return stockLocations.find((location) => normalizeSearch(location) === normalized) || "Divinopolis";
 }
 
 export function normalizeStockLocationOrBlank(value) {
   const normalized = normalizeSearch(value);
-  return (
-    stockLocations.find(
-      (location) => normalizeSearch(location) === normalized,
-    ) || ""
-  );
+  return stockLocations.find((location) => normalizeSearch(location) === normalized) || "";
 }
 
 export function findStockLocationInText(value) {
   const normalized = normalizeSearch(value);
   if (!normalized) return "";
-  return (
-    stockLocations.find((location) =>
-      normalized.includes(normalizeSearch(location)),
-    ) || ""
-  );
+  return stockLocations.find((location) => normalized.includes(normalizeSearch(location))) || "";
 }
 
 export function stripStockLocationSuffixFromProductName(value) {
   let productName = String(value || "").trim();
   stockLocations.forEach((location) => {
     const escapedLocation = location.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    productName = productName.replace(
-      new RegExp(`\\s*-\\s*${escapedLocation}\\s*$`, "i"),
-      "",
-    );
+    productName = productName.replace(new RegExp(`\\s*-\\s*${escapedLocation}\\s*$`, "i"), "");
   });
   return productName.trim();
 }
@@ -61,9 +46,7 @@ export function normalizeStockProductsAndEntries(targetState = state) {
   const byKey = new Map();
 
   stockList.forEach((product) => {
-    const cleanProductName = stripStockLocationSuffixFromProductName(
-      product.product,
-    );
+    const cleanProductName = stripStockLocationSuffixFromProductName(product.product);
     if (cleanProductName && product.product !== cleanProductName) {
       product.product = cleanProductName;
       changed = true;
@@ -86,12 +69,10 @@ export function normalizeStockProductsAndEntries(targetState = state) {
     existing.locations = existing.locations || makeEmptyLocations();
     stockLocations.forEach((location) => {
       existing.locations[location] =
-        Number(existing.locations[location] || 0) +
-        Number(product.locations[location] || 0);
+        Number(existing.locations[location] || 0) + Number(product.locations[location] || 0);
     });
     if (!existing.batch && product.batch) existing.batch = product.batch;
-    if (!existing.factory && product.factory)
-      existing.factory = product.factory;
+    if (!existing.factory && product.factory) existing.factory = product.factory;
     syncProductTotal(existing);
     changed = true;
   });
@@ -106,9 +87,7 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       entry.productId = idRedirects.get(entry.productId);
       changed = true;
     }
-    const cleanEntryProduct = stripStockLocationSuffixFromProductName(
-      entry.product,
-    );
+    const cleanEntryProduct = stripStockLocationSuffixFromProductName(entry.product);
     if (cleanEntryProduct && entry.product !== cleanEntryProduct) {
       entry.product = cleanEntryProduct;
       changed = true;
@@ -120,9 +99,7 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       order.productId = idRedirects.get(order.productId);
       changed = true;
     }
-    const cleanOrderProduct = stripStockLocationSuffixFromProductName(
-      order.product,
-    );
+    const cleanOrderProduct = stripStockLocationSuffixFromProductName(order.product);
     if (cleanOrderProduct && order.product !== cleanOrderProduct) {
       order.product = cleanOrderProduct;
       changed = true;
@@ -132,9 +109,7 @@ export function normalizeStockProductsAndEntries(targetState = state) {
         item.productId = idRedirects.get(item.productId);
         changed = true;
       }
-      const cleanItemProduct = stripStockLocationSuffixFromProductName(
-        item.product,
-      );
+      const cleanItemProduct = stripStockLocationSuffixFromProductName(item.product);
       if (cleanItemProduct && item.product !== cleanItemProduct) {
         item.product = cleanItemProduct;
         changed = true;
@@ -147,9 +122,7 @@ export function normalizeStockProductsAndEntries(targetState = state) {
       movement.productId = idRedirects.get(movement.productId);
       changed = true;
     }
-    const cleanMovementProduct = stripStockLocationSuffixFromProductName(
-      movement.product,
-    );
+    const cleanMovementProduct = stripStockLocationSuffixFromProductName(movement.product);
     if (cleanMovementProduct && movement.product !== cleanMovementProduct) {
       movement.product = cleanMovementProduct;
       changed = true;
@@ -170,21 +143,14 @@ export function manualStockEntryDeleteKey(entry) {
     Number(entry.quantity || 0),
     normalizeSearch(entry.observation || ""),
   ].join("|");
-  const uniqueMarker = String(
-    entry.manualToken || entry.createdAt || "",
-  ).trim();
+  const uniqueMarker = String(entry.manualToken || entry.createdAt || "").trim();
   return uniqueMarker ? `${baseKey}|${uniqueMarker}` : baseKey;
 }
 
-export function isDeletedManualStockEntry(
-  entry,
-  deletedKeys = state.deletedManualStockEntryIds,
-) {
+export function isDeletedManualStockEntry(entry, deletedKeys = state.deletedManualStockEntryIds) {
   if (!entry) return false;
   const deletedSet = new Set(Array.isArray(deletedKeys) ? deletedKeys : []);
-  return (
-    deletedSet.has(entry.id) || deletedSet.has(manualStockEntryDeleteKey(entry))
-  );
+  return deletedSet.has(entry.id) || deletedSet.has(manualStockEntryDeleteKey(entry));
 }
 
 export function syncProductTotal(product) {
@@ -199,19 +165,11 @@ export function syncProductTotal(product) {
     );
   });
   Object.keys(product.locations).forEach((key) => {
-    if (
-      !stockLocations.some(
-        (location) => normalizeSearch(location) === normalizeSearch(key),
-      )
-    )
-      return;
+    if (!stockLocations.some((location) => normalizeSearch(location) === normalizeSearch(key))) return;
     const cleanLocation = normalizeLocation(key);
     if (key !== cleanLocation) delete product.locations[key];
   });
-  product.qty = stockLocations.reduce(
-    (sum, location) => sum + product.locations[location],
-    0,
-  );
+  product.qty = stockLocations.reduce((sum, location) => sum + product.locations[location], 0);
 }
 
 export function productAvailableQty(product, locationValue) {
@@ -223,8 +181,7 @@ export function productAvailableQty(product, locationValue) {
 export function changeProductLocationQty(product, locationValue, quantity) {
   const location = normalizeLocation(locationValue);
   product.locations = product.locations || makeEmptyLocations();
-  product.locations[location] =
-    Number(product.locations[location] || 0) + quantity;
+  product.locations[location] = Number(product.locations[location] || 0) + quantity;
   syncProductTotal(product);
   product.updatedAt = new Date().toISOString();
 }
@@ -237,8 +194,7 @@ export function isStockDateLocked(dateValue) {
 
 export function findStockProductForOrderItem(item) {
   return (
-    state.stock.find((product) => product.id === item.productId) ||
-    findStockProductByName(item.product)
+    state.stock.find((product) => product.id === item.productId) || findStockProductByName(item.product)
   );
 }
 
@@ -250,11 +206,7 @@ export function findStockProductForEntry(entry) {
   );
 }
 
-export function hasStockForOrderItems(
-  items,
-  location,
-  { creditOrder = null } = {},
-) {
+export function hasStockForOrderItems(items, location, { creditOrder = null } = {}) {
   const requestedByProduct = new Map();
   items.forEach((item) => {
     const product = findStockProductForOrderItem(item);
@@ -291,8 +243,7 @@ export function hasStockForOrderItems(
   }
   for (const item of requestedByProduct.values()) {
     const availableQty =
-      productAvailableQty(item.product, location) +
-      (returnedByProduct.get(item.product?.id) || 0);
+      productAvailableQty(item.product, location) + (returnedByProduct.get(item.product?.id) || 0);
     if (!item.product || availableQty < item.qty) {
       return { ok: false, product: item.name, availableQty };
     }
@@ -316,11 +267,7 @@ export function changeOrderItemsStock(order, multiplier, movementLabel) {
   });
 }
 
-export function ensureStockProduct(
-  productName,
-  factory = "Fornecedor importado",
-  batch = "",
-) {
+export function ensureStockProduct(productName, factory = "Fornecedor importado", batch = "") {
   forgetDeletedProduct({ product: productName, factory });
   let product = findStockProductByName(productName);
   if (!product) {
@@ -344,13 +291,7 @@ export function ensureStockProduct(
 }
 
 export function importedStockDuplicateKey(entry) {
-  if (
-    !entry ||
-    entry.movementType ||
-    entry.generatedOrderId ||
-    entry.linkedOrderId
-  )
-    return "";
+  if (!entry || entry.movementType || entry.generatedOrderId || entry.linkedOrderId) return "";
   if (entryAllocations(entry).length) return "";
   return [
     cleanDocument(entry.invoice || entry.number || ""),
@@ -365,8 +306,7 @@ export function importedStockDuplicateKey(entry) {
 }
 
 export function cleanupDuplicateImportedStockEntries() {
-  if (!Array.isArray(state.stockEntries) || !state.stockEntries.length)
-    return false;
+  if (!Array.isArray(state.stockEntries) || !state.stockEntries.length) return false;
   const seen = new Set();
   let changed = false;
   const cleanedEntries = [];
@@ -382,11 +322,7 @@ export function cleanupDuplicateImportedStockEntries() {
     const product = findStockProductForEntry(entry);
     const quantity = Number(entry.quantity || 0);
     if (product && quantity > 0) {
-      changeProductLocationQty(
-        product,
-        normalizeLocation(entry.location),
-        -quantity,
-      );
+      changeProductLocationQty(product, normalizeLocation(entry.location), -quantity);
     }
     changed = true;
   });
@@ -418,14 +354,11 @@ export function sameProductName(first, second) {
 export function findStockProductByName(productName) {
   const cleanProductName = stripStockLocationSuffixFromProductName(productName);
   return (
-    state.stock.find((product) =>
-      sameProductName(product.product, cleanProductName),
-    ) ||
+    state.stock.find((product) => sameProductName(product.product, cleanProductName)) ||
     state.stock.find(
       (product) =>
-        normalizeSearch(
-          stripStockLocationSuffixFromProductName(product.product),
-        ) === normalizeSearch(cleanProductName),
+        normalizeSearch(stripStockLocationSuffixFromProductName(product.product)) ===
+        normalizeSearch(cleanProductName),
     )
   );
 }

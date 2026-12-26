@@ -1,11 +1,7 @@
 import { qs, showToast } from "./dom.js";
 import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
-import {
-  loadWorkspace,
-  saveWorkspaceMutations,
-  updateAccessProfiles,
-} from "./api-client.js";
+import { loadWorkspace, saveWorkspaceMutations, updateAccessProfiles } from "./api-client.js";
 import { normalizeSearch } from "./format.js";
 import { buildWritePayload, captureChanges } from "./change-set.js";
 import { createDraftStore } from "./drafts.js";
@@ -23,22 +19,14 @@ export async function loadView(view, options = {}) {
   if (!moduleReader || !cloudReady) return !moduleReader;
   const generation = sessionGeneration;
   const token = ++requestNumber;
-  const current = () =>
-    generation === sessionGeneration && token === requestNumber && cloudReady;
+  const current = () => generation === sessionGeneration && token === requestNumber && cloudReady;
   reading = true;
   try {
     if ((pending || saving) && !(await saveStateToCloudNow())) return false;
     if (!current() || profileSaving) return false;
     const startVersion = mutationVersion;
     const result = await moduleReader.read(view, options, current);
-    if (
-      !current() ||
-      !result ||
-      startVersion !== mutationVersion ||
-      pending ||
-      saving ||
-      profileSaving
-    )
+    if (!current() || !result || startVersion !== mutationVersion || pending || saving || profileSaving)
       return false;
     dashboardSummary = result.dashboard;
     financePage = result.finance;
@@ -76,11 +64,7 @@ export function configureSync({ render, initializeState, reader }) {
   initializeLocalState = initializeState;
 }
 
-const drafts = createDraftStore(
-  localStorage,
-  sessionStorage,
-  crypto.randomUUID(),
-);
+const drafts = createDraftStore(localStorage, sessionStorage, crypto.randomUUID());
 
 export let cloudReady = false;
 let revision = null;
@@ -144,9 +128,7 @@ function applyProfiles(result) {
   applyUsersConfig(result.state.usersConfig || []);
   state.usersConfig = structuredClone(result.state.usersConfig || []);
   profile = result.profile;
-  window.dispatchEvent(
-    new CustomEvent("cimento-profile-updated", { detail: profile }),
-  );
+  window.dispatchEvent(new CustomEvent("cimento-profile-updated", { detail: profile }));
 }
 
 function applyRemote(result) {
@@ -158,8 +140,7 @@ function applyRemote(result) {
   applyProfiles(result);
   revision = result.revision;
   // Normalização de registros antigos ocorre após a leitura autenticada.
-  if (!moduleReader)
-    initializeLocalState({ useCache: false, seedDefaults: false });
+  if (!moduleReader) initializeLocalState({ useCache: false, seedDefaults: false });
   baseline = Object.fromEntries(
     Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
   );
@@ -179,8 +160,7 @@ export async function initializeSync(authUser) {
   userId = authUser.id;
   const generation = sessionGeneration;
   const result = await loadWorkspace();
-  if (generation !== sessionGeneration)
-    throw new Error("A sessão foi encerrada durante a consulta.");
+  if (generation !== sessionGeneration) throw new Error("A sessão foi encerrada durante a consulta.");
   applyRemote(result);
   cloudReady = true;
   let draft = null;
@@ -192,11 +172,7 @@ export async function initializeSync(authUser) {
   if (draft && draft.revision === revision && draft.changes) {
     if (moduleReader) {
       const view = draft.module?.view;
-      if (
-        !view ||
-        !(await loadView(view, draft.module.options)) ||
-        revision !== draft.revision
-      ) {
+      if (!view || !(await loadView(view, draft.module.options)) || revision !== draft.revision) {
         drafts.archive(userId, draft);
         showCloudError("Rascunho de outra versão arquivado para revisão.");
         pollTimer = setInterval(refreshSync, 60000);
@@ -207,9 +183,7 @@ export async function initializeSync(authUser) {
     pending = true;
     mutationVersion += 1;
     persistStateLocally();
-    showCloudError(
-      "Há alterações locais ainda não enviadas. Salve para sincronizá-las.",
-    );
+    showCloudError("Há alterações locais ainda não enviadas. Salve para sincronizá-las.");
   } else if (draft) {
     try {
       drafts.archive(userId, draft);
@@ -229,15 +203,7 @@ export async function initializeSync(authUser) {
 }
 
 async function refreshSync() {
-  if (
-    !cloudReady ||
-    pending ||
-    saving ||
-    profileSaving ||
-    reading ||
-    refreshing ||
-    document.hidden
-  )
+  if (!cloudReady || pending || saving || profileSaving || reading || refreshing || document.hidden)
     return;
   const generation = sessionGeneration;
   const requestedRevision = revision;
@@ -366,8 +332,7 @@ export async function saveStateToCloudNow() {
           ? cached
             ? "Outra sessão alterou os dados. Seu rascunho foi preservado neste navegador. Recarregue para revisar antes de salvar."
             : "Outra sessão alterou os dados e o cache está cheio. Mantenha esta página aberta para revisar suas alterações."
-          : "Supabase não confirmou o salvamento. Mantenha esta página aberta. " +
-              error.message,
+          : "Supabase não confirmou o salvamento. Mantenha esta página aberta. " + error.message,
       );
       return false;
     }
@@ -384,8 +349,7 @@ export async function saveStateToCloudNow() {
 export async function saveProfiles(profiles) {
   const generation = sessionGeneration;
   const snapshot = structuredClone(profiles);
-  if (profileSaving)
-    throw new Error("Aguarde o salvamento dos acessos em andamento.");
+  if (profileSaving) throw new Error("Aguarde o salvamento dos acessos em andamento.");
   if (!(await saveStateToCloudNow())) return false;
   if (generation !== sessionGeneration || profileSaving) return false;
   profileSaving = true;
@@ -396,9 +360,7 @@ export async function saveProfiles(profiles) {
     });
     if (generation !== sessionGeneration) return false;
     const next =
-      response && typeof response === "object" && "revision" in response
-        ? response.revision
-        : response;
+      response && typeof response === "object" && "revision" in response ? response.revision : response;
     revision = next;
     if (pending) persistStateLocally();
     await refreshProfiles();
@@ -416,12 +378,7 @@ export function stopSync() {
   clearInterval(pollTimer);
   sessionGeneration += 1;
   moduleReader?.clear();
-  activeModule =
-    dashboardSummary =
-    customerPage =
-    financePage =
-    orderPage =
-      null;
+  activeModule = dashboardSummary = customerPage = financePage = orderPage = null;
   reading = false;
   requestNumber++;
   if (moduleReader) {

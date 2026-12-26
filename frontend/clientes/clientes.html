@@ -1,18 +1,10 @@
 <section class="view" id="clientes">
   <div class="customer-stack">
     <div class="config-tabs customer-tabs">
-      <button
-        class="config-tab active"
-        type="button"
-        data-client-tab-button="cadastro"
-      >
+      <button class="config-tab active" type="button" data-client-tab-button="cadastro">
         Cadastro e clientes
       </button>
-      <button
-        class="config-tab"
-        type="button"
-        data-client-tab-button="pagamentos"
-      >
+      <button class="config-tab" type="button" data-client-tab-button="pagamentos">
         Prazos e condição de pagamento
       </button>
     </div>
@@ -86,19 +78,11 @@
         <select name="customerPaymentTerm" id="customer-payment-term"></select>
       </label>
       <div class="form-actions">
-        <button class="primary-btn" id="customer-submit-btn" type="submit">
-          Salvar cliente
-        </button>
-        <button class="secondary-btn" id="cancel-edit-customer" type="button">
-          Cancelar edicao
-        </button>
+        <button class="primary-btn" id="customer-submit-btn" type="submit">Salvar cliente</button>
+        <button class="secondary-btn" id="cancel-edit-customer" type="button">Cancelar edicao</button>
       </div>
     </form>
-    <section
-      class="panel config-tab-panel"
-      data-client-tab-panel="pagamentos"
-      hidden
-    >
+    <section class="panel config-tab-panel" data-client-tab-panel="pagamentos" hidden>
       <div class="panel-head">
         <div>
           <h2>Prazos e condição de pagamento</h2>
@@ -114,10 +98,7 @@
             <span class="tag" id="client-payment-methods-count">0 formas</span>
           </div>
           <form class="inline-form" id="client-payment-method-form">
-            <input
-              id="client-payment-method-name"
-              placeholder="Ex.: Boleto, Pix, Cheque"
-            />
+            <input id="client-payment-method-name" placeholder="Ex.: Boleto, Pix, Cheque" />
             <button class="primary-btn" type="submit">Adicionar</button>
           </form>
           <table>
@@ -136,10 +117,7 @@
             <span class="tag" id="client-payment-terms-count">0 prazos</span>
           </div>
           <form class="inline-form" id="client-payment-term-form">
-            <input
-              id="client-payment-term-name"
-              placeholder="Ex.: 15, 21/28/35 ou 30/60"
-            />
+            <input id="client-payment-term-name" placeholder="Ex.: 15, 21/28/35 ou 30/60" />
             <button class="primary-btn" type="submit">Adicionar</button>
           </form>
           <table>
@@ -160,31 +138,20 @@
         <span class="tag" id="customers-count">0 clientes</span>
       </div>
       <div class="toolbar">
-        <input
-          id="customers-search"
-          placeholder="Cliente, fantasia, CPF ou CNPJ"
-        />
+        <input id="customers-search" placeholder="Cliente, fantasia, CPF ou CNPJ" />
         <input id="customers-city-filter" placeholder="Cidade" />
         <select id="customers-seller-filter"></select>
-        <button class="primary-btn" id="search-customers-btn" type="button">
-          Buscar
-        </button>
+        <button class="primary-btn" id="search-customers-btn" type="button">Buscar</button>
         <input
           id="customers-import-file"
           type="file"
           accept=".csv,.txt,.json,application/json,text/csv,text/plain"
           hidden
         />
-        <button class="secondary-btn" id="clear-customers-search" type="button">
-          Limpar busca
-        </button>
-        <button class="danger-btn" id="clear-customers-btn" type="button">
-          Apagar clientes
-        </button>
+        <button class="secondary-btn" id="clear-customers-search" type="button">Limpar busca</button>
+        <button class="danger-btn" id="clear-customers-btn" type="button">Apagar clientes</button>
       </div>
-      <p class="search-status" id="customers-search-status">
-        Digite um cliente e clique em buscar.
-      </p>
+      <p class="search-status" id="customers-search-status">Digite um cliente e clique em buscar.</p>
       <div class="order-actions" id="clientes-paginacao" hidden>
         <button type="button" id="clientes-anterior" class="secondary">Anterior</button>
         <span id="clientes-pagina" aria-live="polite"></span>

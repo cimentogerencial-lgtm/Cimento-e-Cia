@@ -23,10 +23,7 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-async function bootInterface(
-  t,
-  { seedRemote, onSave, onExternalFetch, limited = false } = {},
-) {
+async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited = false } = {}) {
   const errors = [];
   const root = path.resolve(__dirname, "../frontend");
   const virtualConsole = new VirtualConsole();
@@ -112,10 +109,7 @@ async function bootInterface(
           refresh_token: "fictitious",
           expires_in: 3600,
         });
-      if (
-        target.pathname === "/api/v1/modulo" &&
-        (!options?.method || options.method === "GET")
-      ) {
+      if (target.pathname === "/api/v1/modulo" && (!options?.method || options.method === "GET")) {
         return response({
           ok: true,
           data: {
@@ -146,10 +140,7 @@ async function bootInterface(
           meta: { apiVersion: "v1", requestId: "ui-load" },
         });
       }
-      assert.equal(
-        target.pathname,
-        "/api/v1/workspace/mutations",
-      );
+      assert.equal(target.pathname, "/api/v1/workspace/mutations");
       assert.equal(options?.method, "POST");
       const params = JSON.parse(options.body);
       assert.equal(params.expectedRevision, revision);
@@ -159,9 +150,7 @@ async function bootInterface(
         if (value?.upserts) {
           const property = key === "customers" ? "document" : "id";
           for (const item of value.upserts) {
-            const idx = remote[key].findIndex(
-              (row) => row[property] === item[property],
-            );
+            const idx = remote[key].findIndex((row) => row[property] === item[property]);
             if (idx < 0) remote[key].push(item);
             else remote[key][idx] = item;
           }
@@ -226,9 +215,7 @@ async function bootInterface(
   const login = window.document.querySelector("#login-form");
   login.elements.user.value = "teste@example.test";
   login.elements.password.value = "fictitious";
-  login.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  login.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => !window.document.body.classList.contains("login-active"));
   await until(() => !window.document.querySelector("main").inert);
   if (!limited) assert.equal(app.state.customers.length, 0);
@@ -279,11 +266,7 @@ test("resposta CNPJ atrasada não substitui seleção local, formulário reinici
       razao_social: "RESPOSTA ANTIGA",
     });
     await new Promise(setImmediate);
-    assert.deepEqual(
-      { search: search.value, name: name.value },
-      selected,
-      action,
-    );
+    assert.deepEqual({ search: search.value, name: name.value }, selected, action);
     assert.equal(
       app.state.customers.some((c) => c.document === "11222333000181"),
       false,
@@ -324,16 +307,10 @@ test("edição de cliente cadastrado invalida consulta CNPJ pendente no cadastro
 
 test("inicialização, navegação e emissão pela interface com rede simulada", async (t) => {
   const { app, window, remote, errors, getSaves } = await bootInterface(t);
-  for (const button of window.document.querySelectorAll(
-    ".nav-item[data-view]",
-  )) {
+  for (const button of window.document.querySelectorAll(".nav-item[data-view]")) {
     button.click();
     await until(() => !window.document.querySelector("main").inert);
-    assert.ok(
-      window.document
-        .querySelector(`#${button.dataset.view}`)
-        .classList.contains("active"),
-    );
+    assert.ok(window.document.querySelector(`#${button.dataset.view}`).classList.contains("active"));
   }
   window.document.querySelector('[data-view="pedidos"]').click();
   await until(() => !window.document.querySelector("main").inert);
@@ -350,9 +327,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
     payment: "Pix",
   }))
     sale.elements[name].value = value;
-  sale.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  sale.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => getSaves() === 1);
   assert.equal(remote.orders.length, 1);
   assert.equal(remote.orders[0].value, 20);
@@ -374,9 +349,7 @@ test("inicialização, navegação e emissão pela interface com rede simulada",
     payment: "Pix",
   }))
     sale.elements[name].value = value;
-  sale.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  sale.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => getSaves() === 2);
   assert.equal(remote.orders.length, 2);
   assert.equal(remote.orders.find((row) => row.directLoad)?.value, 1200);
@@ -408,9 +381,7 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
           invoice: "500",
           supplier: "Teste",
           distributionStarted: true,
-          allocations: [
-            { id: "ALOC-1", type: "order", orderId: "PVN-10", qty: 100 },
-          ],
+          allocations: [{ id: "ALOC-1", type: "order", orderId: "PVN-10", qty: 100 }],
         },
         {
           id: "ENT-B",
@@ -422,9 +393,7 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
           invoice: "500",
           supplier: "Teste",
           distributionStarted: true,
-          allocations: [
-            { id: "ALOC-2", type: "order", orderId: "PVN-10", qty: 50 },
-          ],
+          allocations: [{ id: "ALOC-2", type: "order", orderId: "PVN-10", qty: 50 }],
         },
       ];
       remote.orders = [
@@ -502,43 +471,26 @@ test("edição de preços de carga direta agrupada pela interface preserva parid
   window.document.querySelector('[data-view="pedidos"]').click();
   await until(() => !window.document.querySelector("main").inert);
   const formulario = await app.load("pedidos/formulario.js");
-  await (
-    await app.load("shared/sync.js")
-  ).refreshView("pedidos", { complete: true });
+  await (await app.load("shared/sync.js")).refreshView("pedidos", { complete: true });
   formulario.startEditOrder("PVN-10");
 
   const sale = window.document.querySelector("#sale-form");
   assert.equal(sale.elements.quantity.readOnly, true);
   assert.equal(sale.elements.price.readOnly, true);
-  assert.equal(
-    window.document.querySelector("#enable-load-distribution").hidden,
-    true,
-  );
-  assert.equal(
-    window.document.querySelector("#direct-load-items-panel").hidden,
-    false,
-  );
+  assert.equal(window.document.querySelector("#enable-load-distribution").hidden, true);
+  assert.equal(window.document.querySelector("#direct-load-items-panel").hidden, false);
 
-  const firstPrice = window.document.querySelector(
-    '[data-direct-edit-price="0"]',
-  );
-  const secondPrice = window.document.querySelector(
-    '[data-direct-edit-price="1"]',
-  );
+  const firstPrice = window.document.querySelector('[data-direct-edit-price="0"]');
+  const secondPrice = window.document.querySelector('[data-direct-edit-price="1"]');
   assert.ok(firstPrice && secondPrice);
   firstPrice.value = "35.50";
   secondPrice.value = "25.00";
   window.document
     .querySelector("#direct-load-items-table")
     .dispatchEvent(new window.Event("input", { bubbles: true }));
-  assert.match(
-    window.document.querySelector("#sale-total-preview").textContent,
-    /4\.800,00/,
-  );
+  assert.match(window.document.querySelector("#sale-total-preview").textContent, /4\.800,00/);
 
-  sale.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  sale.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   await until(() => getSaves() === 1);
 
   assert.equal(remote.orders[0].value, 4800);
@@ -582,13 +534,9 @@ test("duplo envio simultâneo no formulário de pedido bloqueia botão e evita d
   }))
     sale.elements[name].value = value;
 
-  sale.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  sale.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   assert.equal(submitButton.disabled, true);
-  sale.dispatchEvent(
-    new window.Event("submit", { bubbles: true, cancelable: true }),
-  );
+  sale.dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
 
   await new Promise(setImmediate);
   assert.equal(saveAttempts, 1);

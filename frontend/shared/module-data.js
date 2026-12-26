@@ -4,16 +4,14 @@ const cadastros =
   "salespeople sellerCities drivers paymentMethods paymentTerms paymentRules freightTypes freightRates";
 const estoque =
   "stock stockEntries stockLockDate manualStockSequence deletedManualStockEntryIds deletedProductKeys deletedStockMovementKeys movements";
-const vendas =
-  "orders receivables customers deletedCustomerKeys deletedOrders reusableOrderIds";
+const vendas = "orders receivables customers deletedCustomerKeys deletedOrders reusableOrderIds";
 const domains = {
   dashboard: "dashboard",
   clientes: cadastros + " customers deletedCustomerKeys",
   financeiro: "financialAccounts financePage paymentMethods salespeople",
   logistica: "drivers orders " + estoque,
   relatorios: "orders stock salespeople customers sellerCities freightRates",
-  fretes:
-    "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
+  fretes: "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
   notas: "notes orders drivers " + estoque,
   produtos: "orders " + estoque,
   estoque: estoque + " " + vendas + " notes " + cadastros,
@@ -31,8 +29,7 @@ export function readPage(keys = [], options = {}) {
   const params = new URLSearchParams();
   for (const key of keys) params.append("key", key);
   for (const field of ["limit", "offset", "day", "search"]) {
-    if (options[field] !== undefined && options[field] !== "")
-      params.set(field, String(options[field]));
+    if (options[field] !== undefined && options[field] !== "") params.set(field, String(options[field]));
   }
   const query = params.toString();
   return apiRequest("/v1/modulo" + (query ? "?" + query : ""), {
@@ -64,28 +61,19 @@ export function createModuleReader(fetchPage = readPage) {
         "orderPage",
       );
     }
-    if (view === "clientes" && options.complete)
-      keys.push("orders", "receivables");
-    const compact =
-      view === "clientes" && !options.complete && !options.allCustomers;
+    if (view === "clientes" && options.complete) keys.push("orders", "receivables");
+    const compact = view === "clientes" && !options.complete && !options.allCustomers;
     const first = await fetchPage([], {});
     if (!current()) return null;
     const data = { ...first.state };
     // Edições de pedidos e entradas também podem alterar o saldo projetado.
     const versionOf = (key) =>
-      key === "stock"
-        ? first.revision
-        : (first.versions?.[key] ?? first.revision);
+      key === "stock" ? first.revision : (first.versions?.[key] ?? first.revision);
     const missing = [];
     for (const key of keys) {
       const cached = cache.get(key);
       const version = versionOf(key);
-      if (
-        cached &&
-        cached.version === version &&
-        !compact &&
-        key !== "dashboard"
-      ) {
+      if (cached && cached.version === version && !compact && key !== "dashboard") {
         data[key] = cached.rows;
       } else missing.push(key);
     }
@@ -108,9 +96,7 @@ export function createModuleReader(fetchPage = readPage) {
       });
       if (!current()) return;
       if (result.revision !== first.revision)
-        throw new Error(
-          "A base mudou durante a leitura. Abra a tela novamente.",
-        );
+        throw new Error("A base mudou durante a leitura. Abra a tela novamente.");
       if (result.orderPage) orderPage = result.orderPage;
       if (result.dashboard) panel = result.dashboard;
       if (result.finance) finance = result.finance;
@@ -127,11 +113,7 @@ export function createModuleReader(fetchPage = readPage) {
       await batch(["orderPage"], options.offset || 0);
       if (!current()) return null;
     }
-    if (missing.length)
-      await batch(
-        missing,
-        compact || view === "financeiro" ? options.offset || 0 : 0,
-      );
+    if (missing.length) await batch(missing, compact || view === "financeiro" ? options.offset || 0 : 0);
     if (!current()) return null;
     if (!compact && !panel && view !== "financeiro") {
       for (const key of missing)

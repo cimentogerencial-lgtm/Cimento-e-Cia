@@ -66,17 +66,11 @@ export function orderStockDate(order) {
 export function customerFromOrder(order) {
   const cleanDoc = cleanDocument(order.customerDoc || order.document || "");
   if (cleanDoc) {
-    const byDocument = state.customers.find(
-      (customer) => cleanDocument(customer.document) === cleanDoc,
-    );
+    const byDocument = state.customers.find((customer) => cleanDocument(customer.document) === cleanDoc);
     if (byDocument) return byDocument;
   }
   const orderName = normalizeSearch(order.customer || "");
-  return (
-    state.customers.find(
-      (customer) => normalizeSearch(customer.name || "") === orderName,
-    ) || null
-  );
+  return state.customers.find((customer) => normalizeSearch(customer.name || "") === orderName) || null;
 }
 
 export function cityFromOrder(order) {
@@ -84,9 +78,7 @@ export function cityFromOrder(order) {
   const customerCity = customer ? customerCityText(customer) : "";
   if (customerCity) return customerCity;
   const city = destinationCity(customer, order.address || "");
-  return city && city !== "-"
-    ? city.replace(/\s*\/\s*[A-Z]{2}$/i, "")
-    : "NAO INFORMADO";
+  return city && city !== "-" ? city.replace(/\s*\/\s*[A-Z]{2}$/i, "") : "NAO INFORMADO";
 }
 
 export function nextOrderId(prefix = "PV", minimum = 0) {
@@ -102,10 +94,7 @@ export function nextOrderId(prefix = "PV", minimum = 0) {
     )
     .filter((id) => !usedOrderIds.includes(id))
     .filter((id) => !deletedOrderIds.includes(id))
-    .sort(
-      (a, b) =>
-        Number(String(a).split("-").pop()) - Number(String(b).split("-").pop()),
-    )[0];
+    .sort((a, b) => Number(String(a).split("-").pop()) - Number(String(b).split("-").pop()))[0];
   if (reusableId) return reusableId;
   const orderIdsForSequence = [...usedOrderIds, ...deletedOrderIds];
   const maxNumber = orderIdsForSequence.reduce((max, orderId) => {

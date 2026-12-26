@@ -18,18 +18,12 @@ test("saldos calculados em lote coincidem com o razão por produto e local", asy
       );
   indexed.syncStockBalances();
   for (const product of app.state.stock)
-    assert.equal(
-      product.qty,
-      product.locations.Divinopolis + product.locations.Arcos,
-    );
+    assert.equal(product.qty, product.locations.Divinopolis + product.locations.Arcos);
 });
 
 test("um lançamento que corresponde por ID e nome só conta uma vez e nomes equivalentes preservam o critério legado", async () => {
   const app = await loadApplication();
-  app.state.stock.push(
-    { id: "A", product: "Cimento - Divinopolis" },
-    { id: "B", product: "Cimento" },
-  );
+  app.state.stock.push({ id: "A", product: "Cimento - Divinopolis" }, { id: "B", product: "Cimento" });
   app.state.stockEntries.push(
     {
       productId: "A",

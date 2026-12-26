@@ -13,9 +13,7 @@ export function createDraftStore(storage, tabStorage, writerId) {
       }
       if (previousKey === "cleared") return null;
       // Compatibilidade com rascunhos anteriores à separação por página.
-      return JSON.parse(
-        storage.getItem(previousKey || prefix(userId)) || "null",
-      );
+      return JSON.parse(storage.getItem(previousKey || prefix(userId)) || "null");
     },
     write(userId, draft) {
       const key = ownedKey(userId);
@@ -36,10 +34,7 @@ export function createDraftStore(storage, tabStorage, writerId) {
       }
     },
     archive(userId, draft) {
-      storage.setItem(
-        `${ownedKey(userId)}:review:${Date.now()}`,
-        JSON.stringify(draft),
-      );
+      storage.setItem(`${ownedKey(userId)}:review:${Date.now()}`, JSON.stringify(draft));
       this.clear(userId);
       try {
         tabStorage.setItem(pointerKey(userId), "cleared");

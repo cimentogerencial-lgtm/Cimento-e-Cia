@@ -1,8 +1,5 @@
 import { saleForm } from "./workflow.js";
-import {
-  beginEntryDistribution,
-  updateInvoiceDistributionStatus,
-} from "../estoque/alocacoes.js";
+import { beginEntryDistribution, updateInvoiceDistributionStatus } from "../estoque/alocacoes.js";
 import {
   entryAllocations,
   entryRemainingQuantity,
@@ -56,9 +53,7 @@ export function directLoadStockDestination() {
   );
   if (!hasDirectLoad || !distributionActive) return "";
   if (saleCustomerHasDestination()) return "";
-  const location = normalizeLocation(
-    qs("#sale-stock-location")?.value || "Divinopolis",
-  );
+  const location = normalizeLocation(qs("#sale-stock-location")?.value || "Divinopolis");
   return stockLocations.includes(location) ? location : "Divinopolis";
 }
 
@@ -105,18 +100,9 @@ export function renderDirectLoadDistributionLedger(entries = []) {
       });
     });
   });
-  const totalQty = validEntries.reduce(
-    (sum, entry) => sum + Number(entry.quantity || 0),
-    0,
-  );
-  const allocatedQty = validEntries.reduce(
-    (sum, entry) => sum + entryAllocatedQuantity(entry),
-    0,
-  );
-  const remainingQty = validEntries.reduce(
-    (sum, entry) => sum + entryRemainingQuantity(entry),
-    0,
-  );
+  const totalQty = validEntries.reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
+  const allocatedQty = validEntries.reduce((sum, entry) => sum + entryAllocatedQuantity(entry), 0);
+  const remainingQty = validEntries.reduce((sum, entry) => sum + entryRemainingQuantity(entry), 0);
   const productSummaryHtml = validEntries
     .map(
       (entry) => `
@@ -191,8 +177,7 @@ export function updateDirectLoadDestinationMode() {
     saleForm.distributionDraft.enabled ||
     currentDirectLoadEntries().some((entry) => entry.distributionStarted),
   );
-  const stockLocation =
-    hasDirectLoad && distributionActive ? directLoadStockDestination() : "";
+  const stockLocation = hasDirectLoad && distributionActive ? directLoadStockDestination() : "";
   const isStock = Boolean(stockLocation);
   const customerSection = qs(".sale-customer-section");
   if (customerSection) customerSection.hidden = isStock && !distributionActive;
@@ -233,26 +218,18 @@ export function updateDirectLoadDestinationMode() {
   }
   const submit = qs("#sale-submit-btn");
   if (submit && hasDirectLoad && !saleForm.editingOrderId) {
-    submit.textContent = distributionActive
-      ? "Salvar parte"
-      : "Salvar pedido vinculado";
+    submit.textContent = distributionActive ? "Salvar parte" : "Salvar pedido vinculado";
   }
 }
 
 export function sendDirectLoadQuantityToStock(stockLocation, qty) {
   const sourceEntry = saleForm.distributionDraft.entryId
-    ? state.stockEntries.find(
-        (entry) => entry.id === saleForm.distributionDraft.entryId,
-      )
+    ? state.stockEntries.find((entry) => entry.id === saleForm.distributionDraft.entryId)
     : null;
   const sourceEntryGroup = saleForm.distributionDraft.entryIds
     .map((entryId) => state.stockEntries.find((entry) => entry.id === entryId))
     .filter(Boolean);
-  const entries = sourceEntryGroup.length
-    ? sourceEntryGroup
-    : sourceEntry
-      ? [sourceEntry]
-      : [];
+  const entries = sourceEntryGroup.length ? sourceEntryGroup : sourceEntry ? [sourceEntry] : [];
   if (!entries.length) {
     showToast("Nota vinculada nao encontrada.");
     return false;
@@ -263,16 +240,10 @@ export function sendDirectLoadQuantityToStock(stockLocation, qty) {
     );
     return false;
   }
-  const groupedRows =
-    sourceEntryGroup.length > 1 ? directLoadGroupedRows() : [];
+  const groupedRows = sourceEntryGroup.length > 1 ? directLoadGroupedRows() : [];
   const allocationItems =
-    sourceEntryGroup.length > 1
-      ? groupedRows.filter((item) => item.qty > 0.009)
-      : [];
-  const totalAvailable = entries.reduce(
-    (sum, entry) => sum + entryRemainingQuantity(entry),
-    0,
-  );
+    sourceEntryGroup.length > 1 ? groupedRows.filter((item) => item.qty > 0.009) : [];
+  const totalAvailable = entries.reduce((sum, entry) => sum + entryRemainingQuantity(entry), 0);
   if (!qty || qty <= 0) {
     showToast("Informe uma quantidade maior que zero.");
     return false;
@@ -291,9 +262,7 @@ export function sendDirectLoadQuantityToStock(stockLocation, qty) {
     return false;
   }
   if (!sourceEntryGroup.length && qty > totalAvailable + 0.009) {
-    showToast(
-      `Quantidade maior que o saldo disponivel da nota: ${formatQty(totalAvailable)}.`,
-    );
+    showToast(`Quantidade maior que o saldo disponivel da nota: ${formatQty(totalAvailable)}.`);
     return false;
   }
   const allocations = allocationItems.length
@@ -322,9 +291,7 @@ export function sendDirectLoadQuantityToStock(stockLocation, qty) {
     if (!item.entry || item.qty <= 0.009) return;
     beginEntryDistribution(item.entry);
     const allocationId = `ALOC-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`;
-    let product =
-      findStockProductForEntry(item.entry) ||
-      findStockProductByName(item.entry.product);
+    let product = findStockProductForEntry(item.entry) || findStockProductByName(item.entry.product);
     if (!product)
       product = ensureStockProduct(
         item.entry.product,
@@ -365,27 +332,17 @@ export function sendDirectLoadQuantityToStock(stockLocation, qty) {
   renderAll();
   if (remainingIds.length > 1) {
     createDirectOrderFromEntryGroup(remainingIds.join(","));
-    showToast(
-      `Quantidade enviada para ${stockLocation}. Continue distribuindo o saldo restante.`,
-    );
+    showToast(`Quantidade enviada para ${stockLocation}. Continue distribuindo o saldo restante.`);
   } else if (remainingIds.length === 1) {
     createDirectOrderFromEntry(remainingIds[0]);
-    showToast(
-      `Quantidade enviada para ${stockLocation}. Continue distribuindo o saldo restante.`,
-    );
+    showToast(`Quantidade enviada para ${stockLocation}. Continue distribuindo o saldo restante.`);
   } else {
-    showToast(
-      `Quantidade enviada para o estoque de ${stockLocation}. Distribuicao concluida.`,
-    );
+    showToast(`Quantidade enviada para o estoque de ${stockLocation}. Distribuicao concluida.`);
   }
   return true;
 }
 
-export function showDirectLoadInfo(
-  invoice = "",
-  factoryOrder = "",
-  entry = null,
-) {
+export function showDirectLoadInfo(invoice = "", factoryOrder = "", entry = null) {
   const panel = qs("#direct-load-info");
   if (!panel) return;
   const hasDirectLoad = Boolean(invoice || factoryOrder);
@@ -397,19 +354,13 @@ export function showDirectLoadInfo(
   const distributionStatus = qs("#direct-load-distribution-status");
   const directEntries = currentDirectLoadEntries(entry);
   const distributionActive = Boolean(
-    saleForm.distributionDraft.enabled ||
-    directEntries.some((item) => item.distributionStarted),
+    saleForm.distributionDraft.enabled || directEntries.some((item) => item.distributionStarted),
   );
-  const totalRemaining = directEntries.reduce(
-    (sum, item) => sum + entryRemainingQuantity(item),
-    0,
-  );
+  const totalRemaining = directEntries.reduce((sum, item) => sum + entryRemainingQuantity(item), 0);
   if (distributionButton) {
     distributionButton.hidden = !hasDirectLoad;
     distributionButton.disabled = distributionActive;
-    distributionButton.textContent = distributionActive
-      ? "Distribuicao ativada"
-      : "Distribuir carga";
+    distributionButton.textContent = distributionActive ? "Distribuicao ativada" : "Distribuir carga";
   }
   if (distributionStatus) {
     distributionStatus.textContent = distributionActive
@@ -424,9 +375,7 @@ export function renderDirectLoadItems(entries = []) {
   const panel = qs("#direct-load-items-panel");
   const table = qs("#direct-load-items-table");
   if (!panel || !table) return;
-  const items = entries.filter(
-    (entry) => entry && entryRemainingQuantity(entry) > 0.009,
-  );
+  const items = entries.filter((entry) => entry && entryRemainingQuantity(entry) > 0.009);
   panel.hidden = items.length <= 1;
   if (items.length <= 1) {
     table.innerHTML = "";
@@ -436,8 +385,7 @@ export function renderDirectLoadItems(entries = []) {
     .map((entry) => {
       const qty = entryRemainingQuantity(entry);
       const distributionActive = Boolean(
-        saleForm.distributionDraft.enabled ||
-        items.some((item) => item.distributionStarted),
+        saleForm.distributionDraft.enabled || items.some((item) => item.distributionStarted),
       );
       const defaultQty = distributionActive ? 0 : qty;
       return `
@@ -462,9 +410,7 @@ export function directLoadGroupedRows() {
     .filter((entry) => entry && entryRemainingQuantity(entry) > 0.009)
     .map((entry) => {
       const remaining = entryRemainingQuantity(entry);
-      const qtyInput = qs(
-        `[data-direct-item-qty-input="${CSS.escape(entry.id)}"]`,
-      );
+      const qtyInput = qs(`[data-direct-item-qty-input="${CSS.escape(entry.id)}"]`);
       const input = qs(`[data-direct-item-price="${CSS.escape(entry.id)}"]`);
       const qty = Number(qtyInput?.value || 0);
       const price = Number(input?.value || 0);
@@ -524,9 +470,7 @@ export function createDirectOrderFromEntry(entryId) {
   qs("#sale-product").value = product.id;
   setSaleProductLocked(true);
   qs("#sale-form").scrollIntoView({ behavior: "smooth", block: "start" });
-  showToast(
-    `Pedido aberto como carga direta. Saldo disponivel: ${formatQty(remaining)}.`,
-  );
+  showToast(`Pedido aberto como carga direta. Saldo disponivel: ${formatQty(remaining)}.`);
 }
 
 export function createDirectOrderFromEntryGroup(entryIdsValue) {
@@ -551,17 +495,12 @@ export function createDirectOrderFromEntryGroup(entryIdsValue) {
     entry.productId = product.id;
   });
   const firstProduct = findStockProductForEntry(firstEntry);
-  const totalRemaining = entries.reduce(
-    (sum, entry) => sum + entryRemainingQuantity(entry),
-    0,
-  );
+  const totalRemaining = entries.reduce((sum, entry) => sum + entryRemainingQuantity(entry), 0);
 
   saleForm.resetSaleForm();
   saleForm.distributionDraft.entryId = firstEntry.id;
   saleForm.distributionDraft.entryIds = entries.map((entry) => entry.id);
-  saleForm.distributionDraft.enabled = entries.some(
-    (entry) => entry.distributionStarted,
-  );
+  saleForm.distributionDraft.enabled = entries.some((entry) => entry.distributionStarted);
   saleForm.setSaleExtraItemsVisible(false);
   qs('[data-view="pedidos"]').click();
   qs("#sale-product").value = firstProduct.id;
@@ -572,15 +511,10 @@ export function createDirectOrderFromEntryGroup(entryIdsValue) {
   qs('[name="quantity"]').value = totalRemaining;
   qs('[name="quantity"]').max = totalRemaining;
   qs('[name="price"]').value = "0.00";
-  qs("#sale-form-title").textContent =
-    `Novo pedido unico pela NF-e ${firstEntry.invoice}`;
+  qs("#sale-form-title").textContent = `Novo pedido unico pela NF-e ${firstEntry.invoice}`;
   qs("#sale-edit-tag").textContent = "Vinculado a nota";
   qs("#sale-submit-btn").textContent = "Salvar pedido unico";
-  showDirectLoadInfo(
-    firstEntry.invoice || "",
-    firstEntry.factoryOrder || "",
-    firstEntry,
-  );
+  showDirectLoadInfo(firstEntry.invoice || "", firstEntry.factoryOrder || "", firstEntry);
   renderDirectLoadItems(entries);
   saleForm.updateDirectLoadItemTotals();
   saleForm.renderSaleProductOptions();

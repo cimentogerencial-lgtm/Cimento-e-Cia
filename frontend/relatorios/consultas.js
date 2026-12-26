@@ -2,16 +2,12 @@ import { orderItems, cityFromOrder } from "../pedidos/regras.js";
 import { normalizeSearch } from "../shared/format.js";
 import { freightRateFor } from "../fretes/regras.js";
 
-export function projectReportOrders(
-  orders,
-  { product = "", start = "", end = "" } = {},
-) {
+export function projectReportOrders(orders, { product = "", start = "", end = "" } = {}) {
   const key = normalizeSearch(product);
   return orders
     .filter(
       (order) =>
-        (!start || String(order.date || "") >= start) &&
-        (!end || String(order.date || "") <= end),
+        (!start || String(order.date || "") >= start) && (!end || String(order.date || "") <= end),
     )
     .map((order) => {
       const reportItems = orderItems(order).filter(
@@ -26,11 +22,7 @@ export function projectReportOrders(
           : Number(order.qty || 0),
         reportValue: key
           ? reportItems.reduce(
-              (sum, item) =>
-                sum +
-                Number(
-                  item.value || Number(item.qty || 0) * Number(item.price || 0),
-                ),
+              (sum, item) => sum + Number(item.value || Number(item.qty || 0) * Number(item.price || 0)),
               0,
             )
           : Number(order.value || 0),
@@ -39,15 +31,9 @@ export function projectReportOrders(
     .filter(Boolean);
 }
 
-export function weightedAverageRows(
-  orders,
-  { city = "", products = "", start = "", end = "" } = {},
-) {
+export function weightedAverageRows(orders, { city = "", products = "", start = "", end = "" } = {}) {
   const cityKey = normalizeSearch(city);
-  const productKeys = String(products)
-    .split(/[;,]/)
-    .map(normalizeSearch)
-    .filter(Boolean);
+  const productKeys = String(products).split(/[;,]/).map(normalizeSearch).filter(Boolean);
   return orders
     .filter((order) => order.pickupOrder !== true)
     .flatMap((order) => {
@@ -75,8 +61,7 @@ export function weightedAverageRows(
         (!start || row.date >= start) &&
         (!end || row.date <= end) &&
         (!cityKey || normalizeSearch(row.city).includes(cityKey)) &&
-        (!productKeys.length ||
-          productKeys.includes(normalizeSearch(row.product))),
+        (!productKeys.length || productKeys.includes(normalizeSearch(row.product))),
     );
 }
 
@@ -99,8 +84,6 @@ export function weightedAverageSummaryRows(rows) {
   return [...groups.values()]
     .map((row) => ({ ...row, average: row.qty ? row.total / row.qty : 0 }))
     .sort(
-      (a, b) =>
-        a.city.localeCompare(b.city, "pt-BR") ||
-        a.product.localeCompare(b.product, "pt-BR"),
+      (a, b) => a.city.localeCompare(b.city, "pt-BR") || a.product.localeCompare(b.product, "pt-BR"),
     );
 }

@@ -3,8 +3,7 @@ const { readFileSync } = require("node:fs");
 const { basename } = require("node:path");
 const { jwtRole } = require("../supabase/functions/_shared/security.mjs");
 
-const textFile =
-  /\.(?:[cm]?js|ts|json|md|html|css|ya?ml|toml|sql|env|pem|key)$|(?:^|\/)\.env(?:\.|$)/i;
+const textFile = /\.(?:[cm]?js|ts|json|md|html|css|ya?ml|toml|sql|env|pem|key)$|(?:^|\/)\.env(?:\.|$)/i;
 const placeholder =
   /^(?:fictitious|fict[ií]ci[oa]|test|teste|password|\.{3})$|substitua|placeholder|your[-_]|example\.test/i;
 
@@ -14,41 +13,25 @@ function scanText(source) {
     ["secret-api-key", /\bsb_secret_[A-Za-z0-9_-]{16,}\b/g],
     ["private-key", /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/g],
     ["github-token", /\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}\b/g],
-    [
-      "database-password",
-      /postgres(?:ql)?:\/\/[^\s'"`:@]+:([^\s'"`@]+)@[^\s'"`]+/gi,
-    ],
+    ["database-password", /postgres(?:ql)?:\/\/[^\s'"`:@]+:([^\s'"`@]+)@[^\s'"`]+/gi],
     [
       "literal-password",
       /\b(?:password|senha|pass|pwd|PGPASSWORD)["']?\s*[:=]\s*["'`]([^"'`\r\n]+)["'`]/gi,
     ],
   ];
-  const add = (rule, index) =>
-    findings.push({ rule, line: source.slice(0, index).split("\n").length });
+  const add = (rule, index) => findings.push({ rule, line: source.slice(0, index).split("\n").length });
   for (const [rule, expression] of rules) {
     for (const match of source.matchAll(expression)) {
-      if (
-        ["database-password", "literal-password"].includes(rule) &&
-        placeholder.test(match[1])
-      )
+      if (["database-password", "literal-password"].includes(rule) && placeholder.test(match[1]))
         continue;
-      if (
-        ["database-password", "literal-password"].includes(rule) &&
-        match[1].includes("${")
-      )
-        continue;
+      if (["database-password", "literal-password"].includes(rule) && match[1].includes("${")) continue;
       add(rule, match.index);
     }
   }
-  for (const match of source.matchAll(
-    /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g,
-  )) {
-    if (jwtRole(match[0]) === "service_role")
-      add("service-role-jwt", match.index);
+  for (const match of source.matchAll(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/g)) {
+    if (jwtRole(match[0]) === "service_role") add("service-role-jwt", match.index);
   }
-  return findings.sort(
-    (a, b) => a.line - b.line || a.rule.localeCompare(b.rule),
-  );
+  return findings.sort((a, b) => a.line - b.line || a.rule.localeCompare(b.rule));
 }
 
 function git(root, args) {
@@ -63,9 +46,7 @@ function git(root, args) {
 function scanRepository(root = process.cwd(), { history = false } = {}) {
   const paths = [
     ...new Set(
-      git(root, ["ls-files", "-c", "-o", "--exclude-standard", "-z"])
-        .split("\0")
-        .filter(Boolean),
+      git(root, ["ls-files", "-c", "-o", "--exclude-standard", "-z"]).split("\0").filter(Boolean),
     ),
   ];
   const findings = [];
@@ -91,9 +72,7 @@ function scanRepository(root = process.cwd(), { history = false } = {}) {
   const historical = [];
   let blobs = 0;
   if (history) {
-    const objects = git(root, ["rev-list", "--objects", "--all"])
-      .trim()
-      .split("\n");
+    const objects = git(root, ["rev-list", "--objects", "--all"]).trim().split("\n");
     for (const object of objects) {
       const split = object.indexOf(" ");
       if (split < 0) continue;
@@ -103,8 +82,7 @@ function scanRepository(root = process.cwd(), { history = false } = {}) {
       const source = git(root, ["cat-file", "blob", id]);
       blobs++;
       const hits = scanText(source);
-      if (hits.length)
-        historical.push({ file, object: id.slice(0, 12), findings: hits });
+      if (hits.length) historical.push({ file, object: id.slice(0, 12), findings: hits });
     }
   }
   // O relatório contém somente arquivo, localização e tipo; nunca os valores encontrados.

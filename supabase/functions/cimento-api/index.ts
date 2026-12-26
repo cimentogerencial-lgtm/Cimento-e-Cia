@@ -9,8 +9,7 @@ app.use(
   createApiRouter(express, {
     SUPABASE_URL: Deno.env.get("SUPABASE_URL"),
     SUPABASE_PUBLISHABLE_KEY:
-      Deno.env.get("SUPABASE_PUBLISHABLE_KEY") ||
-      Deno.env.get("SUPABASE_ANON_KEY"),
+      Deno.env.get("SUPABASE_PUBLISHABLE_KEY") || Deno.env.get("SUPABASE_ANON_KEY"),
     ALLOWED_ORIGIN: Deno.env.get("ALLOWED_ORIGIN") || "*",
   }),
 );

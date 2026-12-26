@@ -1,8 +1,5 @@
 const { Client } = require("pg");
-const {
-  loadServerEnvironment,
-  safeErrorMessage,
-} = require("./lib/environment.cjs");
+const { loadServerEnvironment, safeErrorMessage } = require("./lib/environment.cjs");
 
 const { readFileSync } = require("node:fs");
 const { join } = require("node:path");
@@ -61,24 +58,18 @@ function buildClientConfig(env = process.env) {
 }
 
 async function runRelationalMigration(client, { mode, raw }) {
-  if (!["aplicar", "simular", "verificar"].includes(mode))
-    throw new Error("Modo inválido");
+  if (!["aplicar", "simular", "verificar"].includes(mode)) throw new Error("Modo inválido");
   const digest = createHash("sha256").update(raw).digest("hex");
   await client.query("begin");
   try {
     const result =
       mode === "verificar"
-        ? await client.query(
-            "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
-            [raw],
-          )
-        : await client.query(
-            "select cimento_core.importar_firestore($1,$2) as report",
-            [raw, digest],
-          );
+        ? await client.query("select cimento_core.validar_integridade_migracao($1::jsonb) as report", [
+            raw,
+          ])
+        : await client.query("select cimento_core.importar_firestore($1,$2) as report", [raw, digest]);
     const report = result.rows[0].report;
-    if (mode === "aplicar" && report.integridade_ok !== true)
-      throw new Error("Carga recusada");
+    if (mode === "aplicar" && report.integridade_ok !== true) throw new Error("Carga recusada");
     await client.query(mode === "aplicar" ? "commit" : "rollback");
     return { modo: mode, revertido: mode !== "aplicar", ...report };
   } catch (error) {

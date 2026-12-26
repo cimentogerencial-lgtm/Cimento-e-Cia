@@ -6,19 +6,10 @@ import {
   reverseStockEntryToAvailable,
 } from "./distribuicao.js";
 import { renderStockLedger, reverseStockTransfer } from "./movimentacoes.js";
-import {
-  applyLastPrice,
-  renderSaleProductOptions,
-} from "../pedidos/formulario.js";
+import { applyLastPrice, renderSaleProductOptions } from "../pedidos/formulario.js";
 import { qs, showToast } from "../shared/dom.js";
 import { saveState, saveStateToCloudNow } from "../shared/sync.js";
-import {
-  escapeAttr,
-  escapeHtml,
-  formatDateBR,
-  formatQty,
-  today,
-} from "../shared/format.js";
+import { escapeAttr, escapeHtml, formatDateBR, formatQty, today } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
 export function renderStockLockSettings() {
@@ -68,8 +59,7 @@ export function renderStock() {
     const matchesTerm = [item.product, item.factory, item.batch].some((field) =>
       field.toLowerCase().includes(term),
     );
-    const matchesLocation =
-      !locationFilter || Number(balance[locationFilter] || 0) > 0;
+    const matchesLocation = !locationFilter || Number(balance[locationFilter] || 0) > 0;
     return matchesTerm && matchesLocation;
   });
 
@@ -94,9 +84,7 @@ export function renderStock() {
   stockBody.innerHTML = rows
     .map((item) => {
       const balance = balances.get(item);
-      const selectedQty = locationFilter
-        ? Number(balance[locationFilter] || 0)
-        : balance.total;
+      const selectedQty = locationFilter ? Number(balance[locationFilter] || 0) : balance.total;
       if (locationFilter) {
         return `
         <tr>
@@ -137,13 +125,9 @@ export function bindStockEvents() {
   qs("#save-stock-lock-btn")?.addEventListener("click", saveStockLockDate);
   qs("#clear-stock-lock-btn")?.addEventListener("click", clearStockLockDate);
   qs("#stock-location-filter").addEventListener("change", renderStock);
-  ["#stock-ledger-start-date-filter", "#stock-ledger-end-date-filter"].forEach(
-    (selector) => {
-      qs(selector).addEventListener("input", () =>
-        renderStockLedger(stockView.selectedProductId),
-      );
-    },
-  );
+  ["#stock-ledger-start-date-filter", "#stock-ledger-end-date-filter"].forEach((selector) => {
+    qs(selector).addEventListener("input", () => renderStockLedger(stockView.selectedProductId));
+  });
   qs("#clear-stock-ledger-filter").addEventListener("click", () => {
     qs("#stock-ledger-start-date-filter").value = today;
     qs("#stock-ledger-end-date-filter").value = today;
@@ -194,8 +178,7 @@ export function bindStockEvents() {
       reverseStockEntryToAvailable(button.dataset.stockLedgerEntryReversal);
       return;
     }
-    const [entryId, allocationId] =
-      button.dataset.stockLedgerReversal.split(":");
+    const [entryId, allocationId] = button.dataset.stockLedgerReversal.split(":");
     reverseStockEntryAllocation(entryId, allocationId);
   });
 }

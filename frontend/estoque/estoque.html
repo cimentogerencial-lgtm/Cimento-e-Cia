@@ -1,24 +1,14 @@
 <section class="view" id="estoque">
   <div class="toolbar">
-    <input
-      id="stock-search"
-      type="search"
-      placeholder="Buscar por produto, fabrica ou lote"
-    />
+    <input id="stock-search" type="search" placeholder="Buscar por produto, fabrica ou lote" />
     <select id="stock-location-filter">
       <option value="">Todas as unidades</option>
       <option value="Divinopolis">Divinopolis</option>
       <option value="Arcos">Arcos</option>
     </select>
-    <button class="primary-btn" id="adjust-stock-btn" type="button">
-      Transferencia
-    </button>
+    <button class="primary-btn" id="adjust-stock-btn" type="button">Transferencia</button>
   </div>
-  <section
-    class="panel stock-adjustment-panel"
-    id="stock-adjustment-panel"
-    hidden
-  >
+  <section class="panel stock-adjustment-panel" id="stock-adjustment-panel" hidden>
     <div class="panel-head">
       <h2>Transferencia entre unidades</h2>
       <span class="tag">Arcos / Divinopolis</span>
@@ -48,30 +38,15 @@
       </label>
       <label
         >Quantidade
-        <input
-          id="adjust-stock-quantity"
-          type="number"
-          min="1"
-          value="1"
-          required
-        />
+        <input id="adjust-stock-quantity" type="number" min="1" value="1" required />
       </label>
       <label
         >Motivo
-        <input
-          id="adjust-stock-reason"
-          placeholder="Ex.: Transferencia para entrega"
-        />
+        <input id="adjust-stock-reason" placeholder="Ex.: Transferencia para entrega" />
       </label>
       <div class="form-actions">
         <button class="primary-btn" type="submit">Salvar transferencia</button>
-        <button
-          class="secondary-btn"
-          id="cancel-stock-adjustment"
-          type="button"
-        >
-          Cancelar
-        </button>
+        <button class="secondary-btn" id="cancel-stock-adjustment" type="button">Cancelar</button>
       </div>
     </form>
   </section>
@@ -105,13 +80,7 @@
         >Até
         <input id="stock-ledger-end-date-filter" type="date" />
       </label>
-      <button
-        class="secondary-btn"
-        id="clear-stock-ledger-filter"
-        type="button"
-      >
-        Limpar
-      </button>
+      <button class="secondary-btn" id="clear-stock-ledger-filter" type="button">Limpar</button>
     </div>
     <table>
       <thead>
@@ -148,10 +117,7 @@
       </label>
       <label
         >Pedido fabrica
-        <input
-          id="stock-entry-order-filter"
-          placeholder="Numero OVs ou pedido"
-        />
+        <input id="stock-entry-order-filter" placeholder="Numero OVs ou pedido" />
       </label>
       <label
         >Destino / vinculo
@@ -166,14 +132,9 @@
       </label>
       <label
         >Busca geral
-        <input
-          id="stock-entry-general-filter"
-          placeholder="Produto, fornecedor, NF ou pedido"
-        />
+        <input id="stock-entry-general-filter" placeholder="Produto, fornecedor, NF ou pedido" />
       </label>
-      <button class="secondary-btn" id="clear-stock-entry-filter" type="button">
-        Limpar
-      </button>
+      <button class="secondary-btn" id="clear-stock-entry-filter" type="button">Limpar</button>
     </div>
     <table>
       <thead>

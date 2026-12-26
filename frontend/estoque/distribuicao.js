@@ -1,7 +1,4 @@
-import {
-  createDirectOrderFromEntry,
-  createDirectOrderFromEntryGroup,
-} from "../pedidos/carga-direta.js";
+import { createDirectOrderFromEntry, createDirectOrderFromEntryGroup } from "../pedidos/carga-direta.js";
 import { orderList } from "../pedidos/workflow.js";
 import { stockView } from "./view-state.js";
 import { assertStockDateUnlocked } from "./guards.js";
@@ -27,18 +24,8 @@ import {
 import { renderStockLedger } from "./movimentacoes.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import {
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
-import {
-  escapeAttr,
-  escapeHtml,
-  formatQty,
-  normalizeSearch,
-  today,
-} from "../shared/format.js";
+import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
@@ -67,20 +54,17 @@ function stockEntryDestinationLabel(entry) {
       return `${allocation.orderId || "Pedido"} ${order?.customer || ""}: ${formatQty(allocation.qty)}`.trim();
     });
     const remaining = entryRemainingQuantity(entry);
-    if (remaining > 0.009)
-      labels.push(`Saldo sem destino: ${formatQty(remaining)}`);
+    if (remaining > 0.009) labels.push(`Saldo sem destino: ${formatQty(remaining)}`);
     return labels.join(" | ");
   }
   const linkedOrderId = entry.generatedOrderId || entry.linkedOrderId;
   if (linkedOrderId) return `Pedido ${linkedOrderId}`;
-  if (stockLocations.includes(entry.location))
-    return `Estoque ${entry.location}`;
+  if (stockLocations.includes(entry.location)) return `Estoque ${entry.location}`;
   return "Sem destino";
 }
 
 function stockEntryDestinationClass(entry) {
-  if (entry.distributionStarted)
-    return entryRemainingQuantity(entry) <= 0.009 ? "ok" : "danger";
+  if (entry.distributionStarted) return entryRemainingQuantity(entry) <= 0.009 ? "ok" : "danger";
   if (entry.generatedOrderId || entry.linkedOrderId) return "ok";
   if (stockLocations.includes(entry.location)) return "warn";
   return "danger";
@@ -112,8 +96,7 @@ function stockEntryGroupKey(entry) {
     entry.date || "",
     entry.invoice || "",
     normalizeSearch(entry.supplier || ""),
-    cleanOvNumber(entry.factoryOrder) ||
-      normalizeSearch(entry.factoryOrder || ""),
+    cleanOvNumber(entry.factoryOrder) || normalizeSearch(entry.factoryOrder || ""),
     normalizeSearch(cleanDriverName(entry.loadedBy || "")),
   ].join("|");
 }
@@ -212,9 +195,7 @@ function stockEntryReversibleStockAllocations(entry) {
     findStockLocationInText(entry.unit) ||
     findStockLocationInText(entry.stockLocation);
   const directQty = Number(entry.quantity || 0);
-  const hasOrderAllocation = allocations.some(
-    (allocation) => allocation.type === "order",
-  );
+  const hasOrderAllocation = allocations.some((allocation) => allocation.type === "order");
   if (directLocation && directQty > 0 && !hasOrderAllocation) {
     return [
       {
@@ -236,9 +217,7 @@ function renderStockEntryGroupActions(entries) {
     if (entryRemainingQuantity(entry) <= 0.009) return false;
     const isWarehouseOnly =
       !entryAllocations(entry).length &&
-      stockEntryReversibleStockAllocations(entry).some(
-        (allocation) => allocation.direct,
-      );
+      stockEntryReversibleStockAllocations(entry).some((allocation) => allocation.direct);
     return !isWarehouseOnly;
   });
   if (!pending.length) {
@@ -292,9 +271,7 @@ function renderStockEntryGroupActions(entries) {
 export function renderInvoiceDestinationsSummary() {
   const container = qs("#invoice-destinations-summary");
   if (!container) return;
-  const entry = state.stockEntries.find(
-    (item) => item.id === orderList.invoiceOrderFilter.entryId,
-  );
+  const entry = state.stockEntries.find((item) => item.id === orderList.invoiceOrderFilter.entryId);
   if (!entry) {
     container.hidden = true;
     container.innerHTML = "";
@@ -303,9 +280,7 @@ export function renderInvoiceDestinationsSummary() {
 
   const supplier = normalizeSearch(entry.supplier);
   const invoiceEntries = state.stockEntries.filter(
-    (item) =>
-      item.invoice === entry.invoice &&
-      normalizeSearch(item.supplier) === supplier,
+    (item) => item.invoice === entry.invoice && normalizeSearch(item.supplier) === supplier,
   );
   const destinations = [];
 
@@ -351,9 +326,7 @@ function updateInvoiceUnitDestination(entryId, allocationId, nextLocation) {
   const isLegacy = allocationId === "legacy";
   const allocation = isLegacy
     ? null
-    : entryAllocations(entry).find(
-        (item) => item.id === allocationId && item.type === "stock",
-      );
+    : entryAllocations(entry).find((item) => item.id === allocationId && item.type === "stock");
   if (!isLegacy && !allocation) {
     showToast("Entrada da unidade nao encontrada.");
     return;
@@ -376,9 +349,7 @@ function updateInvoiceUnitDestination(entryId, allocationId, nextLocation) {
     return;
   }
   if (Number(product.locations?.[oldLocation] || 0) < quantity) {
-    showToast(
-      `Nao e possivel alterar: parte deste estoque de ${oldLocation} ja foi utilizada.`,
-    );
+    showToast(`Nao e possivel alterar: parte deste estoque de ${oldLocation} ja foi utilizada.`);
     renderInvoiceDestinationsSummary();
     return;
   }
@@ -404,9 +375,7 @@ function openInvoiceOrders(entryId) {
   qs("#orders-finance-filter").value = "";
   qs('[data-view="pedidos"]').click();
   orderList.renderOrders();
-  qs("#orders-table")
-    ?.closest(".panel")
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+  qs("#orders-table")?.closest(".panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
   showToast(
     orderIds.length
       ? `${orderIds.length} pedido(s) e os destinos da NF ${entry.invoice}.`
@@ -416,78 +385,60 @@ function openInvoiceOrders(entryId) {
 
 export function renderStockEntries() {
   const filters = getStockEntryFilters();
-  const entries = state.stockEntries
-    .filter(isInvoiceStockEntry)
-    .filter((entry) => {
-      const driver = normalizeSearch(cleanDriverName(entry.loadedBy));
-      const invoice = normalizeSearch(entry.invoice);
-      const order = normalizeSearch(
-        [entry.factoryOrder, entry.ovNumber].filter(Boolean).join(" "),
-      );
-      const general = normalizeSearch(
-        [
-          entry.date,
-          entry.product,
-          entry.brand,
-          entry.loadedBy,
-          entry.invoice,
-          entry.factoryOrder,
-          entry.ovNumber,
-          entry.location,
-          stockEntryDestinationLabel(entry),
-          entry.supplier,
-        ].join(" "),
-      );
+  const entries = state.stockEntries.filter(isInvoiceStockEntry).filter((entry) => {
+    const driver = normalizeSearch(cleanDriverName(entry.loadedBy));
+    const invoice = normalizeSearch(entry.invoice);
+    const order = normalizeSearch([entry.factoryOrder, entry.ovNumber].filter(Boolean).join(" "));
+    const general = normalizeSearch(
+      [
+        entry.date,
+        entry.product,
+        entry.brand,
+        entry.loadedBy,
+        entry.invoice,
+        entry.factoryOrder,
+        entry.ovNumber,
+        entry.location,
+        stockEntryDestinationLabel(entry),
+        entry.supplier,
+      ].join(" "),
+    );
 
-      const dateMatches = !filters.date || entry.date === filters.date;
-      const driverMatches = !filters.driver || driver.includes(filters.driver);
-      const invoiceMatches =
-        !filters.invoice || invoice.includes(filters.invoice);
-      const orderMatches = !filters.order || order.includes(filters.order);
-      const generalMatches =
-        !filters.general || general.includes(filters.general);
-      const allocations = entryAllocations(entry);
-      const hasOrder =
-        allocations.some((allocation) => allocation.type === "order") ||
-        Boolean(entry.generatedOrderId || entry.linkedOrderId);
-      const hasLocation =
-        allocations.some((allocation) => allocation.type === "stock") ||
-        (!entry.distributionStarted && stockLocations.includes(entry.location));
-      const linkMatches =
-        !filters.link ||
-        (filters.link === "no-order" && !hasOrder) ||
-        (filters.link === "no-location" && !hasLocation) ||
-        (filters.link === "pending" && !hasOrder && !hasLocation) ||
-        (filters.link === "stock" && !hasOrder && hasLocation) ||
-        (filters.link === "linked" && hasOrder);
+    const dateMatches = !filters.date || entry.date === filters.date;
+    const driverMatches = !filters.driver || driver.includes(filters.driver);
+    const invoiceMatches = !filters.invoice || invoice.includes(filters.invoice);
+    const orderMatches = !filters.order || order.includes(filters.order);
+    const generalMatches = !filters.general || general.includes(filters.general);
+    const allocations = entryAllocations(entry);
+    const hasOrder =
+      allocations.some((allocation) => allocation.type === "order") ||
+      Boolean(entry.generatedOrderId || entry.linkedOrderId);
+    const hasLocation =
+      allocations.some((allocation) => allocation.type === "stock") ||
+      (!entry.distributionStarted && stockLocations.includes(entry.location));
+    const linkMatches =
+      !filters.link ||
+      (filters.link === "no-order" && !hasOrder) ||
+      (filters.link === "no-location" && !hasLocation) ||
+      (filters.link === "pending" && !hasOrder && !hasLocation) ||
+      (filters.link === "stock" && !hasOrder && hasLocation) ||
+      (filters.link === "linked" && hasOrder);
 
-      return (
-        dateMatches &&
-        driverMatches &&
-        invoiceMatches &&
-        orderMatches &&
-        generalMatches &&
-        linkMatches
-      );
-    });
+    return (
+      dateMatches && driverMatches && invoiceMatches && orderMatches && generalMatches && linkMatches
+    );
+  });
 
   const groups = groupStockEntries(entries);
   qs("#stock-entries-count").textContent = `${groups.length} entradas`;
   qs("#stock-entries-table").innerHTML = groups
     .map((group) => {
       const entry = group.main;
-      const brands =
-        uniqueCleanValues(group.entries.map((item) => item.brand)).join(
-          " / ",
-        ) || "-";
+      const brands = uniqueCleanValues(group.entries.map((item) => item.brand)).join(" / ") || "-";
       const drivers =
-        uniqueCleanValues(
-          group.entries.map((item) => cleanDriverName(item.loadedBy)),
-        ).join(" / ") || "-";
-      const suppliers =
-        uniqueCleanValues(group.entries.map((item) => item.supplier)).join(
-          " / ",
-        ) || "-";
+        uniqueCleanValues(group.entries.map((item) => cleanDriverName(item.loadedBy))).join(" / ") ||
+        "-";
+      const suppliers = uniqueCleanValues(group.entries.map((item) => item.supplier)).join(" / ") || "-";
       return `
     <tr>
       <td>${escapeHtml(entry.date.split("-").reverse().join("/"))}</td>
@@ -510,11 +461,7 @@ export function renderStockEntries() {
     .join("");
 }
 
-async function updateStockEntryDestination(
-  entryId,
-  nextLocationValue,
-  select = null,
-) {
+async function updateStockEntryDestination(entryId, nextLocationValue, select = null) {
   if (!entryId || updatingDestinationEntryIds.has(entryId)) return;
   updatingDestinationEntryIds.add(entryId);
   if (select) select.disabled = true;
@@ -573,9 +520,7 @@ async function updateStockEntryDestination(
       showToast("Entrada ainda não confirmada pelo Supabase.");
       return;
     }
-    showToast(
-      `Saldo de ${formatQty(remaining)} lancado no estoque de ${nextLocationValue}.`,
-    );
+    showToast(`Saldo de ${formatQty(remaining)} lancado no estoque de ${nextLocationValue}.`);
   } finally {
     updatingDestinationEntryIds.delete(entryId);
     if (select) select.disabled = false;
@@ -590,27 +535,19 @@ export function reverseStockEntryToAvailable(entryId) {
   }
   const quantity = Number(entry.quantity || 0);
   const location = normalizeStockLocationOrBlank(entry.location);
-  if (
-    !isInvoiceStockEntry(entry) ||
-    entry.distributionStarted ||
-    !location ||
-    quantity <= 0
-  ) {
+  if (!isInvoiceStockEntry(entry) || entry.distributionStarted || !location || quantity <= 0) {
     showToast("Esta entrada nao esta disponivel para estorno direto.");
     return;
   }
   if (!assertStockDateUnlocked(entry.date, "estornar esta entrada")) return;
 
-  const product =
-    findStockProductForEntry(entry) || findStockProductByName(entry.product);
+  const product = findStockProductForEntry(entry) || findStockProductByName(entry.product);
   if (product && productAvailableQty(product, location) < quantity) {
     showToast("Saldo insuficiente na unidade para estornar esta entrada.");
     return;
   }
   if (
-    !window.confirm(
-      `Estornar ${formatQty(quantity)} da NF ${entry.invoice} no estoque de ${location}?`,
-    )
+    !window.confirm(`Estornar ${formatQty(quantity)} da NF ${entry.invoice} no estoque de ${location}?`)
   ) {
     return;
   }
@@ -641,11 +578,8 @@ export function reverseStockEntryToAvailable(entryId) {
   saveState();
   saveStateToCloudNow();
   renderAll();
-  if (stockView.selectedProductId)
-    renderStockLedger(stockView.selectedProductId);
-  showToast(
-    `Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`,
-  );
+  if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
+  showToast(`Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`);
 }
 
 export function reverseStockEntryAllocation(entryId, allocationId) {
@@ -671,15 +605,12 @@ export function reverseStockEntryAllocation(entryId, allocationId) {
   }
   if (!assertStockDateUnlocked(entry.date, "estornar esta entrada")) return;
   if (
-    !window.confirm(
-      `Estornar ${formatQty(quantity)} da NF ${entry.invoice} no estoque de ${location}?`,
-    )
+    !window.confirm(`Estornar ${formatQty(quantity)} da NF ${entry.invoice} no estoque de ${location}?`)
   ) {
     return;
   }
 
-  let product =
-    findStockProductForEntry(entry) || findStockProductByName(entry.product);
+  let product = findStockProductForEntry(entry) || findStockProductByName(entry.product);
   if (product) {
     changeProductLocationQty(product, location, -quantity);
   }
@@ -708,11 +639,8 @@ export function reverseStockEntryAllocation(entryId, allocationId) {
   saveState();
   saveStateToCloudNow();
   renderAll();
-  if (stockView.selectedProductId)
-    renderStockLedger(stockView.selectedProductId);
-  showToast(
-    `Estorno realizado. Saldo da NF ${entry.invoice} voltou a ficar disponivel.`,
-  );
+  if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
+  showToast(`Estorno realizado. Saldo da NF ${entry.invoice} voltou a ficar disponivel.`);
 }
 
 function reverseStockEntryWarehouseDestination(entryId) {
@@ -728,13 +656,10 @@ function reverseStockEntryWarehouseDestination(entryId) {
   }
   if (!assertStockDateUnlocked(entry.date, "estornar esta entrada")) return;
 
-  const totalQty = stockAllocations.reduce(
-    (sum, allocation) => sum + Number(allocation.qty || 0),
-    0,
+  const totalQty = stockAllocations.reduce((sum, allocation) => sum + Number(allocation.qty || 0), 0);
+  const locationsText = [...new Set(stockAllocations.map((allocation) => allocation.location))].join(
+    ", ",
   );
-  const locationsText = [
-    ...new Set(stockAllocations.map((allocation) => allocation.location)),
-  ].join(", ");
   if (
     !window.confirm(
       `Estornar ${formatQty(totalQty)} da NF ${entry.invoice} no estoque de ${locationsText}?`,
@@ -743,14 +668,12 @@ function reverseStockEntryWarehouseDestination(entryId) {
     return;
   }
 
-  const product =
-    findStockProductForEntry(entry) || findStockProductByName(entry.product);
+  const product = findStockProductForEntry(entry) || findStockProductByName(entry.product);
   stockAllocations.forEach((allocation) => {
     if (!product) return;
     const availableQty = productAvailableQty(product, allocation.location);
     const qtyToRemove = Math.min(availableQty, Number(allocation.qty || 0));
-    if (qtyToRemove > 0)
-      changeProductLocationQty(product, allocation.location, -qtyToRemove);
+    if (qtyToRemove > 0) changeProductLocationQty(product, allocation.location, -qtyToRemove);
   });
 
   if (stockAllocations.some((allocation) => allocation.direct)) {
@@ -762,9 +685,7 @@ function reverseStockEntryWarehouseDestination(entryId) {
     entry.distributionStarted = false;
     entry.allocations = [];
   } else {
-    const allocationIds = new Set(
-      stockAllocations.map((allocation) => allocation.id),
-    );
+    const allocationIds = new Set(stockAllocations.map((allocation) => allocation.id));
     entry.allocations = entryAllocations(entry).filter((allocation) => {
       if (allocation.type !== "stock") return true;
       return !allocationIds.has(allocation.id);
@@ -788,11 +709,8 @@ function reverseStockEntryWarehouseDestination(entryId) {
   saveState();
   saveStateToCloudNow();
   renderAll();
-  if (stockView.selectedProductId)
-    renderStockLedger(stockView.selectedProductId);
-  showToast(
-    `Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`,
-  );
+  if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
+  showToast(`Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`);
 }
 
 export function bindDistributionEvents() {
@@ -808,13 +726,9 @@ export function bindDistributionEvents() {
       return;
     }
 
-    const reverseEntryButton = event.target.closest(
-      "[data-reverse-stock-entry]",
-    );
+    const reverseEntryButton = event.target.closest("[data-reverse-stock-entry]");
     if (reverseEntryButton) {
-      reverseStockEntryWarehouseDestination(
-        reverseEntryButton.dataset.reverseStockEntry,
-      );
+      reverseStockEntryWarehouseDestination(reverseEntryButton.dataset.reverseStockEntry);
       return;
     }
     const button = event.target.closest("[data-direct-order-entry]");
@@ -824,20 +738,13 @@ export function bindDistributionEvents() {
   qs("#stock-entries-table").addEventListener("change", (event) => {
     const select = event.target.closest("[data-stock-entry-destination]");
     if (!select) return;
-    updateStockEntryDestination(
-      select.dataset.stockEntryDestination,
-      select.value,
-      select,
-    );
+    updateStockEntryDestination(select.dataset.stockEntryDestination, select.value, select);
   });
   qs("#invoice-destinations-summary").addEventListener("click", (event) => {
     const button = event.target.closest("[data-update-unit-destination]");
     if (!button) return;
-    const [entryId, allocationId] =
-      button.dataset.updateUnitDestination.split(":");
-    const select = qs(
-      `[data-unit-destination-select="${CSS.escape(`${entryId}:${allocationId}`)}"]`,
-    );
+    const [entryId, allocationId] = button.dataset.updateUnitDestination.split(":");
+    const select = qs(`[data-unit-destination-select="${CSS.escape(`${entryId}:${allocationId}`)}"]`);
     updateInvoiceUnitDestination(entryId, allocationId, select?.value || "");
   });
 }

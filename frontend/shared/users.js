@@ -33,9 +33,7 @@ function fullPermissions() {
 
 export function isAdministratorRole(role) {
   const normalizedRole = normalizeSearch(role || "");
-  return ["gestao", "gerencia", "administrador", "admin"].includes(
-    normalizedRole,
-  );
+  return ["gestao", "gerencia", "administrador", "admin"].includes(normalizedRole);
 }
 
 export function isAdministratorUser(user) {
@@ -46,13 +44,9 @@ export function isAdministratorUser(user) {
 export function permissionsForUser(user, savedPermissions = user?.permissions) {
   if (isAdministratorUser(user)) return fullPermissions();
   const base = defaultPermissions();
-  const saved =
-    savedPermissions && typeof savedPermissions === "object"
-      ? savedPermissions
-      : {};
+  const saved = savedPermissions && typeof savedPermissions === "object" ? savedPermissions : {};
   permissionModules.forEach((module) => {
-    if (typeof saved[module.id] === "boolean")
-      base[module.id] = saved[module.id];
+    if (typeof saved[module.id] === "boolean") base[module.id] = saved[module.id];
   });
   return base;
 }
@@ -86,8 +80,7 @@ export function applyUsersConfig(savedUsers) {
   users.forEach((user) => {
     const saved = savedUsers.find((item) => item.user === user.user);
     if (saved?.authId) user.authId = saved.authId;
-    if (typeof saved?.administrator === "boolean")
-      user.administrator = saved.administrator;
+    if (typeof saved?.administrator === "boolean") user.administrator = saved.administrator;
     if (saved?.name) user.name = saved.name;
     if (saved?.email) user.email = saved.email;
     if (saved?.role) user.role = saved.role;
@@ -113,10 +106,7 @@ export function safeLocalJson(key, fallback = null) {
       localStorage.setItem(backupKey, localStorage.getItem(key) || "");
       localStorage.removeItem(key);
     } catch (backupError) {
-      console.error(
-        "Nao foi possivel criar backup do dado invalido:",
-        backupError,
-      );
+      console.error("Nao foi possivel criar backup do dado invalido:", backupError);
     }
     return fallback;
   }

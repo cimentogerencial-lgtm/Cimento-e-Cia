@@ -2,11 +2,7 @@ import { readPage } from "../shared/module-data.js";
 import { applyPreparedOrderEdit } from "./edicao.js";
 import { postPreparedOrder } from "./emissao.js";
 import { fetchCnpjData, upsertCustomer } from "../clientes/cadastro.js";
-import {
-  customerSearchOptions,
-  findCustomer,
-  findCustomerByTerm,
-} from "../clientes/consulta.js";
+import { customerSearchOptions, findCustomer, findCustomerByTerm } from "../clientes/consulta.js";
 import { salespersonOptions } from "../configuracoes/opcoes.js";
 import {
   cleanDriverName,
@@ -27,10 +23,7 @@ import {
   showDirectLoadInfo,
   updateDirectLoadDestinationMode,
 } from "./carga-direta.js";
-import {
-  entryAllocations,
-  entryRemainingQuantity,
-} from "../estoque/quantidades.js";
+import { entryAllocations, entryRemainingQuantity } from "../estoque/quantidades.js";
 import {
   findStockProductByName,
   findStockProductForEntry,
@@ -45,12 +38,7 @@ import { showLogin } from "../login/login.js";
 import { getLoggedUser } from "../shared/session.js";
 import { buildStandardOrderItems, nextOrderId, orderItems } from "./regras.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
-import {
-  orderPage,
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
+import { orderPage, saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -105,9 +93,7 @@ function currentSaleCustomerForSalesperson() {
   const searchValue = qs("#customer-search")?.value || "";
   const nameValue = qs("#customer-name")?.value || "";
   const savedCustomer =
-    findCustomer(documentValue) ||
-    findCustomerByTerm(searchValue) ||
-    findCustomerByTerm(nameValue);
+    findCustomer(documentValue) || findCustomerByTerm(searchValue) || findCustomerByTerm(nameValue);
   if (savedCustomer) return savedCustomer;
   return {
     document: cleanDocument(documentValue),
@@ -145,17 +131,13 @@ function applyPaymentRuleForCustomer(customer) {
     }
     if (
       rule.term &&
-      !state.paymentTerms.some(
-        (term) => normalizeSearch(term) === normalizeSearch(rule.term),
-      )
+      !state.paymentTerms.some((term) => normalizeSearch(term) === normalizeSearch(rule.term))
     ) {
       state.paymentTerms.push(rule.term);
       renderPaymentTerms();
     }
     const selectedCustomerTerm =
-      state.paymentTerms.find(
-        (term) => normalizeSearch(term) === normalizeSearch(rule.term),
-      ) ||
+      state.paymentTerms.find((term) => normalizeSearch(term) === normalizeSearch(rule.term)) ||
       rule.term ||
       "";
     paymentSelect.value = rule.payment || "";
@@ -199,28 +181,21 @@ function applyCurrentPaymentRule() {
 export function renderSaleProductOptions() {
   const productSelect = qs("#sale-product");
   if (!productSelect) return;
-  const saleLocation = normalizeLocation(
-    qs("#sale-stock-location")?.value || "Divinopolis",
-  );
+  const saleLocation = normalizeLocation(qs("#sale-stock-location")?.value || "Divinopolis");
   const previousValue = productSelect.value;
   const lockedValue = saleLockedProductId(previousValue);
   productSelect.innerHTML = state.stock.length
     ? state.stock
         .map((item) => {
-          const balance = orderPage
-            ? item.locations
-            : syncProductBalanceFromLedger(item);
+          const balance = orderPage ? item.locations : syncProductBalanceFromLedger(item);
           return `<option value="${escapeAttr(item.id)}">${escapeHtml(item.product)} - ${escapeHtml(saleLocation)}: ${formatQty(balance[saleLocation] || 0)}</option>`;
         })
         .join("")
     : `<option value="">Nenhum produto cadastrado</option>`;
-  const desiredValue =
-    productSelect.disabled && lockedValue ? lockedValue : previousValue;
+  const desiredValue = productSelect.disabled && lockedValue ? lockedValue : previousValue;
   if (
     desiredValue &&
-    Array.from(productSelect.options).some(
-      (option) => option.value === desiredValue,
-    )
+    Array.from(productSelect.options).some((option) => option.value === desiredValue)
   ) {
     productSelect.value = desiredValue;
   }
@@ -231,15 +206,11 @@ export function renderSaleProductOptions() {
 }
 
 function saleProductOptionsHtml(selectedId = "") {
-  const saleLocation = normalizeLocation(
-    qs("#sale-stock-location")?.value || "Divinopolis",
-  );
+  const saleLocation = normalizeLocation(qs("#sale-stock-location")?.value || "Divinopolis");
   return state.stock.length
     ? state.stock
         .map((item) => {
-          const balance = orderPage
-            ? item.locations
-            : syncProductBalanceFromLedger(item);
+          const balance = orderPage ? item.locations : syncProductBalanceFromLedger(item);
           const selected = item.id === selectedId ? "selected" : "";
           return `<option value="${item.id}" ${selected}>${escapeHtml(item.product)} - ${saleLocation}: ${formatQty(balance[saleLocation] || 0)}</option>`;
         })
@@ -249,9 +220,7 @@ function saleProductOptionsHtml(selectedId = "") {
 
 export function syncSaleExtraItemDrafts() {
   saleExtraItemDrafts = qsa("#sale-extra-items-table tr").map((row) => ({
-    id:
-      row.dataset.saleExtraItem ||
-      `EXTRA-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+    id: row.dataset.saleExtraItem || `EXTRA-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     productId: row.querySelector("[data-extra-product]")?.value || "",
     qty: Number(row.querySelector("[data-extra-qty]")?.value || 0),
     price: Number(row.querySelector("[data-extra-price]")?.value || 0),
@@ -279,22 +248,16 @@ function renderSaleExtraItems() {
 }
 
 function calculateSaleFormTotal() {
-  const order =
-    editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  const order = editingOrderId && state.orders.find((item) => item.id === editingOrderId);
   if (order && qs("[data-direct-edit-price]")) {
-    return directLoadPriceEdits(order).reduce(
-      (sum, item) => sum + (item.value || 0),
-      0,
-    );
+    return directLoadPriceEdits(order).reduce((sum, item) => sum + (item.value || 0), 0);
   }
   const quantity = Number(qs('[name="quantity"]')?.value || 0);
   const price = parseMoneyInput(qs('[name="price"]')?.value || "");
   let total = quantity * price;
   qsa("#sale-extra-items-table tr").forEach((row) => {
     const qty = Number(row.querySelector("[data-extra-qty]")?.value || 0);
-    const unitPrice = parseMoneyInput(
-      row.querySelector("[data-extra-price]")?.value || "",
-    );
+    const unitPrice = parseMoneyInput(row.querySelector("[data-extra-price]")?.value || "");
     total += qty * unitPrice;
   });
   return Number.isFinite(total) ? total : 0;
@@ -309,9 +272,7 @@ function updateSaleTotalPreview() {
 function addSaleExtraItem(item = {}) {
   syncSaleExtraItemDrafts();
   saleExtraItemDrafts.push({
-    id:
-      item.id ||
-      `EXTRA-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
+    id: item.id || `EXTRA-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     productId: item.productId || state.stock[0]?.id || "",
     qty: Number(item.qty || 1),
     price: Number(item.price || 38.9),
@@ -335,22 +296,17 @@ export function setSaleExtraItemsVisible(visible = true) {
 }
 
 function saleLockedProductId(fallbackId = "") {
-  const directEntryId =
-    distributionDraft.entryId || distributionDraft.entryIds[0] || "";
+  const directEntryId = distributionDraft.entryId || distributionDraft.entryIds[0] || "";
   const directEntry = directEntryId
     ? state.stockEntries.find((entry) => entry.id === directEntryId)
     : null;
   const directProduct = findStockProductForEntry(directEntry);
   if (directProduct?.id) return directProduct.id;
 
-  const editingOrder = editingOrderId
-    ? state.orders.find((order) => order.id === editingOrderId)
-    : null;
+  const editingOrder = editingOrderId ? state.orders.find((order) => order.id === editingOrderId) : null;
   if (editingOrder?.directLoad || editingOrder?.sourceEntryId) {
     const editingEntry = editingOrder.sourceEntryId
-      ? state.stockEntries.find(
-          (entry) => entry.id === editingOrder.sourceEntryId,
-        )
+      ? state.stockEntries.find((entry) => entry.id === editingOrder.sourceEntryId)
       : null;
     const editingProduct = findStockProductForEntry(editingEntry);
     return editingProduct?.id || editingOrder.productId || fallbackId;
@@ -390,8 +346,7 @@ export function renderCustomerOptions(searchValue = "") {
 
 function fillCustomer(customer) {
   cancelCustomerLookup();
-  qs("#customer-search").value =
-    `${customer.name} - ${formatDocument(customer.document)}`;
+  qs("#customer-search").value = `${customer.name} - ${formatDocument(customer.document)}`;
   qs("#customer-document").value = formatDocument(customer.document);
   qs("#customer-name").value = customer.name || "";
   qs("#customer-address").value = customer.address || "";
@@ -410,9 +365,7 @@ function fillCustomer(customer) {
 
 async function lookupCustomer() {
   const searchTerm =
-    qs("#customer-search").value ||
-    qs("#customer-document").value ||
-    qs("#customer-name").value;
+    qs("#customer-search").value || qs("#customer-document").value || qs("#customer-name").value;
   const doc = cleanDocument(searchTerm);
   let customer = findCustomerByTerm(searchTerm);
 
@@ -420,8 +373,7 @@ async function lookupCustomer() {
     if (customerLookupDocInFlight === doc) return;
     const requestToken = ++customerLookupToken;
     customerLookupController?.abort();
-    const controller =
-      typeof AbortController === "function" ? new AbortController() : null;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
     customerLookupController = controller;
     customerLookupDocInFlight = doc;
 
@@ -437,8 +389,7 @@ async function lookupCustomer() {
       if (requestToken !== customerLookupToken) return;
       customer = upsertCustomer(cnpjData);
     } catch (error) {
-      if (error?.name === "AbortError" || requestToken !== customerLookupToken)
-        return;
+      if (error?.name === "AbortError" || requestToken !== customerLookupToken) return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
       return;
     } finally {
@@ -461,9 +412,7 @@ async function lookupCustomer() {
       return;
     }
     if (doc.length === 11) {
-      showToast(
-        "CPF nao possui consulta publica da Receita. Preencha o cliente manualmente.",
-      );
+      showToast("CPF nao possui consulta publica da Receita. Preencha o cliente manualmente.");
       return;
     }
     showToast("Cliente nao encontrado. Preencha os dados para salvar.");
@@ -491,24 +440,16 @@ export function applyLastPrice() {
         order.customerDoc === cleanDocument(documentInput.value) &&
         orderItems(order).some((item) => item.productId === productId),
     )
-    .sort((a, b) =>
-      String(b.date || "").localeCompare(String(a.date || "")),
-    )[0];
-  const lastItem = lastOrder
-    ? orderItems(lastOrder).find((item) => item.productId === productId)
-    : null;
-  const lastPrice =
-    lastItem?.price || lastOrder?.price || customer?.lastPrices?.[productId];
+    .sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")))[0];
+  const lastItem = lastOrder ? orderItems(lastOrder).find((item) => item.productId === productId) : null;
+  const lastPrice = lastItem?.price || lastOrder?.price || customer?.lastPrices?.[productId];
   if (lastPrice) {
     priceInput.value = Number(lastPrice).toFixed(2);
   }
 
   const priceLabel = qs("#last-sale-price");
   const dateLabel = qs("#last-sale-date");
-  if (priceLabel)
-    priceLabel.textContent = lastPrice
-      ? money.format(Number(lastPrice))
-      : "Sem historico";
+  if (priceLabel) priceLabel.textContent = lastPrice ? money.format(Number(lastPrice)) : "Sem historico";
   if (dateLabel)
     dateLabel.textContent = lastOrder?.date
       ? lastOrder.date.split("-").reverse().join("/")
@@ -534,8 +475,7 @@ export function applyLastPrice() {
           return;
         priceInput.value = Number(record.price).toFixed(2);
         if (priceLabel) priceLabel.textContent = money.format(record.price);
-        if (dateLabel)
-          dateLabel.textContent = record.date.split("-").reverse().join("/");
+        if (dateLabel) dateLabel.textContent = record.date.split("-").reverse().join("/");
         updateSaleTotalPreview();
       })
       .catch(() => showToast("Não foi possível verificar o último preço."));
@@ -551,8 +491,7 @@ function directLoadPriceEdits(order) {
 }
 
 export function updateDirectLoadItemTotals() {
-  const order =
-    editingOrderId && state.orders.find((item) => item.id === editingOrderId);
+  const order = editingOrderId && state.orders.find((item) => item.id === editingOrderId);
   if (order && qs("[data-direct-edit-price]")) {
     directLoadPriceEdits(order).forEach((item, index) => {
       const cell = qs(`[data-direct-edit-total="${index}"]`);
@@ -563,9 +502,7 @@ export function updateDirectLoadItemTotals() {
   }
   const items = directLoadGroupedItems();
   items.forEach((item) => {
-    const cell = qs(
-      `[data-direct-item-total="${CSS.escape(item.sourceEntryId)}"]`,
-    );
+    const cell = qs(`[data-direct-item-total="${CSS.escape(item.sourceEntryId)}"]`);
     if (cell) cell.textContent = money.format(item.value || 0);
   });
   if (items.length) {
@@ -574,8 +511,7 @@ export function updateDirectLoadItemTotals() {
     const quantityInput = qs('[name="quantity"]');
     const priceInput = qs('[name="price"]');
     if (quantityInput) quantityInput.value = totalQty;
-    if (priceInput && totalQty > 0)
-      priceInput.value = (totalValue / totalQty).toFixed(2);
+    if (priceInput && totalQty > 0) priceInput.value = (totalValue / totalQty).toFixed(2);
   }
 }
 
@@ -587,9 +523,7 @@ function setSaleFreightType(type = "entrega") {
   if (button) {
     button.classList.toggle("active", isReturn);
     button.setAttribute("aria-pressed", String(isReturn));
-    button.textContent = isReturn
-      ? "Frete de retorno marcado"
-      : "Marcar frete de retorno";
+    button.textContent = isReturn ? "Frete de retorno marcado" : "Marcar frete de retorno";
   }
 }
 
@@ -660,20 +594,15 @@ export function startEditOrder(orderId) {
   distributionDraft.enabled = false;
   distributionDraft.entryIds = [];
 
-  qs("#customer-search").value =
-    `${order.customer} - ${formatDocument(order.customerDoc)}`;
+  qs("#customer-search").value = `${order.customer} - ${formatDocument(order.customerDoc)}`;
   qs("#customer-document").value = formatDocument(order.customerDoc);
   qs("#customer-name").value = order.customer;
   qs("#customer-address").value = order.address || "";
   qs("#customer-phone").value = order.phone || "";
   qs("#sale-product").value = order.productId;
   setSaleProductLocked(Boolean(order.directLoad || order.sourceEntryId));
-  qs("#sale-stock-location").disabled = Boolean(
-    order.directLoad || order.sourceEntryId,
-  );
-  qs("#sale-stock-location").value = stockLocations.includes(
-    order.stockLocation,
-  )
+  qs("#sale-stock-location").disabled = Boolean(order.directLoad || order.sourceEntryId);
+  qs("#sale-stock-location").value = stockLocations.includes(order.stockLocation)
     ? order.stockLocation
     : "Divinopolis";
   qs('[name="salesperson"]').value = order.salesperson || "Edmilson";
@@ -682,9 +611,7 @@ export function startEditOrder(orderId) {
   setSaleFreightType(order.freightType || "entrega");
   setSalePickupOrder(order.pickupOrder === true);
   qs('[name="quantity"]').value = order.qty;
-  qs('[name="price"]').value = Number(
-    order.price || order.value / order.qty,
-  ).toFixed(2);
+  qs('[name="price"]').value = Number(order.price || order.value / order.qty).toFixed(2);
   const editableItems = !order.directLoad ? orderItems(order) : [];
   if (editableItems.length > 1) {
     const firstItem = editableItems[0];
@@ -712,8 +639,7 @@ export function startEditOrder(orderId) {
     order.sourceFactoryOrder || sourceEntry?.factoryOrder || "",
     sourceEntry || null,
   );
-  const directItems =
-    order.directLoad || order.sourceEntryId ? orderItems(order) : [];
+  const directItems = order.directLoad || order.sourceEntryId ? orderItems(order) : [];
   if (directItems.length > 1) {
     const entryIds = new Set(
       [
@@ -726,12 +652,10 @@ export function startEditOrder(orderId) {
       (entry) =>
         entryIds.has(entry.id) ||
         entryAllocations(entry).some(
-          (allocation) =>
-            allocation.type === "order" && allocation.orderId === order.id,
+          (allocation) => allocation.type === "order" && allocation.orderId === order.id,
         ),
     );
-    if (invoiceEntries.length)
-      renderDirectLoadDistributionLedger(invoiceEntries);
+    if (invoiceEntries.length) renderDirectLoadDistributionLedger(invoiceEntries);
     qs("#enable-load-distribution").hidden = true;
     qs("#direct-load-distribution-status").textContent =
       "Altere o preço unitário de cada produto. As quantidades continuam vinculadas à nota.";
@@ -753,8 +677,7 @@ export function startEditOrder(orderId) {
   qs("#sale-form-title").textContent = `Editar pedido ${order.id}`;
   qs("#sale-edit-tag").textContent = "Editando";
   qs("#sale-submit-btn").textContent = "Salvar alterações";
-  if (!qs("#pedidos").classList.contains("active"))
-    qs('[data-view="pedidos"]').click();
+  if (!qs("#pedidos").classList.contains("active")) qs('[data-view="pedidos"]').click();
   qs("#sale-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -778,9 +701,7 @@ async function handleSale(event) {
     const price = Number(data.get("price"));
     const directStockLocation = directLoadStockDestination();
     const documentValue = cleanDocument(data.get("document"));
-    const editingOrder = editingOrderId
-      ? state.orders.find((item) => item.id === editingOrderId)
-      : null;
+    const editingOrder = editingOrderId ? state.orders.find((item) => item.id === editingOrderId) : null;
     if (editingOrder && orderHasFinancialPayment(editingOrder.id)) {
       resetSaleForm();
       renderAll();
@@ -788,50 +709,32 @@ async function handleSale(event) {
       return;
     }
     const sourceEntryGroup = distributionDraft.entryIds
-      .map((entryId) =>
-        state.stockEntries.find((entry) => entry.id === entryId),
-      )
+      .map((entryId) => state.stockEntries.find((entry) => entry.id === entryId))
       .filter(Boolean);
     const sourceEntry = distributionDraft.entryId
-      ? state.stockEntries.find(
-          (entry) => entry.id === distributionDraft.entryId,
-        )
+      ? state.stockEntries.find((entry) => entry.id === distributionDraft.entryId)
       : editingOrder?.sourceEntryId
-        ? state.stockEntries.find(
-            (entry) => entry.id === editingOrder.sourceEntryId,
-          )
+        ? state.stockEntries.find((entry) => entry.id === editingOrder.sourceEntryId)
         : null;
     const sourceEntryProduct = findStockProductForEntry(sourceEntry);
     if (sourceEntryProduct) product = sourceEntryProduct;
-    const isDirectLoad = Boolean(
-      sourceEntry || editingOrder?.directLoad || editingOrder?.sourceEntryId,
-    );
-    const stockLocation = isDirectLoad
-      ? ""
-      : normalizeLocation(data.get("stockLocation"));
-    const stockQtyBeforeOrder = isDirectLoad
-      ? null
-      : productAvailableQty(product, stockLocation);
+    const isDirectLoad = Boolean(sourceEntry || editingOrder?.directLoad || editingOrder?.sourceEntryId);
+    const stockLocation = isDirectLoad ? "" : normalizeLocation(data.get("stockLocation"));
+    const stockQtyBeforeOrder = isDirectLoad ? null : productAvailableQty(product, stockLocation);
     const observation = String(data.get("observation") || "").trim();
     const driver = cleanDriverName(data.get("driver"));
-    const freightType =
-      data.get("freightType") === "retorno" ? "retorno" : "entrega";
+    const freightType = data.get("freightType") === "retorno" ? "retorno" : "entrega";
     const pickupOrder = data.get("pickupOrder") === "true";
     const paymentInput = qs('[name="payment"]');
 
     const editingGroupedDirect = Boolean(
       editingOrder && isDirectLoad && orderItems(editingOrder).length > 1,
     );
-    const editedDirectItems = editingGroupedDirect
-      ? directLoadPriceEdits(editingOrder)
-      : [];
+    const editedDirectItems = editingGroupedDirect ? directLoadPriceEdits(editingOrder) : [];
     if (editingGroupedDirect) {
       if (
         editedDirectItems.some(
-          (item) =>
-            !Number.isFinite(item.price) ||
-            item.price <= 0 ||
-            !Number.isFinite(item.value),
+          (item) => !Number.isFinite(item.price) || item.price <= 0 || !Number.isFinite(item.value),
         )
       ) {
         showToast("Informe um preço unitário válido para cada produto.");
@@ -848,9 +751,7 @@ async function handleSale(event) {
       return;
     }
     const isGroupedDirectMode = sourceEntryGroup.length > 1 && !editingOrderId;
-    const groupedDirectRows = isGroupedDirectMode
-      ? directLoadGroupedRows()
-      : [];
+    const groupedDirectRows = isGroupedDirectMode ? directLoadGroupedRows() : [];
     const groupedDirectItems = isGroupedDirectMode
       ? groupedDirectRows.filter((item) => item.qty > 0.009)
       : [];
@@ -869,15 +770,12 @@ async function handleSale(event) {
         return;
       }
       const distributionActive = Boolean(
-        distributionDraft.enabled ||
-          sourceEntryGroup.some((entry) => entry.distributionStarted),
+        distributionDraft.enabled || sourceEntryGroup.some((entry) => entry.distributionStarted),
       );
       const partialWithoutDistribution =
         !distributionActive &&
         groupedDirectRows.some(
-          (item) =>
-            Math.abs(Number(item.qty || 0) - Number(item.remaining || 0)) >
-            0.009,
+          (item) => Math.abs(Number(item.qty || 0) - Number(item.remaining || 0)) > 0.009,
         );
       if (partialWithoutDistribution) {
         showToast(
@@ -894,62 +792,34 @@ async function handleSale(event) {
       !directStockLocation &&
       groupedDirectItems.some((item) => !item.price || item.price <= 0)
     ) {
-      showToast(
-        "Informe o preco unitario dos produtos que serao salvos nesta parte.",
-      );
+      showToast("Informe o preco unitario dos produtos que serao salvos nesta parte.");
       return;
     }
     syncSaleExtraItemDrafts();
     const standardOrderItems = !isDirectLoad
-      ? buildStandardOrderItems(
-          product,
-          qty,
-          price,
-          stockLocation,
-          saleExtraItemDrafts,
-        )
+      ? buildStandardOrderItems(product, qty, price, stockLocation, saleExtraItemDrafts)
       : [];
     if (standardOrderItems.length) {
       if (
         standardOrderItems.some(
-          (item) =>
-            !item.productId ||
-            !item.qty ||
-            item.qty <= 0 ||
-            !item.price ||
-            item.price <= 0,
+          (item) => !item.productId || !item.qty || item.qty <= 0 || !item.price || item.price <= 0,
         )
       ) {
-        showToast(
-          "Informe produto, quantidade e preco unitario de todos os itens.",
-        );
+        showToast("Informe produto, quantidade e preco unitario de todos os itens.");
         return;
       }
     }
     const currentDirectAllocation =
       sourceEntry && editingOrderId
-        ? entryAllocations(sourceEntry).find(
-            (allocation) => allocation.orderId === editingOrderId,
-          )
+        ? entryAllocations(sourceEntry).find((allocation) => allocation.orderId === editingOrderId)
         : null;
     const directAvailable = sourceEntryGroup.length
-      ? sourceEntryGroup.reduce(
-          (sum, entry) => sum + entryRemainingQuantity(entry),
-          0,
-        )
+      ? sourceEntryGroup.reduce((sum, entry) => sum + entryRemainingQuantity(entry), 0)
       : sourceEntry
-        ? entryRemainingQuantity(sourceEntry) +
-          Number(currentDirectAllocation?.qty || 0)
+        ? entryRemainingQuantity(sourceEntry) + Number(currentDirectAllocation?.qty || 0)
         : 0;
-    if (
-      isDirectLoad &&
-      !editingGroupedDirect &&
-      sourceEntry &&
-      qty > directAvailable + 0.009
-    ) {
-      showToast(
-        `Quantidade maior que o saldo disponivel da nota: ${formatQty(directAvailable)}.`,
-      );
+    if (isDirectLoad && !editingGroupedDirect && sourceEntry && qty > directAvailable + 0.009) {
+      showToast(`Quantidade maior que o saldo disponivel da nota: ${formatQty(directAvailable)}.`);
       return;
     }
     if (isDirectLoad && directStockLocation && !editingOrderId) {
@@ -964,17 +834,13 @@ async function handleSale(event) {
       !sourceEntry.distributionStarted &&
       Math.abs(qty - directAvailable) > 0.009
     ) {
-      showToast(
-        "Para usar apenas parte da quantidade, clique em Distribuir carga dentro do pedido.",
-      );
+      showToast("Para usar apenas parte da quantidade, clique em Distribuir carga dentro do pedido.");
       return;
     }
     if (!isDirectLoad) {
-      const stockCheck = hasStockForOrderItems(
-        standardOrderItems,
-        stockLocation,
-        { creditOrder: editingOrder },
-      );
+      const stockCheck = hasStockForOrderItems(standardOrderItems, stockLocation, {
+        creditOrder: editingOrder,
+      });
       if (!stockCheck.ok) {
         showToast(
           `Estoque insuficiente em ${stockLocation}. Saldo disponivel para ${stockCheck.product}: ${formatQty(stockCheck.availableQty)}.`,
@@ -984,10 +850,7 @@ async function handleSale(event) {
       qty = standardOrderItems.reduce((sum, item) => sum + item.qty, 0);
     }
 
-    if (
-      !directStockLocation &&
-      (!documentValue || !String(data.get("customer") || "").trim())
-    ) {
+    if (!directStockLocation && (!documentValue || !String(data.get("customer") || "").trim())) {
       showToast(
         "Informe o cliente ou deixe CPF/CNPJ e cliente em branco para enviar para Arcos/Divinopolis.",
       );
@@ -999,12 +862,8 @@ async function handleSale(event) {
       : null;
     const candidateCustomer = {
       document: documentValue,
-      name: plainCustomerText(
-        data.get("customer") || existingCustomer?.name || "",
-      ),
-      address: plainCustomerText(
-        data.get("address") || existingCustomer?.address || "",
-      ),
+      name: plainCustomerText(data.get("customer") || existingCustomer?.name || ""),
+      address: plainCustomerText(data.get("address") || existingCustomer?.address || ""),
       phone: data.get("phone") || existingCustomer?.phone || "",
       city: existingCustomer?.city || "",
       uf: existingCustomer?.uf || "",
@@ -1013,8 +872,7 @@ async function handleSale(event) {
       paymentTerm: existingCustomer?.paymentTerm || "",
     };
     const orderSalesperson =
-      normalizeSalespersonName(data.get("salesperson")) ||
-      linkedCustomerSalesperson(candidateCustomer);
+      normalizeSalespersonName(data.get("salesperson")) || linkedCustomerSalesperson(candidateCustomer);
     if (!directStockLocation && !orderSalesperson) {
       showToast("Selecione o vendedor do pedido.");
       return;
@@ -1028,16 +886,9 @@ async function handleSale(event) {
     const paymentRule = resolvePaymentRule(candidateCustomer);
     const paymentTermInput = qs("#sale-payment-term");
     const selectedPayment = paymentInput?.value || data.get("payment") || "";
-    const typedPaymentTerm = String(
-      paymentTermInput?.value || data.get("paymentTerm") || "",
-    ).trim();
-    const orderPayment =
-      selectedPayment ||
-      paymentRule?.payment ||
-      state.paymentMethods[0] ||
-      "Boleto";
-    const orderPaymentTerm =
-      typedPaymentTerm || paymentInput?.dataset.term || paymentRule?.term || "";
+    const typedPaymentTerm = String(paymentTermInput?.value || data.get("paymentTerm") || "").trim();
+    const orderPayment = selectedPayment || paymentRule?.payment || state.paymentMethods[0] || "Boleto";
+    const orderPaymentTerm = typedPaymentTerm || paymentInput?.dataset.term || paymentRule?.term || "";
     if (paymentTermInput) paymentTermInput.value = orderPaymentTerm || "";
 
     const commitCustomerSelection = () => {
@@ -1049,12 +900,10 @@ async function handleSale(event) {
         salesperson: orderSalesperson || data.get("salesperson"),
       });
       if (editedDirectItems.length || groupedDirectItems.length) {
-        (editingGroupedDirect ? editedDirectItems : groupedDirectItems).forEach(
-          (item) => {
-            const itemProduct = findStockProductByName(item.product);
-            if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
-          },
-        );
+        (editingGroupedDirect ? editedDirectItems : groupedDirectItems).forEach((item) => {
+          const itemProduct = findStockProductByName(item.product);
+          if (itemProduct) customer.lastPrices[itemProduct.id] = item.price;
+        });
       } else if (standardOrderItems.length) {
         standardOrderItems.forEach((item) => {
           customer.lastPrices[item.productId] = item.price;
@@ -1077,18 +926,11 @@ async function handleSale(event) {
         ? standardOrderItems.reduce((sum, item) => sum + item.value, 0)
         : qty * price;
     const orderUnitPrice =
-      (groupedDirectItems.length || standardOrderItems.length) && qty
-        ? value / qty
-        : price;
-    const isGroupedDirectOrder = Boolean(
-      sourceEntry && sourceEntryGroup.length > 1 && !editingOrderId,
-    );
+      (groupedDirectItems.length || standardOrderItems.length) && qty ? value / qty : price;
+    const isGroupedDirectOrder = Boolean(sourceEntry && sourceEntryGroup.length > 1 && !editingOrderId);
     const groupedProductsLabel = isGroupedDirectOrder
       ? groupedDirectItems
-          .map(
-            (item) =>
-              `${item.product} ${formatQty(item.qty)} ${money.format(item.price)}`,
-          )
+          .map((item) => `${item.product} ${formatQty(item.qty)} ${money.format(item.price)}`)
           .join(" / ")
       : "";
     const groupedOrderItems = groupedDirectItems.map((item) => ({
@@ -1101,9 +943,7 @@ async function handleSale(event) {
     }));
     const standardProductsLabel =
       standardOrderItems.length > 1
-        ? standardOrderItems
-            .map((item) => `${item.product} ${formatQty(item.qty)}`)
-            .join(" / ")
+        ? standardOrderItems.map((item) => `${item.product} ${formatQty(item.qty)}`).join(" / ")
         : "";
 
     if (editingOrderId) {
@@ -1166,9 +1006,7 @@ async function handleSale(event) {
 
     const customer = commitCustomerSelection();
     const id = nextOrderId(sourceEntry ? "PVN" : "PV", orderPage?.max || 0);
-    state.reusableOrderIds = (state.reusableOrderIds || []).filter(
-      (reusableId) => reusableId !== id,
-    );
+    state.reusableOrderIds = (state.reusableOrderIds || []).filter((reusableId) => reusableId !== id);
     const order = {
       id,
       customerDoc: customer.document,
@@ -1190,8 +1028,7 @@ async function handleSale(event) {
       status: "Aberto",
       deliveryStatus: isDirectLoad ? "Entregue" : "Pedido",
       stockPosted: isDirectLoad,
-      driver:
-        driver || (sourceEntry ? cleanDriverName(sourceEntry.loadedBy) : ""),
+      driver: driver || (sourceEntry ? cleanDriverName(sourceEntry.loadedBy) : ""),
       deliveryForecast: sourceEntry?.date || "",
       deliveryNote: sourceEntry
         ? `Pedido vinculado a NF-e ${sourceEntry.invoice}. Pedido fabrica ${sourceEntry.factoryOrder || "-"}.`
@@ -1199,9 +1036,7 @@ async function handleSale(event) {
       stockLocation,
       directLoad: isDirectLoad,
       sourceEntryId: sourceEntry?.id || "",
-      sourceEntryIds: sourceEntryGroup.length
-        ? sourceEntryGroup.map((entry) => entry.id)
-        : [],
+      sourceEntryIds: sourceEntryGroup.length ? sourceEntryGroup.map((entry) => entry.id) : [],
       directLoadItems: groupedDirectItems,
       items: isGroupedDirectOrder ? groupedOrderItems : standardOrderItems,
       sourceInvoice: sourceEntry?.invoice || "",
@@ -1231,8 +1066,7 @@ async function handleSale(event) {
         ? entryRemainingQuantity(sourceEntry)
         : 0;
     const hasPendingDirectDistribution = Boolean(
-      (sourceEntryGroup.length && remainingGroupEntryIds.length) ||
-        directRemaining > 0.009,
+      (sourceEntryGroup.length && remainingGroupEntryIds.length) || directRemaining > 0.009,
     );
     if (isDirectLoad) {
       order.distributionPending = hasPendingDirectDistribution;
@@ -1250,16 +1084,12 @@ async function handleSale(event) {
     }
     if (directEntryId && directRemaining > 0.009) {
       createDirectOrderFromEntry(directEntryId);
-      showToast(
-        `Parte salva. Ainda falta distribuir ${formatQty(directRemaining)} desta nota.`,
-      );
+      showToast(`Parte salva. Ainda falta distribuir ${formatQty(directRemaining)} desta nota.`);
       return;
     }
     if (remainingGroupEntryIds.length) {
       createDirectOrderFromEntryGroup(remainingGroupEntryIds.join(","));
-      showToast(
-        "Parte salva. A nota ainda tem produto com saldo para distribuir.",
-      );
+      showToast("Parte salva. A nota ainda tem produto com saldo para distribuir.");
       return;
     }
     showToast(
@@ -1275,14 +1105,9 @@ async function handleSale(event) {
 
 export function bindOrderFormEvents() {
   qs("#sale-form").addEventListener("submit", handleSale);
-  qs("#direct-load-items-table").addEventListener(
-    "input",
-    updateDirectLoadItemTotals,
-  );
+  qs("#direct-load-items-table").addEventListener("input", updateDirectLoadItemTotals);
   qs("#enable-load-distribution").addEventListener("click", () => {
-    const order = editingOrderId
-      ? state.orders.find((item) => item.id === editingOrderId)
-      : null;
+    const order = editingOrderId ? state.orders.find((item) => item.id === editingOrderId) : null;
     const entryId = distributionDraft.entryId || order?.sourceEntryId || "";
     const entry = state.stockEntries.find((item) => item.id === entryId);
     if (!entry) {
@@ -1380,17 +1205,12 @@ export function bindOrderFormEvents() {
     updateSaleTotalPreview();
   });
   qs("#toggle-freight-return").addEventListener("click", () => {
-    setSaleFreightType(
-      qs("#sale-freight-type").value === "retorno" ? "entrega" : "retorno",
-    );
+    setSaleFreightType(qs("#sale-freight-type").value === "retorno" ? "entrega" : "retorno");
   });
   qs("#toggle-pickup-order").addEventListener("click", () => {
     setSalePickupOrder(qs("#sale-pickup-order").value !== "true");
   });
-  qs('[name="salesperson"]').addEventListener(
-    "change",
-    applyCurrentPaymentRule,
-  );
+  qs('[name="salesperson"]').addEventListener("change", applyCurrentPaymentRule);
   qs('[name="salesperson"]').addEventListener("focus", () => {
     const select = qs('[name="salesperson"]');
     const selected = normalizeSalespersonName(select.value);
@@ -1401,10 +1221,8 @@ export function bindOrderFormEvents() {
     renderSaleProductOptions();
     updateDirectLoadDestinationMode();
   });
-  ["#customer-search", "#customer-document", "#customer-name"].forEach(
-    (selector) => {
-      qs(selector)?.addEventListener("input", updateDirectLoadDestinationMode);
-      qs(selector)?.addEventListener("change", updateDirectLoadDestinationMode);
-    },
-  );
+  ["#customer-search", "#customer-document", "#customer-name"].forEach((selector) => {
+    qs(selector)?.addEventListener("input", updateDirectLoadDestinationMode);
+    qs(selector)?.addEventListener("change", updateDirectLoadDestinationMode);
+  });
 }

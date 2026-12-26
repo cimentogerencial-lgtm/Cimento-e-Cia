@@ -10,12 +10,8 @@ const exec = promisify(execFile);
 
 async function startPostgres(initialState) {
   const platform = process.platform === "win32" ? "windows" : process.platform;
-  const binaries = await import(
-    `@embedded-postgres/${platform}-${process.arch}`
-  );
-  const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), "cimento-postgres-test-"),
-  );
+  const binaries = await import(`@embedded-postgres/${platform}-${process.arch}`);
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "cimento-postgres-test-"));
   const safeDirectory = path.resolve(directory);
   if (
     path.dirname(safeDirectory) !== path.resolve(os.tmpdir()) ||
@@ -34,11 +30,7 @@ async function startPostgres(initialState) {
   async function stop() {
     await Promise.all([...clients].map((client) => client.end()));
     if (started) {
-      await exec(
-        binaries.pg_ctl,
-        ["-D", data, "-m", "fast", "-w", "stop"],
-        options,
-      );
+      await exec(binaries.pg_ctl, ["-D", data, "-m", "fast", "-w", "stop"], options);
       started = false;
     }
     // O destino absoluto foi conferido antes de criar o cluster; não recebe entrada externa.
@@ -69,16 +61,7 @@ async function startPostgres(initialState) {
   try {
     await exec(
       binaries.initdb,
-      [
-        "-D",
-        data,
-        "-U",
-        "postgres",
-        "--auth=trust",
-        "--encoding=UTF8",
-        "--locale=C",
-        "--no-sync",
-      ],
+      ["-D", data, "-U", "postgres", "--auth=trust", "--encoding=UTF8", "--locale=C", "--no-sync"],
       options,
     );
     if (platform === "windows") {
@@ -90,8 +73,7 @@ async function startPostgres(initialState) {
       child.stderr.resume();
       started = true;
       for (let i = 0; i < 150; i++) {
-        if (child.exitCode !== null)
-          throw new Error("PostgreSQL local encerrou.");
+        if (child.exitCode !== null) throw new Error("PostgreSQL local encerrou.");
         try {
           await (await connect()).end();
           break;
@@ -124,13 +106,9 @@ async function startPostgres(initialState) {
       grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;`);
     const root = path.resolve(__dirname, "../..");
     const migrations = path.join(root, "supabase/migrations");
-    for (const file of (await fs.readdir(migrations))
-      .filter((name) => name.endsWith(".sql"))
-      .sort()) {
+    for (const file of (await fs.readdir(migrations)).filter((name) => name.endsWith(".sql")).sort()) {
       try {
-        await admin.query(
-          await fs.readFile(path.join(migrations, file), "utf8"),
-        );
+        await admin.query(await fs.readFile(path.join(migrations, file), "utf8"));
       } catch (e) {
         console.error(file, e.position);
         throw e;

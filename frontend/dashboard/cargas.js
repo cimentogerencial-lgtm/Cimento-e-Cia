@@ -19,11 +19,7 @@ export function dailyLoadPrimaryEntry(load) {
 }
 
 export function hasDailyLoadSlot(entry) {
-  return (
-    entry.dailyLoadSlot !== "" &&
-    entry.dailyLoadSlot !== undefined &&
-    entry.dailyLoadSlot !== null
-  );
+  return entry.dailyLoadSlot !== "" && entry.dailyLoadSlot !== undefined && entry.dailyLoadSlot !== null;
 }
 
 export function dailyLoadGroupId(entry) {
@@ -32,8 +28,7 @@ export function dailyLoadGroupId(entry) {
     "nota",
     entry.invoice || "",
     normalizeSearch(entry.supplier || ""),
-    cleanOvNumber(entry.factoryOrder) ||
-      normalizeSearch(entry.factoryOrder || ""),
+    cleanOvNumber(entry.factoryOrder) || normalizeSearch(entry.factoryOrder || ""),
     normalizeSearch(cleanDriverName(entry.loadedBy)),
   ].join("|");
 }
@@ -75,18 +70,12 @@ export function buildDailyLoadGroups(entries) {
     groups.get(groupId).entries.push(entry);
   });
   return Array.from(groups.values()).map((group) => {
-    const firstWithSlot = group.entries.find((entry) =>
-      hasDailyLoadSlot(entry),
-    );
+    const firstWithSlot = group.entries.find((entry) => hasDailyLoadSlot(entry));
     group.dailyLoadSlot = firstWithSlot?.dailyLoadSlot ?? group.dailyLoadSlot;
     group.products = group.entries.map(
-      (entry) =>
-        `${entry.product || "-"} (${formatQty(Number(entry.quantity || 0))})`,
+      (entry) => `${entry.product || "-"} (${formatQty(Number(entry.quantity || 0))})`,
     );
-    group.quantity = group.entries.reduce(
-      (sum, entry) => sum + Number(entry.quantity || 0),
-      0,
-    );
+    group.quantity = group.entries.reduce((sum, entry) => sum + Number(entry.quantity || 0), 0);
     return group;
   });
 }

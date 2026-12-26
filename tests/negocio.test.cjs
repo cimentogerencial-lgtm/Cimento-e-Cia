@@ -41,10 +41,7 @@ test("pedido com vários itens gera parcelas sem perder centavos e não baixa es
   emission.postPreparedOrder(order, { product: p, stockQtyBeforeOrder: 100 });
   assert.equal(p.locations.Divinopolis, 100);
   assert.equal(order.deliveryStatus, "Pedido");
-  assert.deepEqual(
-    plain(app.state.receivables.map((item) => item.value)),
-    [10, 10, 10.01],
-  );
+  assert.deepEqual(plain(app.state.receivables.map((item) => item.value)), [10, 10, 10.01]);
   assert.deepEqual(plain(app.state.receivables.map((item) => item.due)), [
     "2026-12-08",
     "2026-12-15",
@@ -54,25 +51,15 @@ test("pedido com vários itens gera parcelas sem perder centavos e não baixa es
   assert.equal(p.locations.Divinopolis, 97);
   assert.equal(p2.locations.Divinopolis, 49);
   logistics.transitionOrderStage(order, "Entregue");
-  assert.equal(
-    p.locations.Divinopolis,
-    97,
-    "entrega repetida não pode baixar duas vezes",
-  );
+  assert.equal(p.locations.Divinopolis, 97, "entrega repetida não pode baixar duas vezes");
   assert.equal(app.state.movements.length, 2);
-  assert.equal(
-    logistics.transitionOrderStage(order, "Pedido").stockReversed,
-    true,
-  );
+  assert.equal(logistics.transitionOrderStage(order, "Pedido").stockReversed, true);
   assert.equal(p.locations.Divinopolis, 100);
   logistics.transitionOrderStage(order, "Pedido");
   assert.equal(p.locations.Divinopolis, 100);
   app.state.financialAccounts[0].balance = 0;
   const installment = app.state.receivables[0];
-  assert.equal(
-    finance.receiveReceivableValue(installment, 4, "2026-12-08"),
-    true,
-  );
+  assert.equal(finance.receiveReceivableValue(installment, 4, "2026-12-08"), true);
   assert.equal(finance.orderFinancialStatus(order), "Parcial");
   assert.equal(finance.orderHasFinancialPayment(order.id), true);
   finance.receiveReceivableValue(installment, 999, "2026-12-08");
@@ -102,10 +89,7 @@ test("itens repetidos e crédito de edição são conferidos em conjunto antes d
     }).ok,
     true,
   );
-  assert.equal(
-    stock.hasStockForOrderItems(items, "Arcos", { creditOrder: delivered }).ok,
-    false,
-  );
+  assert.equal(stock.hasStockForOrderItems(items, "Arcos", { creditOrder: delivered }).ok, false);
   assert.equal(p.locations.Divinopolis, 10);
 });
 
@@ -121,17 +105,11 @@ test("entrega sem saldo ou em período bloqueado preserva pedido, estoque e movi
     items: [{ productId: "cimento", qty: 6 }],
   };
   const before = plain(order);
-  assert.equal(
-    logistics.transitionOrderStage(order, "Entregue").reason,
-    "stock",
-  );
+  assert.equal(logistics.transitionOrderStage(order, "Entregue").reason, "stock");
   assert.deepEqual(plain(order), before);
   order.items[0].qty = 1;
   app.state.stockLockDate = "2026-12-01";
-  assert.equal(
-    logistics.transitionOrderStage(order, "Entregue").reason,
-    "locked",
-  );
+  assert.equal(logistics.transitionOrderStage(order, "Entregue").reason, "locked");
   assert.equal(order.deliveryStatus, "Pedido");
   assert.equal(app.state.movements.length, 0);
 });
@@ -170,11 +148,7 @@ test("distribuição parcial de nota mantém saldo e vínculos; carga direta nã
     payment: "Pix",
   };
   emission.postPreparedOrder(order, { product: p, sourceEntry: entry });
-  assert.equal(
-    p.locations.Divinopolis,
-    0,
-    "a entrada deixa o saldo comum ao iniciar distribuição",
-  );
+  assert.equal(p.locations.Divinopolis, 0, "a entrada deixa o saldo comum ao iniciar distribuição");
   assert.equal(quantity.entryRemainingQuantity(entry), 60);
   assert.equal(note.status, "Distribuição pendente");
   assert.deepEqual(plain(note.linkedOrderIds), ["PVN-01"]);
@@ -217,9 +191,7 @@ test("edição entregue valida antes de estornar; baixa financeira bloqueia nova
     stockPosted: true,
     deliveryStatus: "Entregue",
     stockLocation: "Divinopolis",
-    items: [
-      { productId: p.id, product: p.product, qty: 5, price: 10, value: 50 },
-    ],
+    items: [{ productId: p.id, product: p.product, qty: 5, price: 10, value: 50 }],
   };
   app.state.orders.push(order);
   const customer = {
@@ -257,10 +229,7 @@ test("edição entregue valida antes de estornar; baixa financeira bloqueia nova
   assert.equal(order.value, 80);
   assert.equal(app.state.receivables[0].value, 80);
   app.state.receivables[0].paidValue = 1;
-  assert.equal(
-    applyPreparedOrderEdit(order, { ...changes, qty: 1 }).reason,
-    "financial",
-  );
+  assert.equal(applyPreparedOrderEdit(order, { ...changes, qty: 1 }).reason, "financial");
   assert.equal(order.qty, 8);
 });
 
@@ -368,9 +337,7 @@ test("exclusão de pedido bloqueia baixa financeira e período travado, e estorn
 test("edição de carga direta valida saldo disponível da nota e reemissão de parcelas preserva centavos exatos", async () => {
   const app = await loadApplication();
   const { applyPreparedOrderEdit } = await app.load("pedidos/edicao.js");
-  const { replaceOpenReceivablesForOrder } = await app.load(
-    "financeiro/regras.js",
-  );
+  const { replaceOpenReceivablesForOrder } = await app.load("financeiro/regras.js");
   const p = product("cimento", 0);
   app.state.stock.push(p);
   const entry = {
@@ -435,14 +402,12 @@ test("edição de carga direta valida saldo disponível da nota e reemissão de 
   );
   order.value = 0.3;
   replaceOpenReceivablesForOrder(order);
-  assert.deepEqual(
-    plain(app.state.receivables.map((item) => item.paidValue)),
-    [0.1, 0.1, 0.1],
-  );
-  assert.deepEqual(
-    plain(app.state.receivables.map((item) => item.status)),
-    ["Recebido", "Recebido", "Recebido"],
-  );
+  assert.deepEqual(plain(app.state.receivables.map((item) => item.paidValue)), [0.1, 0.1, 0.1]);
+  assert.deepEqual(plain(app.state.receivables.map((item) => item.status)), [
+    "Recebido",
+    "Recebido",
+    "Recebido",
+  ]);
 });
 
 test("edição de carga direta agrupada atualiza preços por item, directLoadItems e parcelas sem alterar alocações da nota", async () => {
@@ -560,13 +525,10 @@ test("edição de carga direta agrupada atualiza preços por item, directLoadIte
   assert.equal(order.qty, 150);
   assert.equal(order.value, 5762.5);
   assert.equal(order.price, 5762.5 / 150);
-  assert.deepEqual(
-    plain(order.items.map((item) => ({ price: item.price, value: item.value }))),
-    [
-      { price: 36.5, value: 3650 },
-      { price: 42.25, value: 2112.5 },
-    ],
-  );
+  assert.deepEqual(plain(order.items.map((item) => ({ price: item.price, value: item.value }))), [
+    { price: 36.5, value: 3650 },
+    { price: 42.25, value: 2112.5 },
+  ]);
   assert.deepEqual(
     plain(
       order.directLoadItems.map((item) => ({
@@ -598,8 +560,5 @@ test("isAdministratorUser não concede acesso administrativo por chave ou e-mail
     }),
     false,
   );
-  assert.equal(
-    isAdministratorUser({ user: "x", role: "Administrador" }),
-    true,
-  );
+  assert.equal(isAdministratorUser({ user: "x", role: "Administrador" }), true);
 });

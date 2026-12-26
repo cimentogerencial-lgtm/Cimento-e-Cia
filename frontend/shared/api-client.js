@@ -7,15 +7,11 @@ function buildQueryString(params = {}) {
     if (Array.isArray(value)) {
       for (const item of value) {
         if (item !== undefined && item !== null && String(item).trim() !== "") {
-          pairs.push(
-            `${encodeURIComponent(key)}=${encodeURIComponent(String(item).trim())}`,
-          );
+          pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(item).trim())}`);
         }
       }
     } else {
-      pairs.push(
-        `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`,
-      );
+      pairs.push(`${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`);
     }
   }
   return pairs.length ? `?${pairs.join("&")}` : "";
@@ -30,11 +26,7 @@ export async function loadWorkspace() {
   return apiRequest("/v1/modulo", { method: "GET" });
 }
 
-export async function saveWorkspaceMutations({
-  expectedRevision,
-  changes,
-  idempotencyKey,
-} = {}) {
+export async function saveWorkspaceMutations({ expectedRevision, changes, idempotencyKey } = {}) {
   return apiRequest("/v1/workspace/mutations", {
     method: "POST",
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
@@ -46,10 +38,7 @@ export async function saveWorkspaceMutations({
   });
 }
 
-export async function updateAccessProfiles({
-  expectedRevision,
-  profiles,
-} = {}) {
+export async function updateAccessProfiles({ expectedRevision, profiles } = {}) {
   return apiRequest("/v1/profiles", {
     method: "PUT",
     body: {
@@ -66,10 +55,9 @@ export async function queryOrdersReport(filters = {}) {
 }
 
 export async function querySalesWeightedAverage(filters = {}) {
-  return apiRequest(
-    `/v1/relatorios/media-ponderada-vendas${buildQueryString(filters)}`,
-    { method: "GET" },
-  );
+  return apiRequest(`/v1/relatorios/media-ponderada-vendas${buildQueryString(filters)}`, {
+    method: "GET",
+  });
 }
 
 export async function queryStockBalances(filters = {}) {
@@ -79,8 +67,5 @@ export async function queryStockBalances(filters = {}) {
 }
 
 export async function queryReceivablesSummary(filters = {}) {
-  return apiRequest(
-    `/v1/financeiro/recebiveis-resumo${buildQueryString(filters)}`,
-    { method: "GET" },
-  );
+  return apiRequest(`/v1/financeiro/recebiveis-resumo${buildQueryString(filters)}`, { method: "GET" });
 }

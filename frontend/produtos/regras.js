@@ -17,10 +17,9 @@ export function makeProductId(productName, factory) {
 
 export function productDeleteKeys(product) {
   if (!product) return [];
-  return [
-    product.id,
-    `${normalizeSearch(product.product)}|${normalizeSearch(product.factory)}`,
-  ].filter(Boolean);
+  return [product.id, `${normalizeSearch(product.product)}|${normalizeSearch(product.factory)}`].filter(
+    Boolean,
+  );
 }
 
 export function isDeletedProduct(product, keys = state.deletedProductKeys) {
@@ -29,9 +28,7 @@ export function isDeletedProduct(product, keys = state.deletedProductKeys) {
 }
 
 export function rememberDeletedProduct(product) {
-  state.deletedProductKeys = Array.isArray(state.deletedProductKeys)
-    ? state.deletedProductKeys
-    : [];
+  state.deletedProductKeys = Array.isArray(state.deletedProductKeys) ? state.deletedProductKeys : [];
   const keys = new Set(state.deletedProductKeys);
   productDeleteKeys(product).forEach((key) => keys.add(key));
   state.deletedProductKeys = [...keys];
@@ -40,7 +37,5 @@ export function rememberDeletedProduct(product) {
 export function forgetDeletedProduct(product) {
   if (!Array.isArray(state.deletedProductKeys)) return;
   const keys = new Set(productDeleteKeys(product));
-  state.deletedProductKeys = state.deletedProductKeys.filter(
-    (key) => !keys.has(key),
-  );
+  state.deletedProductKeys = state.deletedProductKeys.filter((key) => !keys.has(key));
 }

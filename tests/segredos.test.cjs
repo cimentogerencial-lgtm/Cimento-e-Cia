@@ -7,10 +7,7 @@ const vm = require("node:vm");
 const { stripTypeScriptTypes } = require("node:module");
 const { execFileSync } = require("node:child_process");
 const security = require("../supabase/functions/_shared/security.mjs");
-const {
-  loadServerEnvironment,
-  safeErrorMessage,
-} = require("../scripts/lib/environment.cjs");
+const { loadServerEnvironment, safeErrorMessage } = require("../scripts/lib/environment.cjs");
 
 const { scanText, scanRepository } = require("../scripts/auditar-segredos.cjs");
 const { createApp } = require("../backend/app.mjs");
@@ -27,13 +24,8 @@ const jwt = (role) =>
   ].join(".");
 
 async function temporaryDirectory(t) {
-  const directory = await fs.mkdtemp(
-    path.join(os.tmpdir(), "cimento-secrets-test-"),
-  );
-  assert.equal(
-    path.dirname(path.resolve(directory)),
-    path.resolve(os.tmpdir()),
-  );
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "cimento-secrets-test-"));
+  assert.equal(path.dirname(path.resolve(directory)), path.resolve(os.tmpdir()));
   assert.ok(path.basename(directory).startsWith("cimento-secrets-test-"));
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   return directory;
@@ -51,10 +43,7 @@ test(".env do servidor carrega valores sem substituir o ambiente do processo", a
   assert.equal(env.PGHOST, "configured.example.test");
   assert.equal(env.PGPASSWORD, fakePassword);
   assert.equal(env.SUPABASE_SERVICE_ROLE_KEY, fakeSecret);
-  assert.deepEqual(
-    loadServerEnvironment({ file: path.join(directory, "missing"), env: {} }),
-    {},
-  );
+  assert.deepEqual(loadServerEnvironment({ file: path.join(directory, "missing"), env: {} }), {});
   const child = execFileSync(
     process.execPath,
     [
@@ -78,7 +67,9 @@ test("Express publica somente URL e chave pública do Supabase", async (t) => {
   const server = createApp(env).listen(0, "127.0.0.1");
   await require("node:events").once(server, "listening");
   t.after(() => server.close());
-  const source = await (await fetch("http://127.0.0.1:" + server.address().port + "/supabase-config.js")).text();
+  const source = await (
+    await fetch("http://127.0.0.1:" + server.address().port + "/supabase-config.js")
+  ).text();
   assert.equal(source.includes(fakeSecret), false);
   assert.equal(source.includes(fakePassword), false);
   const context = { window: {} };
@@ -162,9 +153,7 @@ test("erros administrativos ocultam senhas, tokens e conexões sem perder o diag
     SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
   };
   const message = safeErrorMessage(
-    new Error(
-      `Conexão recusada ${fakePassword} ${encodeURIComponent(fakePassword)} ${fakeSecret}`,
-    ),
+    new Error(`Conexão recusada ${fakePassword} ${encodeURIComponent(fakePassword)} ${fakeSecret}`),
     env,
   );
   assert.ok(message.startsWith("Conexão recusada"));
@@ -176,13 +165,9 @@ test("erros administrativos ocultam senhas, tokens e conexões sem perder o diag
       .includes(fakePassword),
     false,
   );
-  assert.doesNotThrow(() =>
-    security.redactSecrets("invalid", [String.fromCharCode(0xd800)]),
-  );
+  assert.doesNotThrow(() => security.redactSecrets("invalid", [String.fromCharCode(0xd800)]));
   const inline = safeErrorMessage(
-    new Error(
-      `Argumento inválido: --password=${fakePassword} ${jwt("authenticated")}`,
-    ),
+    new Error(`Argumento inválido: --password=${fakePassword} ${jwt("authenticated")}`),
     {},
   );
   assert.equal(inline.includes(fakePassword), false);
@@ -209,10 +194,7 @@ test("auditoria detecta credenciais e produz somente localizações redigidas", 
     ),
     [],
   );
-  assert.equal(
-    scanRepository(path.resolve(__dirname, "..")).findings.length,
-    0,
-  );
+  assert.equal(scanRepository(path.resolve(__dirname, "..")).findings.length, 0);
 });
 
 test("servidor público mantém arquivos de ambiente e código administrativo inacessíveis", async (t) => {
@@ -270,8 +252,7 @@ async function edgeFunction(values, fetcher) {
       new vm.SyntheticModule(
         Object.keys(security),
         function () {
-          for (const key of Object.keys(security))
-            this.setExport(key, security[key]);
+          for (const key of Object.keys(security)) this.setExport(key, security[key]);
         },
         { context },
       ),
@@ -286,11 +267,7 @@ test("Edge Function preserva autorização e cadastro sem divulgar credenciais n
     calls++;
   });
   assert.equal(
-    (
-      await unavailable(
-        new Request("https://function.example.test", { method: "POST" }),
-      )
-    ).status,
+    (await unavailable(new Request("https://function.example.test", { method: "POST" }))).status,
     500,
   );
   assert.equal(calls, 0);
@@ -306,17 +283,14 @@ test("Edge Function preserva autorização e cadastro sem divulgar credenciais n
       const route = new URL(url).pathname;
       requests.push({ route, ...options });
       if (route === "/auth/v1/user") return Response.json({ id: "synthetic" });
-      if (route === "/rest/v1/rpc/cimento_is_administrator")
-        return Response.json(administrator);
+      if (route === "/rest/v1/rpc/cimento_is_administrator") return Response.json(administrator);
       if (failCreation)
         return Response.json(
           { message: `Falha ${fakeSecret} ${fakePassword} synthetic-token` },
           { status: 400 },
         );
-      if (route === "/auth/v1/admin/users")
-        return Response.json({ id: "created-user" });
-      if (route === "/rest/v1/rpc/cimento_register_member")
-        return Response.json(null);
+      if (route === "/auth/v1/admin/users") return Response.json({ id: "created-user" });
+      if (route === "/rest/v1/rpc/cimento_register_member") return Response.json(null);
       throw new Error("Rota inesperada");
     },
   );
@@ -346,9 +320,7 @@ test("Edge Function preserva autorização e cadastro sem divulgar credenciais n
   const created = await handler(request());
   assert.equal(created.status, 200);
   assert.deepEqual(await created.json(), { created: true });
-  const registration = requests.find(
-    (entry) => entry.route === "/rest/v1/rpc/cimento_register_member",
-  );
+  const registration = requests.find((entry) => entry.route === "/rest/v1/rpc/cimento_register_member");
   assert.deepEqual(JSON.parse(registration.body), {
     p_auth_id: "created-user",
     p_email: "user@example.test",
@@ -362,7 +334,5 @@ test("Edge Function preserva autorização e cadastro sem divulgar credenciais n
   const denied = await handler(request());
   assert.equal(denied.status, 403);
   assert.equal(requests.length - before, 2);
-  assert.ok(
-    requests.slice(before).every((entry) => !entry.route.includes("/admin/")),
-  );
+  assert.ok(requests.slice(before).every((entry) => !entry.route.includes("/admin/")));
 });

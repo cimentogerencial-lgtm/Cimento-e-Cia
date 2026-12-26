@@ -13,11 +13,7 @@ import {
 } from "../estoque/regras.js";
 import { detectBrand } from "../produtos/produtos.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import {
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
+import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
 import {
   cleanDocument,
   daysBetweenDates,
@@ -117,13 +113,10 @@ function buildRecentImportedNotes(daysBack = 4) {
               : state.stockEntries.filter(
                   (item) =>
                     item.invoice === entry.invoice &&
-                    normalizeSearch(item.supplier) ===
-                      normalizeSearch(entry.supplier),
+                    normalizeSearch(item.supplier) === normalizeSearch(entry.supplier),
                 ).length),
           status:
-            entry.distributionStarted ||
-            linkedOrders.length ||
-            stockDestinations.length
+            entry.distributionStarted || linkedOrders.length || stockDestinations.length
               ? "Importada vinculada"
               : "Importada",
         },
@@ -133,8 +126,7 @@ function buildRecentImportedNotes(daysBack = 4) {
 
   return [...notesByKey.values()].sort(
     (a, b) =>
-      String(b.issue).localeCompare(String(a.issue)) ||
-      String(b.number).localeCompare(String(a.number)),
+      String(b.issue).localeCompare(String(a.issue)) || String(b.number).localeCompare(String(a.number)),
   );
 }
 
@@ -148,10 +140,12 @@ export function renderNotes() {
     <tr>
       <td><strong>${escapeHtml(note.number)}</strong></td>
       <td>${escapeHtml(note.supplier)}</td>
-      <td>${escapeHtml(String(note.issue || "")
-        .split("-")
-        .reverse()
-        .join("/"))}</td>
+      <td>${escapeHtml(
+        String(note.issue || "")
+          .split("-")
+          .reverse()
+          .join("/"),
+      )}</td>
       <td>${escapeHtml(note.ovNumber || "-")}</td>
       <td>${escapeHtml(note.destination)}</td>
       <td class="right">${escapeHtml(note.items)}</td>
@@ -195,14 +189,7 @@ function pickObservationValue(text, labels) {
 function extractNoteMetadata(observationText) {
   const text = String(observationText || "");
   const ovNumberRaw =
-    pickObservationValue(text, [
-      "numero ovs",
-      "numero ovs",
-      "numero ov",
-      "numero ov",
-      "ovs",
-      "ov",
-    ]) ||
+    pickObservationValue(text, ["numero ovs", "numero ovs", "numero ov", "numero ov", "ovs", "ov"]) ||
     text.match(/\bOVS?[-\s:]?([A-Z0-9./-]+)/i)?.[1] ||
     "";
   const loadedBy = extractDriverName(text);
@@ -215,13 +202,9 @@ function extractNoteMetadata(observationText) {
 }
 
 function importedItemQuantityInBags(det) {
-  const rawQuantity = Number(
-    det.querySelector("qCom")?.textContent?.replace(",", ".") || 0,
-  );
+  const rawQuantity = Number(det.querySelector("qCom")?.textContent?.replace(",", ".") || 0);
   const unit = normalizeSearch(
-    det.querySelector("uCom")?.textContent ||
-      det.querySelector("uTrib")?.textContent ||
-      "",
+    det.querySelector("uCom")?.textContent || det.querySelector("uTrib")?.textContent || "",
   );
   const productName = det.querySelector("xProd")?.textContent?.trim() || "";
   if (!Number.isFinite(rawQuantity) || rawQuantity <= 0) return 0;
@@ -232,16 +215,7 @@ function importedItemQuantityInBags(det) {
   const kgPerBag = kgMatch ? Number(kgMatch[1]) : 50;
   const bagsPerTon = 1000 / kgPerBag;
   const isTon = ["ton", "tonelada", "toneladas", "t"].includes(unit);
-  const isBag = [
-    "sc",
-    "saco",
-    "sacos",
-    "un",
-    "und",
-    "unid",
-    "unidade",
-    "unidades",
-  ].includes(unit);
+  const isBag = ["sc", "saco", "sacos", "un", "und", "unid", "unidade", "unidades"].includes(unit);
 
   if (isTon) return rawQuantity * bagsPerTon;
   if (isBag) return rawQuantity;
@@ -257,13 +231,9 @@ function parseNfeXml(xmlText) {
     doc.querySelector(selector)?.textContent?.trim() || fallback;
   const items = Array.from(doc.querySelectorAll("det"))
     .map((det) => ({
-      product:
-        det.querySelector("xProd")?.textContent?.trim() ||
-        "Produto sem descricao",
+      product: det.querySelector("xProd")?.textContent?.trim() || "Produto sem descricao",
       quantity: importedItemQuantityInBags(det),
-      invoiceQuantity: Number(
-        det.querySelector("qCom")?.textContent?.replace(",", ".") || 0,
-      ),
+      invoiceQuantity: Number(det.querySelector("qCom")?.textContent?.replace(",", ".") || 0),
       invoiceUnit:
         det.querySelector("uCom")?.textContent?.trim() ||
         det.querySelector("uTrib")?.textContent?.trim() ||
@@ -274,10 +244,7 @@ function parseNfeXml(xmlText) {
       ),
     }))
     .filter((item) => item.quantity > 0);
-  const observation = [
-    getText("infAdic infCpl", ""),
-    getText("infAdic infAdFisco", ""),
-  ]
+  const observation = [getText("infAdic infCpl", ""), getText("infAdic infAdFisco", "")]
     .filter(Boolean)
     .join(" ");
   const metadata = extractNoteMetadata(observation);
@@ -285,9 +252,7 @@ function parseNfeXml(xmlText) {
   return {
     number: getText("nNF", `NF-${Date.now().toString().slice(-4)}`),
     supplier: getText("emit xNome", "Fornecedor nao identificado"),
-    recipientDocument: cleanDocument(
-      getText("dest CNPJ", "") || getText("dest CPF", ""),
-    ),
+    recipientDocument: cleanDocument(getText("dest CNPJ", "") || getText("dest CPF", "")),
     issueDateTime: getText("dhEmi", getText("dEmi", today)),
     issue: getText("dhEmi", today).slice(0, 10),
     items,
@@ -298,10 +263,7 @@ function parseNfeXml(xmlText) {
 function importNote(xmlText, details = {}) {
   const note = parseNfeXml(xmlText);
   if (note.recipientDocument !== acceptedRecipientDocument) {
-    if (!details.silent)
-      showToast(
-        "XML recusado: destinatario diferente do CNPJ 04.152.053/0001-89.",
-      );
+    if (!details.silent) showToast("XML recusado: destinatario diferente do CNPJ 04.152.053/0001-89.");
     return { ok: false, reason: "destinatario" };
   }
   note.items = uniqueImportedNoteItems(note.items);
@@ -313,8 +275,7 @@ function importNote(xmlText, details = {}) {
   const alreadyImported =
     state.notes.some((item) => {
       return (
-        item.number === note.number &&
-        normalizeSearch(item.supplier) === normalizeSearch(note.supplier)
+        item.number === note.number && normalizeSearch(item.supplier) === normalizeSearch(note.supplier)
       );
     }) ||
     state.stockEntries.some((entry) => {
@@ -331,9 +292,7 @@ function importNote(xmlText, details = {}) {
   const ovNumber = note.ovNumber || "";
   const factoryOrder = ovNumber || details.factoryOrder || "Nao informado";
   const loadedBy =
-    cleanDriverName(note.loadedBy) ||
-    cleanDriverName(details.loadedBy) ||
-    "Nao informado";
+    cleanDriverName(note.loadedBy) || cleanDriverName(details.loadedBy) || "Nao informado";
   const entryDate = note.issue;
   const location = "";
 
@@ -385,26 +344,19 @@ function importNote(xmlText, details = {}) {
     saveState();
     saveStateToCloudNow();
     renderAll();
-    showToast(
-      `NF-e ${note.number} importada. Crie pedido ou defina o destino.`,
-    );
+    showToast(`NF-e ${note.number} importada. Crie pedido ou defina o destino.`);
   }
   return { ok: true, note };
 }
 
-function deleteImportedNote(
-  noteIndex,
-  noteNumber = "",
-  noteSupplierValue = "",
-) {
+function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") {
   let realNoteIndex = Number(noteIndex);
   let note = state.notes[realNoteIndex];
   if (!note && noteNumber) {
     const supplierKey = normalizeSearch(noteSupplierValue);
     realNoteIndex = state.notes.findIndex(
       (item) =>
-        item.number === noteNumber &&
-        (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+        item.number === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
     );
     note = state.notes[realNoteIndex];
   }
@@ -412,8 +364,7 @@ function deleteImportedNote(
     const supplierKey = normalizeSearch(noteSupplierValue);
     const entry = state.stockEntries.find(
       (item) =>
-        item.invoice === noteNumber &&
-        (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+        item.invoice === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
     );
     if (entry) {
       note = {
@@ -427,16 +378,10 @@ function deleteImportedNote(
   if (!note) return;
   const noteSupplier = normalizeSearch(note.supplier);
   const entries = state.stockEntries.filter((entry) => {
-    return (
-      entry.invoice === note.number &&
-      normalizeSearch(entry.supplier) === noteSupplier
-    );
+    return entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier;
   });
   const hasLinkedUse = entries.some(
-    (entry) =>
-      entry.generatedOrderId ||
-      entry.linkedOrderId ||
-      entryAllocations(entry).length,
+    (entry) => entry.generatedOrderId || entry.linkedOrderId || entryAllocations(entry).length,
   );
   if (hasLinkedUse || note.linkedOrderId) {
     showToast("Nao e possivel excluir: esta nota esta vinculada a pedido.");
@@ -464,10 +409,7 @@ function deleteImportedNote(
   });
 
   state.stockEntries = state.stockEntries.filter((entry) => {
-    return !(
-      entry.invoice === note.number &&
-      normalizeSearch(entry.supplier) === noteSupplier
-    );
+    return !(entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier);
   });
   if (realNoteIndex >= 0) state.notes.splice(realNoteIndex, 1);
   saveState();
@@ -509,9 +451,7 @@ async function importXmlFiles(files, input = null) {
       showCloudError(
         "Notas e entradas mantidas neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );
-      showToast(
-        `${imported} XML processados, mas o Supabase ainda não confirmou o salvamento.`,
-      );
+      showToast(`${imported} XML processados, mas o Supabase ainda não confirmou o salvamento.`);
       return;
     }
     showToast(

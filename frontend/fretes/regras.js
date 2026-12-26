@@ -4,9 +4,7 @@ import { state } from "../shared/store.js";
 export function normalizeFreightRatesList(rates = []) {
   const unique = new Map();
   rates.forEach((rate, index) => {
-    const type = ["entrega", "retorno", "galpao"].includes(rate?.type)
-      ? rate.type
-      : "entrega";
+    const type = ["entrega", "retorno", "galpao"].includes(rate?.type) ? rate.type : "entrega";
     const city = freightCityKey(rate?.city || "");
     if (!city) return;
     const key = `${type}|${normalizeSearch(city)}`;
@@ -31,8 +29,6 @@ export function freightCityKey(city) {
 
 export function freightRateFor(type, city) {
   return state.freightRates.find(
-    (rate) =>
-      rate.type === type &&
-      normalizeSearch(rate.city) === normalizeSearch(freightCityKey(city)),
+    (rate) => rate.type === type && normalizeSearch(rate.city) === normalizeSearch(freightCityKey(city)),
   );
 }

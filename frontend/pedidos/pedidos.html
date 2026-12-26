@@ -16,19 +16,9 @@
               autocomplete="off"
             />
           </label>
-          <button
-            class="secondary-btn lookup-btn"
-            id="lookup-customer-btn"
-            type="button"
-          >
-            Buscar
-          </button>
+          <button class="secondary-btn lookup-btn" id="lookup-customer-btn" type="button">Buscar</button>
         </div>
-        <div
-          class="customer-search-results"
-          id="customer-search-results"
-          hidden
-        ></div>
+        <div class="customer-search-results" id="customer-search-results" hidden></div>
         <label
           >CPF/CNPJ
           <input
@@ -40,28 +30,15 @@
         </label>
         <label
           >Cliente
-          <input
-            name="customer"
-            id="customer-name"
-            required
-            placeholder="Nome ou razao social"
-          />
+          <input name="customer" id="customer-name" required placeholder="Nome ou razao social" />
         </label>
         <label
           >Endereco
-          <input
-            name="address"
-            id="customer-address"
-            placeholder="Endereco do cliente"
-          />
+          <input name="address" id="customer-address" placeholder="Endereco do cliente" />
         </label>
         <label
           >Telefone
-          <input
-            name="phone"
-            id="customer-phone"
-            placeholder="Telefone ou WhatsApp"
-          />
+          <input name="phone" id="customer-phone" placeholder="Telefone ou WhatsApp" />
         </label>
       </div>
       <div class="sale-section sale-product-section">
@@ -87,18 +64,8 @@
             <option value="">Selecione o motorista</option>
           </select>
         </label>
-        <input
-          name="freightType"
-          id="sale-freight-type"
-          type="hidden"
-          value="entrega"
-        />
-        <input
-          name="pickupOrder"
-          id="sale-pickup-order"
-          type="hidden"
-          value="false"
-        />
+        <input name="freightType" id="sale-freight-type" type="hidden" value="entrega" />
+        <input name="pickupOrder" id="sale-pickup-order" type="hidden" value="false" />
         <div class="inline-actions">
           <button
             class="secondary-btn freight-return-btn"
@@ -132,24 +99,11 @@
         <h3>Valores e pagamento</h3>
         <label
           >Quantidade
-          <input
-            name="quantity"
-            type="number"
-            min="1"
-            placeholder="Informe a quantidade"
-            required
-          />
+          <input name="quantity" type="number" min="1" placeholder="Informe a quantidade" required />
         </label>
         <label
           >Preco unitario
-          <input
-            name="price"
-            type="number"
-            min="1"
-            step="0.01"
-            placeholder="Informe o valor"
-            required
-          />
+          <input name="price" type="number" min="1" step="0.01" placeholder="Informe o valor" required />
         </label>
         <label
           >Total do pedido
@@ -158,9 +112,7 @@
         <div class="sale-extra-items-panel" id="sale-extra-items-panel">
           <div class="sale-extra-items-head">
             <strong>Produtos adicionais</strong>
-            <button class="secondary-btn" id="add-sale-item" type="button">
-              Adicionar produto
-            </button>
+            <button class="secondary-btn" id="add-sale-item" type="button">Adicionar produto</button>
           </div>
           <table>
             <thead>
@@ -203,11 +155,7 @@
           >Numero da nota fiscal
           <input id="direct-load-invoice" readonly />
         </label>
-        <div
-          class="direct-load-items-panel"
-          id="direct-load-items-panel"
-          hidden
-        >
+        <div class="direct-load-items-panel" id="direct-load-items-panel" hidden>
           <strong>Produtos da nota</strong>
           <table>
             <thead>
@@ -222,30 +170,16 @@
           </table>
         </div>
         <div class="direct-load-distribution-control">
-          <button
-            class="secondary-btn"
-            id="enable-load-distribution"
-            type="button"
-          >
+          <button class="secondary-btn" id="enable-load-distribution" type="button">
             Distribuir carga
           </button>
-          <span id="direct-load-distribution-status"
-            >O pedido utilizara todo o saldo da nota.</span
-          >
+          <span id="direct-load-distribution-status">O pedido utilizara todo o saldo da nota.</span>
         </div>
-        <div
-          class="direct-load-distribution-ledger"
-          id="direct-load-distribution-ledger"
-          hidden
-        ></div>
+        <div class="direct-load-distribution-ledger" id="direct-load-distribution-ledger" hidden></div>
       </div>
       <div class="form-actions">
-        <button class="primary-btn" id="sale-submit-btn" type="submit">
-          Salvar pedido
-        </button>
-        <button class="secondary-btn" id="cancel-edit-order" type="button">
-          Cancelar edicao
-        </button>
+        <button class="primary-btn" id="sale-submit-btn" type="submit">Salvar pedido</button>
+        <button class="secondary-btn" id="cancel-edit-order" type="button">Cancelar edicao</button>
       </div>
     </form>
     <section class="panel">
@@ -262,11 +196,7 @@
           </label>
           <label
             >Cliente
-            <input
-              id="orders-customer-filter"
-              type="search"
-              placeholder="Nome, CPF ou CNPJ"
-            />
+            <input id="orders-customer-filter" type="search" placeholder="Nome, CPF ou CNPJ" />
           </label>
           <label
             >Financeiro
@@ -276,9 +206,7 @@
               <option value="Recebido">Recebido</option>
             </select>
           </label>
-          <button class="secondary-btn" id="clear-orders-filter" type="button">
-            Limpar
-          </button>
+          <button class="secondary-btn" id="clear-orders-filter" type="button">Limpar</button>
           <span class="tag" id="orders-count">0 pedidos</span>
           <div id="orders-pagination" class="order-actions" hidden>
             <button type="button" id="orders-prev">Anterior</button>
@@ -287,11 +215,7 @@
           </div>
         </div>
       </div>
-      <div
-        class="invoice-destinations-summary"
-        id="invoice-destinations-summary"
-        hidden
-      ></div>
+      <div class="invoice-destinations-summary" id="invoice-destinations-summary" hidden></div>
       <table>
         <thead>
           <tr>

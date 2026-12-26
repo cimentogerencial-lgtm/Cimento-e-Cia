@@ -6,9 +6,7 @@ export function normalizeSalespersonName(name) {
   const typedName = plainCustomerText(name || "");
   if (!typedName) return "";
   return (
-    state.salespeople.find(
-      (seller) => normalizeSearch(seller) === normalizeSearch(typedName),
-    ) || ""
+    state.salespeople.find((seller) => normalizeSearch(seller) === normalizeSearch(typedName)) || ""
   );
 }
 
@@ -16,9 +14,7 @@ export function canonicalPaymentMethod(value) {
   const payment = String(value || "").trim();
   if (!payment) return "";
   return (
-    state.paymentMethods.find(
-      (method) => normalizeSearch(method) === normalizeSearch(payment),
-    ) || ""
+    state.paymentMethods.find((method) => normalizeSearch(method) === normalizeSearch(payment)) || ""
   );
 }
 
@@ -38,10 +34,7 @@ export function linkedCustomerSalesperson(customer) {
       ? normalizeSearch(item.city) === city
       : address.includes(normalizeSearch(item.city));
     const ufMatches =
-      !item.uf ||
-      !uf ||
-      normalizeSearch(item.uf) === uf ||
-      address.includes(normalizeSearch(item.uf));
+      !item.uf || !uf || normalizeSearch(item.uf) === uf || address.includes(normalizeSearch(item.uf));
     return cityMatches && ufMatches;
   });
   return normalizeSalespersonName(rule?.salesperson) || "";
@@ -53,10 +46,7 @@ export function resolveCustomerSalesperson(customer) {
 
 export function cleanDriverName(value) {
   return String(value || "")
-    .replace(
-      /^(motorista|carregado por|quem carregou|condutor)\s*[:\-]?\s*/i,
-      "",
-    )
+    .replace(/^(motorista|carregado por|quem carregou|condutor)\s*[:\-]?\s*/i, "")
     .replace(/\b\d{1,2}[\/\-]\d{1,2}(?:[\/\-]\d{2,4})?\b/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -70,29 +60,18 @@ export function isUsefulDriverName(value) {
   const name = cleanDriverName(value);
   if (!name) return false;
   const normalized = normalizeSearch(name);
-  if (
-    [
-      "fiscal",
-      "nao informado",
-      "nao informado.",
-      "operador do sistema",
-    ].includes(normalized)
-  )
+  if (["fiscal", "nao informado", "nao informado.", "operador do sistema"].includes(normalized))
     return false;
   return name.split(/\s+/).filter(Boolean).length >= 2;
 }
 
 export function cleanDriverOptions(values) {
-  const cleaned = (values || [])
-    .map((value) => cleanDriverName(value))
-    .filter(isUsefulDriverName);
+  const cleaned = (values || []).map((value) => cleanDriverName(value)).filter(isUsefulDriverName);
   const byKey = new Map();
   cleaned.forEach((name) => {
     const key = normalizeSearch(name);
     const current = byKey.get(key);
     if (!current || name.length > current.length) byKey.set(key, name);
   });
-  return Array.from(byKey.values()).sort((a, b) =>
-    normalizeSearch(a).localeCompare(normalizeSearch(b)),
-  );
+  return Array.from(byKey.values()).sort((a, b) => normalizeSearch(a).localeCompare(normalizeSearch(b)));
 }

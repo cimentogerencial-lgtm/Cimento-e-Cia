@@ -1,7 +1,4 @@
-import {
-  readServerSupabaseConfig,
-  redactSecrets,
-} from "../_shared/security.mjs";
+import { readServerSupabaseConfig, redactSecrets } from "../_shared/security.mjs";
 
 const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") || "*";
 const headers = {
@@ -14,28 +11,22 @@ const headers = {
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response(null, { headers });
-  if (request.method !== "POST")
-    return new Response(null, { status: 405, headers });
+  if (request.method !== "POST") return new Response(null, { status: 405, headers });
   const authorization = request.headers.get("Authorization") || "";
-  const reply = (body: unknown, status = 200) =>
-    new Response(JSON.stringify(body), { status, headers });
+  const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers });
   let config;
   try {
     config = readServerSupabaseConfig((name: string) => Deno.env.get(name));
   } catch {
     return reply(
       {
-        message:
-          "Configuração do servidor indisponível. Contate o administrador.",
+        message: "Configuração do servidor indisponível. Contate o administrador.",
       },
       500,
     );
   }
   if (!/^Bearer\s+\S+$/i.test(authorization.trim())) {
-    return reply(
-      { message: "Token de autenticação ausente ou inválido." },
-      401,
-    );
+    return reply({ message: "Token de autenticação ausente ou inválido." }, 401);
   }
   const { url, key } = config;
   let passwordToRedact = "";
@@ -51,25 +42,15 @@ Deno.serve(async (request: Request) => {
     });
     const text = await response.text();
     const data = text.trim() ? JSON.parse(text) : null;
-    if (!response.ok)
-      throw new Error(
-        data?.msg || data?.message || "Falha ao cadastrar acesso.",
-      );
+    if (!response.ok) throw new Error(data?.msg || data?.message || "Falha ao cadastrar acesso.");
     return data;
   }
   try {
     // Token validado pelo Auth e autorização consultada no banco em toda chamada.
     await call("/auth/v1/user", authorization);
-    const administrator = await call(
-      "/rest/v1/rpc/cimento_is_administrator",
-      authorization,
-      {},
-    );
+    const administrator = await call("/rest/v1/rpc/cimento_is_administrator", authorization, {});
     if (administrator !== true)
-      return reply(
-        { message: "Somente administradores podem criar acessos." },
-        403,
-      );
+      return reply({ message: "Somente administradores podem criar acessos." }, 403);
   } catch {
     return reply({ message: "Acesso administrador necessário." }, 403);
   }
@@ -85,8 +66,7 @@ Deno.serve(async (request: Request) => {
     }
     const { name, email, password, role } = payload as Record<string, unknown>;
     if (typeof password === "string") passwordToRedact = password;
-    const cleanEmail =
-      typeof email === "string" ? email.trim().toLowerCase() : "";
+    const cleanEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
     const cleanName = typeof name === "string" ? name.trim() : "";
     const cleanRole = typeof role === "string" ? role.trim() : "";
     if (
@@ -100,8 +80,7 @@ Deno.serve(async (request: Request) => {
     ) {
       return reply(
         {
-          message:
-            "Informe nome, e-mail válido, perfil e senha com 8 a 128 caracteres.",
+          message: "Informe nome, e-mail válido, perfil e senha com 8 a 128 caracteres.",
         },
         400,
       );
@@ -127,17 +106,12 @@ Deno.serve(async (request: Request) => {
         method: "DELETE",
         headers: { apikey: key, Authorization: "Bearer " + key },
       });
-      if (!rollback.ok)
-        console.error(
-          "Cadastro de Auth requer revisão administrativa.",
-          userId,
-        );
+      if (!rollback.ok) console.error("Cadastro de Auth requer revisão administrativa.", userId);
       throw error;
     }
     return reply({ created: true });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Não foi possível cadastrar.";
+    const message = error instanceof Error ? error.message : "Não foi possível cadastrar.";
     return reply(
       {
         message: redactSecrets(message, [

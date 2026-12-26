@@ -8,11 +8,7 @@ import {
   renderCustomerOptions,
   renderSaleProductOptions,
 } from "../pedidos/formulario.js";
-import {
-  invoiceOrderFilter,
-  renderOrders,
-  orderOptions,
-} from "../pedidos/pedidos.js";
+import { invoiceOrderFilter, renderOrders, orderOptions } from "../pedidos/pedidos.js";
 import { renderCustomers } from "../clientes/clientes.js";
 import {
   renderConfigOrders,
@@ -23,32 +19,16 @@ import {
   renderSellerCitiesSettings,
   renderUsersSettings,
 } from "../configuracoes/configuracoes.js";
-import {
-  renderDashboard,
-  renderDashboardLockSettings,
-} from "../dashboard/dashboard.js";
+import { renderDashboard, renderDashboardLockSettings } from "../dashboard/dashboard.js";
 import { renderStock, renderStockLockSettings } from "../estoque/estoque.js";
-import {
-  renderManualStockSettings,
-  renderStockAdjustmentOptions,
-} from "../estoque/movimentacoes.js";
-import {
-  financeOptions,
-  renderFinancialAccounts,
-  renderReceivables,
-} from "../financeiro/financeiro.js";
+import { renderManualStockSettings, renderStockAdjustmentOptions } from "../estoque/movimentacoes.js";
+import { financeOptions, renderFinancialAccounts, renderReceivables } from "../financeiro/financeiro.js";
 import { renderFreights, renderFreightSettings } from "../fretes/fretes.js";
 import { renderLogistics } from "../logistica/logistica.js";
 import { renderNotes } from "../notas/notas.js";
 import { renderProducts } from "../produtos/produtos.js";
-import {
-  renderSalesReport,
-  renderWeightedAverageReport,
-} from "../relatorios/relatorios.js";
-import {
-  renderPaymentMethods,
-  renderPaymentRulesSettings,
-} from "./payments.js";
+import { renderSalesReport, renderWeightedAverageReport } from "../relatorios/relatorios.js";
+import { renderPaymentMethods, renderPaymentRulesSettings } from "./payments.js";
 import { configureNavigation } from "./navigation.js";
 
 function renderActiveView(viewId) {
@@ -128,11 +108,7 @@ export function initializeScreens() {
   });
   configureNavigation({
     options: (view) =>
-      view === "financeiro"
-        ? financeOptions()
-        : view === "pedidos"
-          ? orderOptions()
-          : {},
+      view === "financeiro" ? financeOptions() : view === "pedidos" ? orderOptions() : {},
     renderView: renderActiveView,
     renderCommon: renderCommonFastParts,
   });

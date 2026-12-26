@@ -1,7 +1,4 @@
-import {
-  canonicalPaymentMethod,
-  normalizeSalespersonName,
-} from "../configuracoes/regras.js";
+import { canonicalPaymentMethod, normalizeSalespersonName } from "../configuracoes/regras.js";
 import { cleanDocument, plainCustomerText } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
@@ -63,12 +60,8 @@ export async function fetchCnpjData(cnpj, { signal } = {}) {
 
 export function upsertCustomer(data) {
   const documentValue = cleanDocument(data.document);
-  state.deletedCustomerKeys = (state.deletedCustomerKeys || []).filter(
-    (key) => key !== documentValue,
-  );
-  let customer = state.customers.find(
-    (item) => item.document === documentValue,
-  );
+  state.deletedCustomerKeys = (state.deletedCustomerKeys || []).filter((key) => key !== documentValue);
+  let customer = state.customers.find((item) => item.document === documentValue);
   if (!customer) {
     customer = {
       document: documentValue,
@@ -85,30 +78,18 @@ export function upsertCustomer(data) {
   customer.phone = data.phone || customer.phone;
   customer.street = plainCustomerText(data.street || customer.street || "");
   customer.number = plainCustomerText(data.number || customer.number || "");
-  customer.complement = plainCustomerText(
-    data.complement || customer.complement || "",
-  );
-  customer.neighborhood = plainCustomerText(
-    data.neighborhood || customer.neighborhood || "",
-  );
+  customer.complement = plainCustomerText(data.complement || customer.complement || "");
+  customer.neighborhood = plainCustomerText(data.neighborhood || customer.neighborhood || "");
   customer.zip = plainCustomerText(data.zip || customer.zip || "");
   customer.city = plainCustomerText(data.city || customer.city || "");
   customer.uf = plainCustomerText(data.uf || customer.uf || "");
   const incomingSalesperson = plainCustomerText(data.salesperson || "");
   customer.salesperson =
-    normalizeSalespersonName(incomingSalesperson) ||
-    incomingSalesperson ||
-    customer.salesperson ||
-    "";
+    normalizeSalespersonName(incomingSalesperson) || incomingSalesperson || customer.salesperson || "";
   const incomingPayment = plainCustomerText(data.payment || "");
   customer.payment =
-    canonicalPaymentMethod(incomingPayment) ||
-    incomingPayment ||
-    customer.payment ||
-    "";
-  customer.paymentTerm = plainCustomerText(
-    data.paymentTerm || customer.paymentTerm || "",
-  );
+    canonicalPaymentMethod(incomingPayment) || incomingPayment || customer.payment || "";
+  customer.paymentTerm = plainCustomerText(data.paymentTerm || customer.paymentTerm || "");
   customer.lastPrices = data.lastPrices || customer.lastPrices || {};
   customer.updatedAt = new Date().toISOString();
   return normalizeCustomerRecord(customer);

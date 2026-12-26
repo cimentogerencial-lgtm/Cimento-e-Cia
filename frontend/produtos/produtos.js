@@ -1,8 +1,4 @@
-import {
-  makeProductId,
-  forgetDeletedProduct,
-  rememberDeletedProduct,
-} from "./regras.js";
+import { makeProductId, forgetDeletedProduct, rememberDeletedProduct } from "./regras.js";
 import {
   changeProductLocationQty,
   makeEmptyLocations,
@@ -11,11 +7,7 @@ import {
 } from "../estoque/regras.js";
 import { orderItems } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import {
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
+import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
@@ -76,9 +68,7 @@ function deleteProduct(productId) {
   if (!product) return;
   const usedInOrder = state.orders.some((order) =>
     orderItems(order).some(
-      (item) =>
-        item.productId === productId ||
-        sameProductName(item.product, product.product),
+      (item) => item.productId === productId || sameProductName(item.product, product.product),
     ),
   );
   if (usedInOrder) {
@@ -111,9 +101,7 @@ async function handleProductForm(event) {
     const data = new FormData(form);
     const productName = String(data.get("product")).trim();
     const factory = String(data.get("factory")).trim();
-    const batch =
-      String(data.get("batch")).trim() ||
-      `CAD-${Date.now().toString().slice(-4)}`;
+    const batch = String(data.get("batch")).trim() || `CAD-${Date.now().toString().slice(-4)}`;
     const qty = Number(data.get("qty"));
     const min = Number(data.get("min"));
 
@@ -178,9 +166,7 @@ async function handleProductForm(event) {
       const cloudSaved = await saveStateToCloudNow();
       renderAll();
       if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
-        showCloudError(
-          "Alteração do produto ainda não confirmada pelo Supabase.",
-        );
+        showCloudError("Alteração do produto ainda não confirmada pelo Supabase.");
         return;
       }
       showToast("Produto atualizado.");

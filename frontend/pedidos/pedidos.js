@@ -4,19 +4,11 @@ import { cleanDriverName } from "../configuracoes/regras.js";
 import { renderInvoiceDestinationsSummary } from "../estoque/distribuicao.js";
 import { assertStockDateUnlocked } from "../estoque/guards.js";
 import { normalizeLocation } from "../estoque/regras.js";
-import {
-  orderFinancialStatus,
-  orderHasFinancialPayment,
-} from "../financeiro/regras.js";
+import { orderFinancialStatus, orderHasFinancialPayment } from "../financeiro/regras.js";
 import { getLoggedUser } from "../shared/session.js";
 import { startEditOrder } from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import {
-  saveState,
-  saveStateToCloudNow,
-  refreshView,
-  orderPage,
-} from "../shared/sync.js";
+import { saveState, saveStateToCloudNow, refreshView, orderPage } from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -40,10 +32,7 @@ export const invoiceOrderFilter = {
 
 export function orderItemsHtml(order) {
   return orderItems(order)
-    .map(
-      (item) =>
-        `${escapeHtml(item.product || "-")} <small>${formatQty(item.qty)}</small>`,
-    )
+    .map((item) => `${escapeHtml(item.product || "-")} <small>${formatQty(item.qty)}</small>`)
     .join("<br>");
 }
 
@@ -63,10 +52,7 @@ let pageTimer;
 function requestOrders(offset = 0, delay = 0) {
   clearTimeout(pageTimer);
   if (!orderPage) return renderOrders();
-  pageTimer = setTimeout(
-    () => refreshView("pedidos", orderOptions(offset)),
-    delay,
-  );
+  pageTimer = setTimeout(() => refreshView("pedidos", orderOptions(offset)), delay);
 }
 export function renderOrders() {
   const pager = qs("#orders-pagination");
@@ -81,34 +67,22 @@ export function renderOrders() {
   renderInvoiceDestinationsSummary();
   const filterStartDate = qs("#orders-date-start-filter")?.value || "";
   const filterEndDate = qs("#orders-date-end-filter")?.value || "";
-  const filterCustomer = normalizeSearch(
-    qs("#orders-customer-filter")?.value || "",
-  );
-  const filterCustomerDoc = cleanDocument(
-    qs("#orders-customer-filter")?.value || "",
-  );
+  const filterCustomer = normalizeSearch(qs("#orders-customer-filter")?.value || "");
+  const filterCustomerDoc = cleanDocument(qs("#orders-customer-filter")?.value || "");
   const filterFinance = qs("#orders-finance-filter")?.value || "";
   const orders = state.orders.filter((order) => {
     const dateMatches =
       (!filterStartDate || order.date >= filterStartDate) &&
       (!filterEndDate || order.date <= filterEndDate);
     const customerText = normalizeSearch(
-      [
-        order.customer,
-        order.customerDoc,
-        formatDocument(order.customerDoc),
-      ].join(" "),
+      [order.customer, order.customerDoc, formatDocument(order.customerDoc)].join(" "),
     );
     const customerMatches =
       !filterCustomer ||
       customerText.includes(filterCustomer) ||
-      (filterCustomerDoc &&
-        cleanDocument(order.customerDoc).includes(filterCustomerDoc));
-    const financeMatches =
-      !filterFinance || orderFinancialStatus(order) === filterFinance;
-    const invoiceMatches =
-      !invoiceOrderFilter.entryId ||
-      invoiceOrderFilter.orderIds.includes(order.id);
+      (filterCustomerDoc && cleanDocument(order.customerDoc).includes(filterCustomerDoc));
+    const financeMatches = !filterFinance || orderFinancialStatus(order) === filterFinance;
+    const invoiceMatches = !invoiceOrderFilter.entryId || invoiceOrderFilter.orderIds.includes(order.id);
     return dateMatches && customerMatches && financeMatches && invoiceMatches;
   });
   qs("#orders-count").textContent = `${orders.length} pedidos`;
@@ -145,9 +119,7 @@ export function renderOrders() {
 
 function formatOrderPrintDateTime(order) {
   const date = formatDateBR(order?.date || today);
-  const time = formatTimeBR(
-    order?.issuedAt || order?.createdAt || order?.updatedAt || "",
-  );
+  const time = formatTimeBR(order?.issuedAt || order?.createdAt || order?.updatedAt || "");
   return time ? `${date} ${time}` : date;
 }
 
@@ -160,9 +132,7 @@ export function deleteOrder(orderId, reasonValue = "") {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
   if (orderHasFinancialPayment(order.id)) {
-    showToast(
-      "Nao e possivel excluir: pedido possui baixa financeira registrada.",
-    );
+    showToast("Nao e possivel excluir: pedido possui baixa financeira registrada.");
     return;
   }
   if (
@@ -175,16 +145,9 @@ export function deleteOrder(orderId, reasonValue = "") {
   ) {
     return;
   }
-  if (
-    !window.confirm(`Excluir o pedido ${orderId}? Esta acao ficara registrada.`)
-  )
-    return;
+  if (!window.confirm(`Excluir o pedido ${orderId}? Esta acao ficara registrada.`)) return;
 
-  const result = deletePreparedOrder(
-    orderId,
-    reason,
-    getLoggedUser()?.name || "Operador do sistema",
-  );
+  const result = deletePreparedOrder(orderId, reason, getLoggedUser()?.name || "Operador do sistema");
   if (!result.ok) {
     showToast(
       result.reason === "financial"
@@ -309,24 +272,12 @@ export function initializeOrderDateFilters() {
 }
 
 export function bindOrderEvents() {
-  qs("#orders-prev")?.addEventListener("click", () =>
-    requestOrders(Math.max(0, orderPage.offset - 50)),
-  );
-  qs("#orders-next")?.addEventListener("click", () =>
-    requestOrders(orderPage.offset + 50),
-  );
-  qs("#orders-date-start-filter").addEventListener("input", () =>
-    requestOrders(0, 280),
-  );
-  qs("#orders-date-end-filter").addEventListener("input", () =>
-    requestOrders(0, 280),
-  );
-  qs("#orders-customer-filter").addEventListener("input", () =>
-    requestOrders(0, 280),
-  );
-  qs("#orders-finance-filter").addEventListener("change", () =>
-    requestOrders(),
-  );
+  qs("#orders-prev")?.addEventListener("click", () => requestOrders(Math.max(0, orderPage.offset - 50)));
+  qs("#orders-next")?.addEventListener("click", () => requestOrders(orderPage.offset + 50));
+  qs("#orders-date-start-filter").addEventListener("input", () => requestOrders(0, 280));
+  qs("#orders-date-end-filter").addEventListener("input", () => requestOrders(0, 280));
+  qs("#orders-customer-filter").addEventListener("input", () => requestOrders(0, 280));
+  qs("#orders-finance-filter").addEventListener("change", () => requestOrders());
   qs("#clear-orders-filter").addEventListener("click", () => {
     invoiceOrderFilter.orderIds = [];
     invoiceOrderFilter.entryId = "";
@@ -345,8 +296,7 @@ export function bindOrderEvents() {
     const editButton = event.target.closest("[data-edit-order]");
     if (editButton) {
       const id = editButton.dataset.editOrder;
-      if (!orderPage || (await refreshView("pedidos", { complete: true })))
-        startEditOrder(id);
+      if (!orderPage || (await refreshView("pedidos", { complete: true }))) startEditOrder(id);
       return;
     }
   });

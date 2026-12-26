@@ -13,15 +13,11 @@ import { state } from "../shared/store.js";
 
 export function buildStockLedger(productId, selectedLocation = "") {
   const product = state.stock.find((item) => item.id === productId);
-  if (!product)
-    return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
+  if (!product) return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
   const entries = state.stockEntries
     .filter((entry) => {
       const sameProductId = entry.productId && entry.productId === product.id;
-      const sameProductNameMatch = sameProductName(
-        entry.product,
-        product.product,
-      );
+      const sameProductNameMatch = sameProductName(entry.product, product.product);
       return sameProductId || sameProductNameMatch;
     })
     .flatMap((entry) => {
@@ -29,18 +25,11 @@ export function buildStockLedger(productId, selectedLocation = "") {
         return entryAllocations(entry)
           .filter((allocation) => {
             if (allocation.type !== "stock") return false;
-            const allocationLocation = normalizeStockLocationOrBlank(
-              allocation.location,
-            );
-            return (
-              allocationLocation &&
-              (!selectedLocation || allocationLocation === selectedLocation)
-            );
+            const allocationLocation = normalizeStockLocationOrBlank(allocation.location);
+            return allocationLocation && (!selectedLocation || allocationLocation === selectedLocation);
           })
           .map((allocation) => {
-            const allocationLocation = normalizeStockLocationOrBlank(
-              allocation.location,
-            );
+            const allocationLocation = normalizeStockLocationOrBlank(allocation.location);
             return {
               date: entry.date,
               type: "Entrada distribuida",
@@ -89,9 +78,7 @@ export function buildStockLedger(productId, selectedLocation = "") {
           canReverseStockEntry:
             isInvoiceStockEntry(entry) &&
             quantity > 0 &&
-            stockLocations.includes(
-              normalizeStockLocationOrBlank(entry.location),
-            ),
+            stockLocations.includes(normalizeStockLocationOrBlank(entry.location)),
           canReverseStockTransfer: isTransferEntry,
           transferDocument: entry.invoice,
           manualEntryId: entry.movementType ? entry.id : "",
@@ -103,29 +90,17 @@ export function buildStockLedger(productId, selectedLocation = "") {
     });
 
   const exits = state.orders
-    .filter(
-      (order) =>
-        order.deliveryStatus === "Entregue" &&
-        order.stockPosted &&
-        !order.directLoad,
-    )
+    .filter((order) => order.deliveryStatus === "Entregue" && order.stockPosted && !order.directLoad)
     .flatMap((order) =>
       orderItems(order)
-        .filter(
-          (item) =>
-            item.productId === productId ||
-            sameProductName(item.product, product.product),
-        )
+        .filter((item) => item.productId === productId || sameProductName(item.product, product.product))
         .filter(
           (item) =>
             !selectedLocation ||
-            normalizeLocation(item.stockLocation || order.stockLocation) ===
-              selectedLocation,
+            normalizeLocation(item.stockLocation || order.stockLocation) === selectedLocation,
         )
         .map((item) => {
-          const location = normalizeLocation(
-            item.stockLocation || order.stockLocation,
-          );
+          const location = normalizeLocation(item.stockLocation || order.stockLocation);
           return {
             date: orderStockDate(order),
             type: "Pedido entregue",

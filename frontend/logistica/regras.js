@@ -7,24 +7,17 @@ import {
 import { orderItems, orderStockDate } from "../pedidos/regras.js";
 
 export function transitionOrderStage(order, requestedStage) {
-  const nextStage = ["Em carregamento", "Saiu para entrega"].includes(
-    requestedStage,
-  )
+  const nextStage = ["Em carregamento", "Saiu para entrega"].includes(requestedStage)
     ? "Pedido"
     : requestedStage;
   if (!order || !["Pedido", "Nao entregue", "Entregue"].includes(nextStage))
     return { ok: false, reason: "stage" };
-  const reverse =
-    order.stockPosted && nextStage !== "Entregue" && !order.directLoad;
-  const deliver =
-    nextStage === "Entregue" && !order.stockPosted && !order.directLoad;
+  const reverse = order.stockPosted && nextStage !== "Entregue" && !order.directLoad;
+  const deliver = nextStage === "Entregue" && !order.stockPosted && !order.directLoad;
   if ((reverse || deliver) && isStockDateLocked(orderStockDate(order)))
     return { ok: false, reason: "locked", nextStage };
   if (deliver) {
-    const stockCheck = hasStockForOrderItems(
-      orderItems(order),
-      normalizeLocation(order.stockLocation),
-    );
+    const stockCheck = hasStockForOrderItems(orderItems(order), normalizeLocation(order.stockLocation));
     if (!stockCheck.ok) return { ok: false, reason: "stock", stockCheck };
   }
   if (reverse) {

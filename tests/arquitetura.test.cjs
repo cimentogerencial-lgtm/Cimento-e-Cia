@@ -6,20 +6,14 @@ const vm = require("node:vm");
 
 test("módulos de negócio não importam telas e o aplicativo permanece sem ciclos", async () => {
   const root = path.resolve(__dirname, "../frontend");
-  const files = (await readdir(root, { recursive: true })).filter(
-    (file) => file.endsWith(".js"),
-  );
+  const files = (await readdir(root, { recursive: true })).filter((file) => file.endsWith(".js"));
   const graph = new Map();
   for (const file of files) {
-    const module = new vm.SourceTextModule(
-      await readFile(path.join(root, file), "utf8"),
-    );
+    const module = new vm.SourceTextModule(await readFile(path.join(root, file), "utf8"));
     graph.set(
       file.replaceAll("\\", "/"),
       module.dependencySpecifiers.map((specifier) =>
-        path
-          .relative(root, path.resolve(root, path.dirname(file), specifier))
-          .replaceAll("\\", "/"),
+        path.relative(root, path.resolve(root, path.dirname(file), specifier)).replaceAll("\\", "/"),
       ),
     );
   }
@@ -41,11 +35,7 @@ test("módulos de negócio não importam telas e o aplicativo permanece sem cicl
         ].includes(file),
     ),
   );
-  const base = new Set([
-    "shared/store.js",
-    "shared/format.js",
-    "shared/session.js",
-  ]);
+  const base = new Set(["shared/store.js", "shared/format.js", "shared/session.js"]);
   for (const file of services) {
     for (const target of graph.get(file))
       assert.ok(
@@ -53,11 +43,7 @@ test("módulos de negócio não importam telas e o aplicativo permanece sem cicl
         `${file} importa camada de interface/infraestrutura: ${target}`,
       );
     const source = await readFile(path.join(root, file), "utf8");
-    assert.doesNotMatch(
-      source,
-      /\b(?:document|window)\s*\./,
-      `${file} acessa interface diretamente`,
-    );
+    assert.doesNotMatch(source, /\b(?:document|window)\s*\./, `${file} acessa interface diretamente`);
   }
   assert.deepEqual(graph.get("shared/store.js"), []);
   const active = new Set(),

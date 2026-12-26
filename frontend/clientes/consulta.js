@@ -1,36 +1,20 @@
-import {
-  cleanDocument,
-  normalizeSearch,
-  plainCustomerText,
-} from "../shared/format.js";
+import { cleanDocument, normalizeSearch, plainCustomerText } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
 export function customerCityText(customer) {
   const directCity = String(customer?.city || "").trim();
   if (directCity) return directCity;
   const address = normalizeSearch(customer?.address || "");
-  const rule = state.sellerCities.find((item) =>
-    address.includes(normalizeSearch(item.city)),
-  );
+  const rule = state.sellerCities.find((item) => address.includes(normalizeSearch(item.city)));
   if (rule) return rule.city;
   return "";
 }
 
-export const customerLegalNameWords = new Set([
-  "ltda",
-  "limitada",
-  "me",
-  "mei",
-  "eireli",
-  "sa",
-  "epp",
-]);
+export const customerLegalNameWords = new Set(["ltda", "limitada", "me", "mei", "eireli", "sa", "epp"]);
 
 export function customerSearchWords(value) {
   const words = normalizeSearch(value).split(" ").filter(Boolean);
-  const meaningfulWords = words.filter(
-    (word) => !customerLegalNameWords.has(word),
-  );
+  const meaningfulWords = words.filter((word) => !customerLegalNameWords.has(word));
   return meaningfulWords.length ? meaningfulWords : words;
 }
 
@@ -47,17 +31,10 @@ export function isCustomerDocumentSearch(value) {
 
 export function customerMatchesSearch(customer, searchValue) {
   const search = normalizeSearch(searchValue);
-  const searchDoc = isCustomerDocumentSearch(searchValue)
-    ? cleanDocument(searchValue)
-    : "";
+  const searchDoc = isCustomerDocumentSearch(searchValue) ? cleanDocument(searchValue) : "";
   if (!search && !searchDoc) return true;
 
-  const nameValues = [
-    customer.name,
-    customer.fantasy,
-    customer.razaoSocial,
-    customer.nomeFantasia,
-  ];
+  const nameValues = [customer.name, customer.fantasy, customer.razaoSocial, customer.nomeFantasia];
   const searchableNames = nameValues.map(normalizeSearch).filter(Boolean);
   const compactSearch = compactCustomerSearch(searchValue);
   const compactNames = nameValues.map(compactCustomerSearch).filter(Boolean);
@@ -70,25 +47,18 @@ export function customerMatchesSearch(customer, searchValue) {
     );
   });
   const compactMatches =
-    compactSearch.length >= 2 &&
-    compactNames.some((value) => value.includes(compactSearch));
+    compactSearch.length >= 2 && compactNames.some((value) => value.includes(compactSearch));
   return (
-    wordMatches ||
-    compactMatches ||
-    (searchDoc && String(customer.document || "").includes(searchDoc))
+    wordMatches || compactMatches || (searchDoc && String(customer.document || "").includes(searchDoc))
   );
 }
 
 export function customerSearchScore(customer, searchValue) {
   const search = compactCustomerSearch(searchValue);
   const name = compactCustomerSearch(customer.name || "");
-  const fantasy = compactCustomerSearch(
-    customer.fantasy || customer.nomeFantasia || "",
-  );
+  const fantasy = compactCustomerSearch(customer.fantasy || customer.nomeFantasia || "");
   const documentValue = cleanDocument(customer.document || "");
-  const searchDocument = isCustomerDocumentSearch(searchValue)
-    ? cleanDocument(searchValue)
-    : "";
+  const searchDocument = isCustomerDocumentSearch(searchValue) ? cleanDocument(searchValue) : "";
   if (searchDocument && documentValue === searchDocument) return 1000;
   if (name === search || fantasy === search) return 900;
   if (name.startsWith(search) || fantasy.startsWith(search)) return 700;
@@ -98,9 +68,7 @@ export function customerSearchScore(customer, searchValue) {
 
 export function customerSearchOptions(searchValue = "") {
   const options = state.customers;
-  const unique = new Map(
-    options.map((customer) => [customer.document, customer]),
-  );
+  const unique = new Map(options.map((customer) => [customer.document, customer]));
   return Array.from(unique.values())
     .filter((customer) => customerMatchesSearch(customer, searchValue))
     .map((customer) => ({
@@ -110,10 +78,7 @@ export function customerSearchOptions(searchValue = "") {
     .sort(
       (a, b) =>
         b.score - a.score ||
-        String(a.customer.name || "").localeCompare(
-          String(b.customer.name || ""),
-          "pt-BR",
-        ),
+        String(a.customer.name || "").localeCompare(String(b.customer.name || ""), "pt-BR"),
     )
     .map(({ customer }) => customer);
 }
@@ -163,14 +128,9 @@ export function destinationCity(customer, address = "") {
   const knownCity = knownCityFromAddress(address);
   if (knownCity) return knownCity;
 
-  const cleanAddress = String(address || "").replace(
-    /\bCEP\s*[:\-]?\s*\d{5}-?\d{3}\b/gi,
-    "",
-  );
+  const cleanAddress = String(address || "").replace(/\bCEP\s*[:\-]?\s*\d{5}-?\d{3}\b/gi, "");
   const cityUfMatch =
-    cleanAddress.match(
-      /(?:^|[,;-])\s*([^,;/-]+?)\s*\/\s*([A-Z]{2})(?:\b|$)/i,
-    ) ||
+    cleanAddress.match(/(?:^|[,;-])\s*([^,;/-]+?)\s*\/\s*([A-Z]{2})(?:\b|$)/i) ||
     cleanAddress.match(/(?:^|[,;])\s*([^,;/-]+?)\s*-\s*([A-Z]{2})(?:\b|$)/i);
   if (cityUfMatch) {
     const matchedCity = validAddressCityCandidate(cityUfMatch[1]);
@@ -184,8 +144,7 @@ export function destinationCity(customer, address = "") {
   const ufIndex = addressParts.findIndex((part) => /^[A-Z]{2}$/i.test(part));
   if (ufIndex > 0) {
     const matchedCity = validAddressCityCandidate(addressParts[ufIndex - 1]);
-    if (matchedCity)
-      return `${matchedCity} / ${addressParts[ufIndex].toUpperCase()}`;
+    if (matchedCity) return `${matchedCity} / ${addressParts[ufIndex].toUpperCase()}`;
   }
   return "-";
 }
@@ -201,10 +160,7 @@ export function findCustomerByTerm(termValue) {
   if (!term && !doc) return null;
 
   const saved = state.customers
-    .filter(
-      (customer) =>
-        customer.document === doc || customerMatchesSearch(customer, term),
-    )
+    .filter((customer) => customer.document === doc || customerMatchesSearch(customer, term))
     .sort(
       (a, b) =>
         customerSearchScore(b, termValue) - customerSearchScore(a, termValue) ||

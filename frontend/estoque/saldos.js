@@ -32,37 +32,24 @@ export function calculateStockBalances(products = state.stock) {
     ]);
   }
   for (const entry of state.stockEntries) {
-    const targets = matching(
-      entry.productId,
-      entry.product,
-      Boolean(entry.productId),
-    );
+    const targets = matching(entry.productId, entry.product, Boolean(entry.productId));
     if (entry.distributionStarted) {
       for (const allocation of entryAllocations(entry)) {
         if (allocation.type !== "stock") continue;
         const location = normalizeStockLocationOrBlank(allocation.location);
         if (location)
-          for (const product of targets)
-            balances.get(product)[location] += Number(allocation.qty || 0);
+          for (const product of targets) balances.get(product)[location] += Number(allocation.qty || 0);
       }
     } else {
       const location = normalizeStockLocationOrBlank(entry.location);
       if (location)
-        for (const product of targets)
-          balances.get(product)[location] += Number(entry.quantity || 0);
+        for (const product of targets) balances.get(product)[location] += Number(entry.quantity || 0);
     }
   }
   for (const order of state.orders) {
-    if (
-      order.deliveryStatus !== "Entregue" ||
-      !order.stockPosted ||
-      order.directLoad
-    )
-      continue;
+    if (order.deliveryStatus !== "Entregue" || !order.stockPosted || order.directLoad) continue;
     for (const item of orderItems(order)) {
-      const location = normalizeLocation(
-        item.stockLocation || order.stockLocation,
-      );
+      const location = normalizeLocation(item.stockLocation || order.stockLocation);
       for (const product of matching(item.productId, item.product))
         balances.get(product)[location] -= Number(item.qty || 0);
     }
@@ -74,10 +61,7 @@ export function syncStockBalances(products = state.stock) {
   const balances = calculateStockBalances(products);
   for (const [product, locations] of balances) {
     product.locations = { ...product.locations, ...locations };
-    product.qty = stockLocations.reduce(
-      (sum, location) => sum + locations[location],
-      0,
-    );
+    product.qty = stockLocations.reduce((sum, location) => sum + locations[location], 0);
     balances.set(product, { ...locations, total: product.qty });
   }
   return balances;

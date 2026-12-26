@@ -60,8 +60,7 @@ async function harness(file, dependencies = {}, globals = {}) {
     return new vm.SyntheticModule(
       Object.keys(values),
       function () {
-        for (const [key, value] of Object.entries(values))
-          this.setExport(key, value);
+        for (const [key, value] of Object.entries(values)) this.setExport(key, value);
       },
       { context },
     );
@@ -116,11 +115,7 @@ async function syncHarness() {
           calls.push({ name: "cimento_load", endpoint: "/v1/workspace", params });
           return handler("cimento_load", params);
         },
-        saveWorkspaceMutations: ({
-          expectedRevision,
-          changes,
-          idempotencyKey,
-        }) => {
+        saveWorkspaceMutations: ({ expectedRevision, changes, idempotencyKey }) => {
           const params = {
             p_expected_revision: expectedRevision,
             p_changes: changes,
@@ -203,9 +198,7 @@ for (const outcome of ["resolve", "reject"]) {
     const h = await syncHarness();
     const old = deferred(),
       current = deferred();
-    h.setHandler((name) =>
-      name === "cimento_load" ? Promise.resolve(h.remote(7)) : old.promise,
-    );
+    h.setHandler((name) => (name === "cimento_load" ? Promise.resolve(h.remote(7)) : old.promise));
     h.state.orders.push({ id: "old" });
     h.api.saveState();
     const first = h.api.saveStateToCloudNow();
@@ -234,9 +227,7 @@ test("conflito mantém o rascunho e não informa sucesso", async () => {
   h.state.orders.push({ id: "local" });
   h.api.saveState();
   assert.equal(await h.api.saveStateToCloudNow(), false);
-  const draft = JSON.parse(
-    h.storage.get("cimentoSupabaseDraft:A:writer:test-page"),
-  );
+  const draft = JSON.parse(h.storage.get("cimentoSupabaseDraft:A:writer:test-page"));
   assert.equal(draft.changes.orders[0].id, "local");
   assert.match(h.feedback[0], /Outra sessão/);
 });
@@ -254,20 +245,12 @@ test("confirmação em uma aba não apaga rascunho da outra aba do mesmo usuári
   const firstTab = tab(),
     secondTab = tab();
   const first = h.api.createDraftStore(h.context.localStorage, firstTab, "one");
-  const second = h.api.createDraftStore(
-    h.context.localStorage,
-    secondTab,
-    "two",
-  );
+  const second = h.api.createDraftStore(h.context.localStorage, secondTab, "two");
   first.write("A", { revision: 1, changes: { orders: ["first"] } });
   second.write("A", { revision: 1, changes: { orders: ["second"] } });
   first.clear("A");
   assert.equal(second.read("A").changes.orders[0], "second");
-  const reloaded = h.api.createDraftStore(
-    h.context.localStorage,
-    secondTab,
-    "three",
-  );
+  const reloaded = h.api.createDraftStore(h.context.localStorage, secondTab, "three");
   assert.equal(reloaded.read("A").changes.orders[0], "second");
 });
 
@@ -292,10 +275,7 @@ test("rascunho legado confirmado ou arquivado não reaparece na mesma aba", asyn
   };
   const store = h.api.createDraftStore(h.context.localStorage, tab, "one");
   const legacy = { revision: 1, changes: { orders: ["legacy"] } };
-  h.context.localStorage.setItem(
-    "cimentoSupabaseDraft:A",
-    JSON.stringify(legacy),
-  );
+  h.context.localStorage.setItem("cimentoSupabaseDraft:A", JSON.stringify(legacy));
   store.write("A", store.read("A"));
   store.clear("A");
   assert.equal(store.read("A"), null);
@@ -310,9 +290,7 @@ test("polling iniciado antes da gravação de acessos é descartado durante a gr
   const h = await syncHarness();
   const poll = deferred(),
     profileSave = deferred();
-  h.setHandler((name) =>
-    name === "cimento_save_profiles" ? profileSave.promise : poll.promise,
-  );
+  h.setHandler((name) => (name === "cimento_save_profiles" ? profileSave.promise : poll.promise));
   const refreshing = [...h.timers.values()][0]();
   const saving = h.api.saveProfiles([{ user: "admin", name: "Nome novo" }]);
   await new Promise(setImmediate);
@@ -331,9 +309,7 @@ test("atualização de acessos preserva edições operacionais e sua revisão", 
   const savedProfiles = deferred(),
     loadedProfiles = deferred();
   h.setHandler((name) =>
-    name === "cimento_save_profiles"
-      ? savedProfiles.promise
-      : loadedProfiles.promise,
+    name === "cimento_save_profiles" ? savedProfiles.promise : loadedProfiles.promise,
   );
   const profiles = [{ user: "admin", name: "Novo nome" }];
   const operation = h.api.saveProfiles(profiles);
@@ -409,8 +385,7 @@ for (const outcome of ["resolve", "reject"]) {
     const old = h.api.accessToken();
     const rejected = assert.rejects(old);
     await h.api.signIn("new", "password");
-    if (outcome === "resolve")
-      refresh.resolve(response({ access_token: "stale", expires_in: 3600 }));
+    if (outcome === "resolve") refresh.resolve(response({ access_token: "stale", expires_in: 3600 }));
     else refresh.resolve(response({ message: "expirou" }, 401));
     await rejected;
     assert.equal(await h.api.accessToken(), "new");
@@ -424,22 +399,13 @@ test("patches reconstroem inclusão, exclusão e reordenação das coleções", 
     id,
     name: "Produto " + id,
   }));
-  for (const after of [
-    before.slice(1),
-    [...before, { id: 31 }],
-    [...before].reverse(),
-    [],
-  ]) {
-    const { stock } = h.api.buildWritePayload(
-      { stock: after },
-      { stock: JSON.stringify(before) },
-    );
+  for (const after of [before.slice(1), [...before, { id: 31 }], [...before].reverse(), []]) {
+    const { stock } = h.api.buildWritePayload({ stock: after }, { stock: JSON.stringify(before) });
     let reconstructed;
     if (Array.isArray(stock)) reconstructed = stock;
     else {
       reconstructed = structuredClone(before).slice(0, stock.length);
-      for (const item of stock.items)
-        reconstructed[item.ordinal] = item.payload;
+      for (const item of stock.items) reconstructed[item.ordinal] = item.payload;
     }
     assert.deepEqual(JSON.parse(JSON.stringify(reconstructed)), after);
   }

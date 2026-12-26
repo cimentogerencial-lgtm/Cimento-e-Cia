@@ -13,9 +13,7 @@ async function main() {
   const records = [];
   for (const file of files) {
     const absolute = path.join(root, file);
-    const source = await fs
-      .readFile(absolute, "utf8")
-      .then((text) => text.replace(/\r\n/g, "\n"));
+    const source = await fs.readFile(absolute, "utf8").then((text) => text.replace(/\r\n/g, "\n"));
     const module = new vm.SourceTextModule(source, { identifier: absolute });
     modules.set(absolute, module);
     records.push({
@@ -23,15 +21,9 @@ async function main() {
       bytes: Buffer.byteLength(source),
       lines: source.split(/\r?\n/).length,
       imports: module.dependencySpecifiers.map((specifier) =>
-        path
-          .relative(root, path.resolve(path.dirname(absolute), specifier))
-          .replaceAll("\\", "/"),
+        path.relative(root, path.resolve(path.dirname(absolute), specifier)).replaceAll("\\", "/"),
       ),
-      stateKeys: [
-        ...new Set(
-          [...source.matchAll(/\bstate\.(\w+)/g)].map((match) => match[1]),
-        ),
-      ].sort(),
+      stateKeys: [...new Set([...source.matchAll(/\bstate\.(\w+)/g)].map((match) => match[1]))].sort(),
     });
   }
   await modules.get(path.join(root, "app.js")).link((specifier, parent) => {
@@ -57,8 +49,7 @@ async function main() {
       if (!indexes.has(target)) {
         visit(target);
         low.set(file, Math.min(low.get(file), low.get(target)));
-      } else if (active.has(target))
-        low.set(file, Math.min(low.get(file), indexes.get(target)));
+      } else if (active.has(target)) low.set(file, Math.min(low.get(file), indexes.get(target)));
     }
     if (low.get(file) !== indexes.get(file)) return;
     const component = [];
@@ -73,13 +64,8 @@ async function main() {
   for (const file of graph.keys()) if (!indexes.has(file)) visit(file);
   const report = {
     moduleCount: records.length,
-    applicationModuleCount: [...modules.values()].filter(
-      (module) => module.status === "linked",
-    ).length,
-    importCount: records.reduce(
-      (total, record) => total + record.imports.length,
-      0,
-    ),
+    applicationModuleCount: [...modules.values()].filter((module) => module.status === "linked").length,
+    importCount: records.reduce((total, record) => total + record.imports.length, 0),
     cyclicGroups: cycles,
     modules: records,
   };
@@ -91,13 +77,8 @@ async function main() {
   console.log(
     `${report.moduleCount} módulos válidos; ${report.applicationModuleCount} conectados ao app; ${report.importCount} importações; ${cycles.length} grupo(s) com ciclos.`,
   );
-  console.log(
-    "Mapa de dependências e referências ao estado: docs/estrutura-modulos.json",
-  );
-  if (cycles.length)
-    throw new Error(
-      "Dependência circular detectada. Consulte cyclicGroups no mapa.",
-    );
+  console.log("Mapa de dependências e referências ao estado: docs/estrutura-modulos.json");
+  if (cycles.length) throw new Error("Dependência circular detectada. Consulte cyclicGroups no mapa.");
 }
 
 main().catch((error) => {

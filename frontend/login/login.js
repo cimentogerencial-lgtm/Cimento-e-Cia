@@ -6,12 +6,7 @@ import {
   stopSync,
   showCloudError,
 } from "../shared/sync.js";
-import {
-  signIn,
-  signOut,
-  restoreSession,
-  onSessionEnded,
-} from "../shared/supabase-client.js";
+import { signIn, signOut, restoreSession, onSessionEnded } from "../shared/supabase-client.js";
 import { applyUserPermissions } from "../shared/navigation.js";
 import { users } from "../shared/users.js";
 import { getLoggedUser, setLoggedUser } from "../shared/session.js";
@@ -75,9 +70,7 @@ async function handleLogin(event) {
     setLoggedUser(null);
     showLogin();
     qs("#login-error").textContent =
-      error.code === "invalid_credentials"
-        ? "E-mail ou senha incorretos."
-        : error.message;
+      error.code === "invalid_credentials" ? "E-mail ou senha incorretos." : error.message;
   } finally {
     busy = false;
     button.disabled = false;
@@ -120,8 +113,7 @@ export async function initLogin() {
     setLoggedUser(null);
     showLogin();
     qs("#login-error").textContent =
-      event.detail?.message ||
-      "Seu acesso foi revogado ou desativado. Contate o administrador.";
+      event.detail?.message || "Seu acesso foi revogado ou desativado. Contate o administrador.";
   });
   showLogin();
   try {

@@ -16,11 +16,7 @@ export function configureNavigation({ renderView, renderCommon, options }) {
 let activeViewId = "dashboard";
 
 let navigationRequest = 0;
-export async function forceOpenView(
-  viewId,
-  sourceButton = null,
-  options = null,
-) {
+export async function forceOpenView(viewId, sourceButton = null, options = null) {
   const view = qs(`#${viewId}`);
   if (!view) return;
   const user = getLoggedUser();
@@ -47,16 +43,10 @@ export async function forceOpenView(
         main.removeAttribute("aria-busy");
       }
     }
-    if (
-      !loaded ||
-      current !== navigationRequest ||
-      !canAccessView(getLoggedUser(), viewId)
-    )
-      return;
+    if (!loaded || current !== navigationRequest || !canAccessView(getLoggedUser(), viewId)) return;
     renderCommonFastParts();
   }
-  const button =
-    sourceButton || qs(`.nav-item[data-view="${CSS.escape(viewId)}"]`);
+  const button = sourceButton || qs(`.nav-item[data-view="${CSS.escape(viewId)}"]`);
   qsa(".nav-item").forEach((item) => item.classList.remove("active"));
   qsa(".view").forEach((item) => item.classList.remove("active"));
   button?.classList.add("active");
@@ -97,9 +87,7 @@ export function renderAll() {
 }
 
 export function bindTopbarEvents() {
-  qs("#new-sale-btn").addEventListener("click", () =>
-    qs('[data-view="pedidos"]').click(),
-  );
+  qs("#new-sale-btn").addEventListener("click", () => qs('[data-view="pedidos"]').click());
 }
 
 export function bindNavigationEvents() {

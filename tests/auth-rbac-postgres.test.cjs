@@ -26,9 +26,7 @@ test(
     t.after(() => db.stop());
 
     // Mantém o cenário do Auth hospedado sem grants em auth.uid() para cimento_api.
-    await db.admin.query(
-      "revoke all on function auth.uid() from public, cimento_api",
-    );
+    await db.admin.query("revoke all on function auth.uid() from public, cimento_api");
 
     const ids = {
       adminGestao: "00000000-0000-0000-0000-000000000101",
@@ -54,13 +52,7 @@ test(
         "Financeiro",
         { financeiro: true },
       ],
-      [
-        ids.estoque,
-        "estoque@example.test",
-        "Operador Estoque",
-        "Estoque",
-        { estoque: true },
-      ],
+      [ids.estoque, "estoque@example.test", "Operador Estoque", "Estoque", { estoque: true }],
       [
         ids.configuracoes,
         "config@example.test",
@@ -71,14 +63,14 @@ test(
     ];
 
     for (const [id, email, name, role, perms] of seedProfiles) {
-      await db.admin.query("insert into auth.users values ($1, $2)", [
+      await db.admin.query("insert into auth.users values ($1, $2)", [id, email]);
+      await db.admin.query("select public.cimento_register_member($1, $2, $3, $4, $5)", [
         id,
         email,
+        name,
+        role,
+        perms,
       ]);
-      await db.admin.query(
-        "select public.cimento_register_member($1, $2, $3, $4, $5)",
-        [id, email, name, role, perms],
-      );
     }
 
     async function runAs(
@@ -90,18 +82,13 @@ test(
       try {
         await client.query("begin");
         if (probeRls) {
-          await client.query(
-            `grant usage on schema cimento_app, cimento_core to ${role}`,
-          );
+          await client.query(`grant usage on schema cimento_app, cimento_core to ${role}`);
           await client.query(
             `grant select, insert, update, delete on cimento_core.contas_financeiras to ${role}`,
           );
         }
         await client.query(`set local role ${role}`);
-        await client.query(
-          "select set_config('request.jwt.claim.sub', $1, true)",
-          [identity],
-        );
+        await client.query("select set_config('request.jwt.claim.sub', $1, true)", [identity]);
         const result = await callback(client);
         await client.query(commit ? "commit" : "rollback");
         return result;
@@ -116,9 +103,7 @@ test(
     async function rpc(client, name, args = []) {
       const result = await client.query(
         `select public.${name}(${args.map((_, i) => `$${i + 1}`).join(",")}) as result`,
-        args.map((value) =>
-          Array.isArray(value) ? JSON.stringify(value) : value,
-        ),
+        args.map((value) => (Array.isArray(value) ? JSON.stringify(value) : value)),
       );
       return result.rows[0].result;
     }
@@ -140,10 +125,7 @@ test(
         ];
         for (const sample of samples) {
           const sqlResult = (
-            await db.admin.query(
-              "select cimento_app.is_admin_role($1) as is_admin",
-              [sample],
-            )
+            await db.admin.query("select cimento_app.is_admin_role($1) as is_admin", [sample])
           ).rows[0].is_admin;
           assert.equal(
             sqlResult,
@@ -208,9 +190,7 @@ test(
             loaded.revision,
           ]);
           const reloaded = await rpc(client, "cimento_load");
-          const finProfile = reloaded.state.usersConfig.find(
-            (u) => u.authId === ids.financeiro,
-          );
+          const finProfile = reloaded.state.usersConfig.find((u) => u.authId === ids.financeiro);
           assert.equal(finProfile.administrator, true);
           assert.deepEqual(finProfile.permissions, { financeiro: true });
         });
@@ -317,13 +297,7 @@ test(
           const browser = await loadApplication();
           Object.assign(browser.state, loaded.state);
           const financeRules = await browser.load("financeiro/regras.js");
-          assert.equal(
-            financeRules.receiveReceivableValue(
-              browser.state.receivables[0],
-              250,
-            ),
-            true,
-          );
+          assert.equal(financeRules.receiveReceivableValue(browser.state.receivables[0], 250), true);
           const nextRev = await rpc(client, "cimento_save", [
             loaded.revision,
             {
@@ -334,31 +308,23 @@ test(
           assert.equal(Number(nextRev), Number(loaded.revision) + 1);
 
           // Mesmo perfil financeiro NÃO pode alterar stockLockDate nem drivers
-          await assert.rejects(
-            rpc(client, "cimento_save", [
-              nextRev,
-              { stockLockDate: "2026-12-15" },
-            ]),
-            { code: "42501" },
-          );
+          await assert.rejects(rpc(client, "cimento_save", [nextRev, { stockLockDate: "2026-12-15" }]), {
+            code: "42501",
+          });
         });
 
         await runAs(ids.financeiro, async (client) => {
           const loaded = await rpc(client, "cimento_load");
-          await assert.rejects(
-            rpc(client, "cimento_save", [loaded.revision, { drivers: [] }]),
-            { code: "42501" },
-          );
+          await assert.rejects(rpc(client, "cimento_save", [loaded.revision, { drivers: [] }]), {
+            code: "42501",
+          });
         });
 
         // Perfil estoque continua bloqueado em stockLockDate e financialAccounts
         await runAs(ids.estoque, async (client) => {
           const loaded = await rpc(client, "cimento_load");
           await assert.rejects(
-            rpc(client, "cimento_save", [
-              loaded.revision,
-              { stockLockDate: "2026-12-15" },
-            ]),
+            rpc(client, "cimento_save", [loaded.revision, { stockLockDate: "2026-12-15" }]),
             { code: "42501" },
           );
         });
@@ -437,10 +403,10 @@ test(
         ]) {
           for (const role of ["anon", "authenticated", "service_role"]) {
             const allowed = (
-              await db.admin.query(
-                "select has_function_privilege($1, $2, 'EXECUTE') as allowed",
-                [role, fn],
-              )
+              await db.admin.query("select has_function_privilege($1, $2, 'EXECUTE') as allowed", [
+                role,
+                fn,
+              ])
             ).rows[0].allowed;
             assert.equal(allowed, false, `${role} não deve executar ${fn}`);
           }

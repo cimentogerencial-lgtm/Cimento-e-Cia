@@ -361,17 +361,10 @@ test(
           where n.nspname = 'cimento_core' and c.relkind = 'r'
           order by c.relname
         `);
-        assert.ok(
-          tables.rows.length >= 30,
-          "deve haver >= 30 tabelas normalizadas",
-        );
+        assert.ok(tables.rows.length >= 30, "deve haver >= 30 tabelas normalizadas");
 
         for (const row of tables.rows) {
-          assert.equal(
-            row.rls_enabled,
-            true,
-            `RLS deve estar ativa em cimento_core.${row.table_name}`,
-          );
+          assert.equal(row.rls_enabled, true, `RLS deve estar ativa em cimento_core.${row.table_name}`);
         }
 
         const missingPk = await db.admin.query(`
@@ -445,10 +438,7 @@ test(
           "update cimento_core.unidades_estoque set nome = 'Divinópolis' where id = $1 returning updated_at",
           [before.rows[0].id],
         );
-        assert.ok(
-          after.rows[0].updated_at.getTime() >=
-            before.rows[0].updated_at.getTime(),
-        );
+        assert.ok(after.rows[0].updated_at.getTime() >= before.rows[0].updated_at.getTime());
       },
     );
 
@@ -461,9 +451,7 @@ test(
         );
         assert.equal(cliente.rows.length, 1);
         await assert.rejects(
-          db.admin.query("delete from cimento_core.clientes where id = $1", [
-            cliente.rows[0].id,
-          ]),
+          db.admin.query("delete from cimento_core.clientes where id = $1", [cliente.rows[0].id]),
           { code: "23503" },
         );
 
@@ -658,31 +646,22 @@ test(
         const consultas = await browser.load("relatorios/consultas.js");
 
         // 1) Paridade de consultar_pedidos_relatorio vs projectReportOrders
-        const expectedReport = consultas.projectReportOrders(
-          browser.state.orders,
-          {
-            product: "Cimento CP II 50kg",
-            start: "2026-12-01",
-            end: "2026-12-31",
-          },
-        );
+        const expectedReport = consultas.projectReportOrders(browser.state.orders, {
+          product: "Cimento CP II 50kg",
+          start: "2026-12-01",
+          end: "2026-12-31",
+        });
         const sqlReport = await db.admin.query(
           `select codigo, report_qty::float8 as qty, report_value::float8 as value
            from cimento_core.consultar_pedidos_relatorio('Cimento CP II 50kg', '2026-12-01', '2026-12-31')
            order by codigo`,
         );
         const expectedByCode = new Map(
-          expectedReport.map((o) => [
-            o.id,
-            { qty: o.reportQty, value: o.reportValue },
-          ]),
+          expectedReport.map((o) => [o.id, { qty: o.reportQty, value: o.reportValue }]),
         );
         assert.equal(sqlReport.rows.length, expectedReport.length);
         for (const row of sqlReport.rows) {
-          assert.deepEqual(
-            { qty: row.qty, value: row.value },
-            expectedByCode.get(row.codigo),
-          );
+          assert.deepEqual({ qty: row.qty, value: row.value }, expectedByCode.get(row.codigo));
         }
 
         // 2) Paridade de consultar_media_ponderada_vendas vs weightedAverageSummaryRows (exclui pickupOrder = true!)
@@ -703,13 +682,8 @@ test(
           assert.equal(sqlAvg.rows[i].produto, expectedAvg[i].product);
           assert.equal(sqlAvg.rows[i].qty, expectedAvg[i].qty);
           assert.equal(sqlAvg.rows[i].total, expectedAvg[i].total);
-          assert.ok(
-            Math.abs(sqlAvg.rows[i].average - expectedAvg[i].average) < 0.001,
-          );
-          assert.ok(
-            sqlAvg.rows[i].freight > 0,
-            "deve trazer frete via JOIN sem N+1",
-          );
+          assert.ok(Math.abs(sqlAvg.rows[i].average - expectedAvg[i].average) < 0.001);
+          assert.ok(sqlAvg.rows[i].freight > 0, "deve trazer frete via JOIN sem N+1");
         }
 
         // 3) Saldos e recebíveis parametrizados
@@ -730,9 +704,7 @@ test(
 
         // 4) Histórico unificado por cliente (E.1 + E.2)
         const clienteLavras = (
-          await db.admin.query(
-            "select id from cimento_core.clientes where documento = '12345678000190'",
-          )
+          await db.admin.query("select id from cimento_core.clientes where documento = '12345678000190'")
         ).rows[0];
         const historico = await db.admin.query(
           "select * from cimento_core.consultar_historico_comercial_cliente($1)",
@@ -765,10 +737,10 @@ test(
             "select id from cimento_core.cidades where chave_normalizada = 'lavras|mg'",
           )
         ).rows[0];
-        await db.admin.query(
-          "update cimento_core.cidades set regiao_preco_id = $1 where id = any($2)",
-          [regiao.id, [cidadeLavras.id, cidadeDiv.id]],
-        );
+        await db.admin.query("update cimento_core.cidades set regiao_preco_id = $1 where id = any($2)", [
+          regiao.id,
+          [cidadeLavras.id, cidadeDiv.id],
+        ]);
 
         const clienteDiv = (
           await db.admin.query(
@@ -798,14 +770,7 @@ test(
              (cliente_id, vendedor_id, cidade_id, produto_id, marca_id, concorrente_id,
               data_pesquisa, preco_coletado, volume_amostral, modalidade_compra)
            values ($1, $2, $3, $4, $5, $6, '2026-12-08', 30.0000, 300.0000, 'CIF')`,
-          [
-            clienteDiv.id,
-            clienteDiv.vendedor_id,
-            cidadeDiv.id,
-            produto.id,
-            marca.id,
-            concorrente.id,
-          ],
+          [clienteDiv.id, clienteDiv.vendedor_id, cidadeDiv.id, produto.id, marca.id, concorrente.id],
         );
 
         const regional = await db.admin.query(
@@ -823,9 +788,7 @@ test(
         assert.equal(cols.includes("documento"), false);
 
         const lavrasRow = regional.rows.find((r) => r.cidade_nome === "Lavras");
-        const divRow = regional.rows.find(
-          (r) => r.cidade_nome === "Divinopolis",
-        );
+        const divRow = regional.rows.find((r) => r.cidade_nome === "Divinopolis");
 
         // Lavras: apenas 2 coletas válidas (invalidada ignorada): média simples = (34.5 + 35.25)/2 = 34.875,
         // ponderada cidade = (34.5*100 + 35.25*200)/300 = 10500/300 = 35.0000.
@@ -877,30 +840,20 @@ test(
 
         // Confirma migração de lastPrices -> cliente_ultimos_precos e linkedOrderIds -> nota_fiscal_pedidos.
         const lastPricesCount = Number(
-          (
-            await db.admin.query(
-              "select count(*) from cimento_core.cliente_ultimos_precos",
-            )
-          ).rows[0].count,
+          (await db.admin.query("select count(*) from cimento_core.cliente_ultimos_precos")).rows[0]
+            .count,
         );
         assert.equal(lastPricesCount, 3);
 
         const noteLinksCount = Number(
-          (
-            await db.admin.query(
-              "select count(*) from cimento_core.nota_fiscal_pedidos",
-            )
-          ).rows[0].count,
+          (await db.admin.query("select count(*) from cimento_core.nota_fiscal_pedidos")).rows[0].count,
         );
         assert.equal(noteLinksCount, 1);
 
         // Simulação (--simular) via script CLI executa e faz rollback sem criar log.
         const logsBefore = Number(
-          (
-            await db.admin.query(
-              "select count(*) from cimento_core.migracoes_relacionais_log",
-            )
-          ).rows[0].count,
+          (await db.admin.query("select count(*) from cimento_core.migracoes_relacionais_log")).rows[0]
+            .count,
         );
         const simReport = await runRelationalMigration(db.admin, {
           mode: "simular",
@@ -916,11 +869,8 @@ test(
         );
 
         const logsAfterSim = Number(
-          (
-            await db.admin.query(
-              "select count(*) from cimento_core.migracoes_relacionais_log",
-            )
-          ).rows[0].count,
+          (await db.admin.query("select count(*) from cimento_core.migracoes_relacionais_log")).rows[0]
+            .count,
         );
         assert.equal(logsAfterSim, logsBefore);
 

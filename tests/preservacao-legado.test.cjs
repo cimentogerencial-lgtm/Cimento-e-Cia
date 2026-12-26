@@ -2,9 +2,7 @@ const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { startPostgres } = require("./helpers/postgres.cjs");
 const { loadApplication } = require("./helpers/modules.cjs");
-const {
-  runRelationalMigration,
-} = require("../scripts/migrar-dados-relacional.cjs");
+const { runRelationalMigration } = require("../scripts/migrar-dados-relacional.cjs");
 
 function fixture(base) {
   const product = (id, product, factory = "Teste") => ({
@@ -137,160 +135,121 @@ function fixture(base) {
   };
 }
 
-test(
-  "preservação de condições, exclusões e razão na migração",
-  { timeout: 180000 },
-  async (t) => {
-    const browser = await loadApplication();
-    const source = fixture(browser.state);
-    const db = await startPostgres(source);
-    t.after(() => db.stop());
-    Object.assign(browser.state, structuredClone(source));
-    const { initializeLocalState } = await browser.load("shared/state.js");
-    initializeLocalState({ useCache: false, seedDefaults: false });
-    const { calculateStockBalances } = await browser.load("estoque/saldos.js");
-    const expectedBalances = calculateStockBalances();
-    const query = (sql, args) => db.admin.query(sql, args);
-    const verify = async (estado = source) =>
+test("preservação de condições, exclusões e razão na migração", { timeout: 180000 }, async (t) => {
+  const browser = await loadApplication();
+  const source = fixture(browser.state);
+  const db = await startPostgres(source);
+  t.after(() => db.stop());
+  Object.assign(browser.state, structuredClone(source));
+  const { initializeLocalState } = await browser.load("shared/state.js");
+  initializeLocalState({ useCache: false, seedDefaults: false });
+  const { calculateStockBalances } = await browser.load("estoque/saldos.js");
+  const expectedBalances = calculateStockBalances();
+  const query = (sql, args) => db.admin.query(sql, args);
+  const verify = async (estado = source) =>
+    (await query("select cimento_core.validar_integridade_migracao($1::jsonb) as report", [estado]))
+      .rows[0].report;
+
+  await t.test(
+    "regras por documento e nome preservam pagamento e prazo sem reaplicar regra excluída",
+    async () => {
+      const actual = (
+        await query(
+          "select documento,forma_pagamento_nome,prazo_pagamento from cimento_core.clientes where ativo order by documento",
+        )
+      ).rows;
+      assert.equal(actual.length, browser.state.customers.length);
+      for (const customer of browser.state.customers) {
+        const row = actual.find((r) => r.documento === customer.document);
+        assert.equal(row.forma_pagamento_nome, customer.payment);
+        assert.equal(row.prazo_pagamento, customer.paymentTerm);
+      }
+      assert.equal(actual[0].forma_pagamento_nome, "Pix");
+      assert.equal(actual[0].prazo_pagamento, "28");
+      assert.equal(actual[1].prazo_pagamento, "21/28");
+      assert.equal((await verify()).integridade_ok, true);
+    },
+  );
+
+  await t.test("cadastros excluídos ficam inativos e preservam referências históricas", async () => {
+    const customers = (
+      await query("select documento,ativo from cimento_core.clientes order by documento")
+    ).rows;
+    const products = (await query("select codigo_legado,ativo from cimento_core.produtos")).rows;
+    assert.equal(customers.find((r) => r.documento === "22222222222").ativo, false);
+    assert.equal(products.find((r) => r.codigo_legado === "apagado").ativo, false);
+    assert.equal(
+      (await query("select cliente_id from cimento_core.pedidos where codigo='PV-04'")).rows[0]
+        .cliente_id,
+      null,
+    );
+    assert.equal(
       (
         await query(
-          "select cimento_core.validar_integridade_migracao($1::jsonb) as report",
-          [estado],
+          "select * from cimento_core.consultar_saldos_estoque() where codigo_legado='apagado'",
         )
-      ).rows[0].report;
+      ).rowCount,
+      0,
+    );
+    const report = await verify();
+    assert.equal(report.contagens.clientes.lidos, 3);
+    assert.equal(report.contagens.clientes.esperados, 2);
+    assert.equal(report.inativos_preservados.clientes, 1);
+    assert.equal(report.inativos_preservados.produtos, 1);
+    assert.equal(report.integridade_ok, true);
+  });
 
-    await t.test(
-      "regras por documento e nome preservam pagamento e prazo sem reaplicar regra excluída",
-      async () => {
-        const actual = (
-          await query(
-            "select documento,forma_pagamento_nome,prazo_pagamento from cimento_core.clientes where ativo order by documento",
-          )
-        ).rows;
-        assert.equal(actual.length, browser.state.customers.length);
-        for (const customer of browser.state.customers) {
-          const row = actual.find((r) => r.documento === customer.document);
-          assert.equal(row.forma_pagamento_nome, customer.payment);
-          assert.equal(row.prazo_pagamento, customer.paymentTerm);
+  await t.test(
+    "saldos por produto e unidade coincidem com o razão apesar de cache desatualizado",
+    async () => {
+      const rows = (await query("select * from cimento_core.consultar_saldos_estoque()")).rows;
+      assert.equal(rows.length, expectedBalances.size * 2);
+      for (const [product, balances] of expectedBalances) {
+        for (const location of ["Divinopolis", "Arcos"]) {
+          const row = rows.find((r) => r.codigo_legado === product.id && r.unidade_codigo === location);
+          assert.equal(Number(row.quantidade), balances[location], `${product.id}/${location}`);
         }
-        assert.equal(actual[0].forma_pagamento_nome, "Pix");
-        assert.equal(actual[0].prazo_pagamento, "28");
-        assert.equal(actual[1].prazo_pagamento, "21/28");
-        assert.equal((await verify()).integridade_ok, true);
-      },
-    );
+      }
+      assert.equal(
+        Number(
+          rows.find((r) => r.codigo_legado === "p" && r.unidade_codigo === "Divinopolis").quantidade,
+        ),
+        8,
+      );
+      assert.equal((await verify()).estoque_divergencias, 0);
+    },
+  );
 
-    await t.test(
-      "cadastros excluídos ficam inativos e preservam referências históricas",
-      async () => {
-        const customers = (
-          await query(
-            "select documento,ativo from cimento_core.clientes order by documento",
-          )
-        ).rows;
-        const products = (
-          await query("select codigo_legado,ativo from cimento_core.produtos")
-        ).rows;
-        assert.equal(
-          customers.find((r) => r.documento === "22222222222").ativo,
-          false,
-        );
-        assert.equal(
-          products.find((r) => r.codigo_legado === "apagado").ativo,
-          false,
-        );
-        assert.equal(
-          (
-            await query(
-              "select cliente_id from cimento_core.pedidos where codigo='PV-04'",
-            )
-          ).rows[0].cliente_id,
-          null,
-        );
-        assert.equal(
-          (
-            await query(
-              "select * from cimento_core.consultar_saldos_estoque() where codigo_legado='apagado'",
-            )
-          ).rowCount,
-          0,
-        );
-        const report = await verify();
-        assert.equal(report.contagens.clientes.lidos, 3);
-        assert.equal(report.contagens.clientes.esperados, 2);
-        assert.equal(report.inativos_preservados.clientes, 1);
-        assert.equal(report.inativos_preservados.produtos, 1);
-        assert.equal(report.integridade_ok, true);
-      },
-    );
-
-    await t.test(
-      "saldos por produto e unidade coincidem com o razão apesar de cache desatualizado",
-      async () => {
-        const rows = (
-          await query("select * from cimento_core.consultar_saldos_estoque()")
-        ).rows;
-        assert.equal(rows.length, expectedBalances.size * 2);
-        for (const [product, balances] of expectedBalances) {
-          for (const location of ["Divinopolis", "Arcos"]) {
-            const row = rows.find(
-              (r) =>
-                r.codigo_legado === product.id && r.unidade_codigo === location,
-            );
-            assert.equal(
-              Number(row.quantidade),
-              balances[location],
-              `${product.id}/${location}`,
-            );
-          }
-        }
-        assert.equal(
-          Number(
-            rows.find(
-              (r) =>
-                r.codigo_legado === "p" && r.unidade_codigo === "Divinopolis",
-            ).quantidade,
-          ),
-          8,
-        );
-        assert.equal((await verify()).estoque_divergencias, 0);
-      },
-    );
-
-    await t.test(
-      "divergência por unidade reprova integridade mesmo preservando a soma global",
-      async () => {
-        await query("begin");
-        try {
-          await query(`update cimento_core.estoque_saldos es set quantidade=quantidade +
+  await t.test(
+    "divergência por unidade reprova integridade mesmo preservando a soma global",
+    async () => {
+      await query("begin");
+      try {
+        await query(`update cimento_core.estoque_saldos es set quantidade=quantidade +
         case when u.codigo='Divinopolis' then 1 else -1 end
         from cimento_core.unidades_estoque u,cimento_core.produtos p
         where es.unidade_estoque_id=u.id and es.produto_id=p.id and p.codigo_legado='p'`);
-          const report = await verify();
-          assert.equal(report.totais.estoque_quantidade.bate, true);
-          assert.equal(report.estoque_divergencias, 2);
-          assert.equal(report.integridade_ok, false);
-        } finally {
-          await query("rollback");
-        }
-      },
-    );
+        const report = await verify();
+        assert.equal(report.totais.estoque_quantidade.bate, true);
+        assert.equal(report.estoque_divergencias, 2);
+        assert.equal(report.integridade_ok, false);
+      } finally {
+        await query("rollback");
+      }
+    },
+  );
 
-    await t.test(
-      "reaplicação e simulação preservam saldos, condições e contagens",
-      async () => {
-        const before = await verify();
-        for (const mode of ["aplicar", "aplicar", "simular"]) {
-          const result = await runRelationalMigration(db.admin, {
-            mode,
-            raw: JSON.stringify(source),
-          });
-          assert.equal(result.integridade_ok, true);
-          assert.deepEqual(result.contagens, before.contagens);
-          assert.deepEqual(result.totais, before.totais);
-          assert.equal(result.revertido, mode === "simular");
-        }
-      },
-    );
-  },
-);
+  await t.test("reaplicação e simulação preservam saldos, condições e contagens", async () => {
+    const before = await verify();
+    for (const mode of ["aplicar", "aplicar", "simular"]) {
+      const result = await runRelationalMigration(db.admin, {
+        mode,
+        raw: JSON.stringify(source),
+      });
+      assert.equal(result.integridade_ok, true);
+      assert.deepEqual(result.contagens, before.contagens);
+      assert.deepEqual(result.totais, before.totais);
+      assert.equal(result.revertido, mode === "simular");
+    }
+  });
+});

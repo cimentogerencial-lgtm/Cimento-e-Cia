@@ -24,8 +24,7 @@ export function buildApiHeaders({
   const origin = String(allowedOrigin || "*").trim() || "*";
   return {
     "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Headers":
-      "authorization, apikey, content-type, x-request-id, idempotency-key",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-request-id, idempotency-key",
     "Access-Control-Allow-Methods": allowMethods,
     "Access-Control-Expose-Headers": "x-request-id",
     "Content-Type": "application/json; charset=utf-8",
@@ -72,10 +71,7 @@ export function buildErrorEnvelope({
     error: {
       code: String(code || "INTERNAL_ERROR"),
       status: safeStatus,
-      message: redactSecrets(
-        String(message || "Falha ao processar a requisição."),
-        secrets,
-      ),
+      message: redactSecrets(String(message || "Falha ao processar a requisição."), secrets),
       details: safeDetails,
       ...(sqlState ? { sqlState: String(sqlState) } : {}),
     },
@@ -102,8 +98,7 @@ export function mapUpstreamError(error) {
         ? error.code
         : null;
   const httpStatus = Number(error?.status || 0);
-  const message =
-    error?.message || "Não foi possível concluir a operação no banco de dados.";
+  const message = error?.message || "Não foi possível concluir a operação no banco de dados.";
 
   if (httpStatus === 401 || error?.code === "PGRST301" || error?.code === "INVALID_TOKEN") {
     return {
@@ -143,9 +138,7 @@ export function mapUpstreamError(error) {
 
   if (
     sqlState &&
-    ["23503", "23514", "23502", "22023", "22P02", "22007", "22008", "22003", "P0001"].includes(
-      sqlState,
-    )
+    ["23503", "23514", "23502", "22023", "22P02", "22007", "22008", "22003", "P0001"].includes(sqlState)
   ) {
     return {
       status: 422,

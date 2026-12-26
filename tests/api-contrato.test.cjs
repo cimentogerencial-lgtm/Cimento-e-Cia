@@ -66,7 +66,8 @@ test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404
   assert.equal(configBody.error.code, "SERVER_MISCONFIGURED");
   assert.equal(downstreamCalls, 0);
 
-  const handler = await startApi(t,
+  const handler = await startApi(
+    t,
     {
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
@@ -110,7 +111,8 @@ test("Etapa 4.1: autenticação JWT (401), permissão/RLS (403) e conflitos (409
   let rpcCalls = 0;
   let authCalls = 0;
 
-  const handler = await startApi(t,
+  const handler = await startApi(
+    t,
     {
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
@@ -245,7 +247,8 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
   let rpcCalls = 0;
   let lastSavedPayload = null;
 
-  const handler = await startApi(t,
+  const handler = await startApi(
+    t,
     {
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
@@ -361,9 +364,7 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
       body: {
         expectedRevision: 1,
         changes: {
-          stockEntries: [
-            { id: "ENT-1", quantity: 10, allocations: [{ type: "stock", qty: 0 }] },
-          ],
+          stockEntries: [{ id: "ENT-1", quantity: 10, allocations: [{ type: "stock", qty: 0 }] }],
         },
       },
       expectedField: "changes.stockEntries[0].allocations[0].qty",
@@ -447,14 +448,8 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
   );
   assert.equal(cleanRes.status, 200);
   assert.equal(rpcCalls, 1);
-  assert.equal(
-    lastSavedPayload.p_changes.customers[0].name,
-    "Construtora Alfa",
-  );
-  assert.equal(
-    lastSavedPayload.p_changes.customers[0].address,
-    "Linha 1\nLinha 2",
-  );
+  assert.equal(lastSavedPayload.p_changes.customers[0].name, "Construtora Alfa");
+  assert.equal(lastSavedPayload.p_changes.customers[0].address, "Linha 1\nLinha 2");
   assert.equal(lastSavedPayload.p_idempotency_key, "idem-clean-41");
 });
 
@@ -624,18 +619,24 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
 
 test("Express separa indisponibilidade do Auth de expiração e omite a autorização CORS para origens externas por padrão", async (t) => {
   const calls = [];
-  const handler = await startApi(t, {
-    SUPABASE_URL: "https://db.example.test",
-    SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
-    SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
-  }, async (url, options) => {
-    calls.push(url);
-    assert.equal(options.headers.apikey, syntheticPublic);
-    return Response.json({message:"offline"}, {status:503});
-  });
-  const res = await handler(new Request("https://api.example.test/v1/modulo", {
-    headers: { Authorization: "Bearer test-user", Origin: "https://other.example.test" },
-  }));
+  const handler = await startApi(
+    t,
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+      SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+    },
+    async (url, options) => {
+      calls.push(url);
+      assert.equal(options.headers.apikey, syntheticPublic);
+      return Response.json({ message: "offline" }, { status: 503 });
+    },
+  );
+  const res = await handler(
+    new Request("https://api.example.test/v1/modulo", {
+      headers: { Authorization: "Bearer test-user", Origin: "https://other.example.test" },
+    }),
+  );
   assert.equal(res.status, 503);
   assert.equal((await res.json()).error.code, "AUTH_UNAVAILABLE");
   assert.equal(res.headers.has("access-control-allow-origin"), false);
@@ -645,24 +646,38 @@ test("Express separa indisponibilidade do Auth de expiração e omite a autoriza
 
 test("Express rejeita chave de serviço como única credencial e não chama o banco", async (t) => {
   let calls = 0;
-  const handler = await startApi(t, {
-    SUPABASE_URL: "https://db.example.test",
-    SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
-  }, () => { calls++; });
-  const res = await handler(new Request("https://api.example.test/v1/modulo", {
-    headers: { Authorization: "Bearer test-user" },
-  }));
+  const handler = await startApi(
+    t,
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+    },
+    () => {
+      calls++;
+    },
+  );
+  const res = await handler(
+    new Request("https://api.example.test/v1/modulo", {
+      headers: { Authorization: "Bearer test-user" },
+    }),
+  );
   assert.equal(res.status, 500);
-  assert.equal((await res.json()).error.code,"SERVER_MISCONFIGURED");
-  assert.equal(calls,0);
+  assert.equal((await res.json()).error.code, "SERVER_MISCONFIGURED");
+  assert.equal(calls, 0);
 });
 
 test("produção exige configuração explícita e não herda o projeto de testes", () => {
   const { readConfig } = require("../backend/config.mjs");
   assert.throws(() => readConfig({ NODE_ENV: "production" }), /SUPABASE_URL/);
-  const env = { NODE_ENV: "production", SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic, PORT:"8080", SUPABASE_SERVICE_ROLE_KEY: syntheticSecret };
+  const env = {
+    NODE_ENV: "production",
+    SUPABASE_URL: "https://db.example.test",
+    SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+    PORT: "8080",
+    SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+  };
   const { host, port, config } = readConfig(env);
-  assert.deepEqual([host,port], ["0.0.0.0",8080]);
-  assert.deepEqual(Object.keys(config).sort(), ["SUPABASE_PUBLISHABLE_KEY","SUPABASE_URL"]);
-  assert.throws(() => readConfig({...env, PORT:"65536"}), /PORT/);
+  assert.deepEqual([host, port], ["0.0.0.0", 8080]);
+  assert.deepEqual(Object.keys(config).sort(), ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL"]);
+  assert.throws(() => readConfig({ ...env, PORT: "65536" }), /PORT/);
 });
