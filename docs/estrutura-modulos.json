@@ -1,5 +1,5 @@
 {
-  "moduleCount": 59,
+  "moduleCount": 58,
   "applicationModuleCount": 57,
   "importCount": 328,
   "cyclicGroups": [],
@@ -939,8 +939,8 @@
     },
     {
       "file": "shared/supabase-client.js",
-      "bytes": 8384,
-      "lines": 304,
+      "bytes": 8195,
+      "lines": 294,
       "imports": [],
       "stateKeys": []
     },
@@ -977,13 +977,6 @@
       "file": "startup.js",
       "bytes": 857,
       "lines": 29,
-      "imports": [],
-      "stateKeys": []
-    },
-    {
-      "file": "supabase-config.js",
-      "bytes": 263,
-      "lines": 7,
       "imports": [],
       "stateKeys": []
     }

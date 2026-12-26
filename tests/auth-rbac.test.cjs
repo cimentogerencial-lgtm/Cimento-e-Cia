@@ -53,10 +53,10 @@ function createWindowTarget() {
   };
 }
 
-test("401 em RPC tenta renovação única do token e conclui sem encerrar sessão", async () => {
+test("401 na API tenta renovação única do token e conclui sem encerrar sessão", async () => {
   const localStorage = createStorage();
   const window = createWindowTarget();
-  let rpcAttempts = 0;
+  let apiAttempts = 0;
   let refreshCalls = 0;
   let ended = 0;
 
@@ -81,14 +81,14 @@ test("401 em RPC tenta renovação única do token e conclui sem encerrar sessã
           expires_in: 3600,
         });
       }
-      if (url.includes("/rest/v1/rpc/cimento_load")) {
-        rpcAttempts += 1;
-        if (rpcAttempts === 1) {
+      if (url.includes("/api/v1/modulo")) {
+        apiAttempts += 1;
+        if (apiAttempts === 1) {
           assert.equal(options.headers.Authorization, "Bearer token-inicial");
           return jsonResponse({ message: "JWT expired" }, 401);
         }
         assert.equal(options.headers.Authorization, "Bearer token-renovado");
-        return jsonResponse({ revision: 7, state: {} });
+        return jsonResponse({ ok: true, data: { revision: 7, state: {} } });
       }
       throw new Error("URL inesperada: " + url);
     },
@@ -99,15 +99,15 @@ test("401 em RPC tenta renovação única do token e conclui sem encerrar sessã
     ended += 1;
   });
   await client.signIn("admin@example.test", syntheticStrongPass);
-  const result = await client.rpc("cimento_load");
+  const result = await client.apiRequest("/v1/modulo");
   assert.equal(result.revision, 7);
-  assert.equal(rpcAttempts, 2);
+  assert.equal(apiAttempts, 2);
   assert.equal(refreshCalls, 1);
   assert.equal(ended, 0);
   assert.equal(await client.accessToken(), "token-renovado");
 });
 
-test("401 em RPC com falha de renovação encerra a sessão e limpa o armazenamento", async () => {
+test("401 na API com falha de renovação encerra a sessão e limpa o armazenamento", async () => {
   const localStorage = createStorage();
   const window = createWindowTarget();
   let ended = 0;
@@ -127,7 +127,7 @@ test("401 em RPC com falha de renovação encerra a sessão e limpa o armazename
       if (url.includes("grant_type=refresh_token")) {
         return jsonResponse({ error_description: "Invalid Refresh Token" }, 400);
       }
-      if (url.includes("/rest/v1/rpc/cimento_load")) {
+      if (url.includes("/api/v1/modulo")) {
         return jsonResponse({ message: "JWT revoked" }, 401);
       }
       throw new Error("URL inesperada: " + url);
@@ -139,7 +139,7 @@ test("401 em RPC com falha de renovação encerra a sessão e limpa o armazename
     ended += 1;
   });
   await client.signIn("admin@example.test", syntheticStrongPass);
-  await assert.rejects(client.rpc("cimento_load"), /Invalid Refresh Token/);
+  await assert.rejects(client.apiRequest("/v1/modulo"), /Invalid Refresh Token/);
   assert.equal(ended, 1);
   assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
 });

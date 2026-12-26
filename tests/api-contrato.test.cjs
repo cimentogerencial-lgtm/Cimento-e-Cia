@@ -510,7 +510,7 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
             }),
         };
       }
-      if (url.endsWith("/functions/v1/cimento-api/v1/modulo")) {
+      if (url.endsWith("/api/v1/modulo")) {
         workspaceAttempts += 1;
         if (workspaceAttempts === 1) {
           return {
@@ -546,7 +546,7 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
             }),
         };
       }
-      if (url.endsWith("/functions/v1/cimento-api/v1/workspace/mutations")) {
+      if (url.endsWith("/api/v1/workspace/mutations")) {
         saveAttempts += 1;
         assert.ok(options.headers["Idempotency-Key"]);
         return {
@@ -565,7 +565,7 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
             }),
         };
       }
-      if (url.includes("/functions/v1/cimento-api/v1/relatorios/pedidos")) {
+      if (url.includes("/api/v1/relatorios/pedidos")) {
         assert.ok(url.includes("produto=Cimento"));
         assert.ok(url.includes("limite=10"));
         return {

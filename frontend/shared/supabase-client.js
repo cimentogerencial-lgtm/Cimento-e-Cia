@@ -7,7 +7,7 @@ let sessionGeneration = 0;
 function settings() {
   const config = window.CIMENTO_SUPABASE;
   if (!config?.enabled || !config.url || !config.publishableKey) {
-    throw new Error("Configure a conexão no supabase-config.js.");
+    throw new Error("Confira a configuração do servidor.");
   }
   const key = String(config.publishableKey);
   let privileged = key.startsWith("sb_secret_");
@@ -32,10 +32,11 @@ async function request(
   { method = "GET", body, token, headers = {} } = {},
 ) {
   const config = settings();
-  const response = await fetch(config.url + path, {
+  const localApi = path.startsWith("/api/");
+  const response = await fetch(localApi ? path : config.url + path, {
     method,
     headers: {
-      apikey: config.publishableKey,
+      ...(localApi ? {} : { apikey: config.publishableKey }),
       "Content-Type": "application/json",
       ...(token ? { Authorization: "Bearer " + token } : {}),
       ...headers,
@@ -265,11 +266,7 @@ export async function apiEnvelopeRequest(
   endpointPath,
   { method = "GET", body, headers = {} } = {},
 ) {
-  const config = settings();
-  const basePath = String(config.apiBasePath || "/functions/v1/cimento-api").replace(
-    /\/+$/,
-    "",
-  );
+  const basePath = "/api";
   const normalizedPath = String(endpointPath || "").startsWith("/")
     ? String(endpointPath)
     : `/${endpointPath}`;
@@ -286,13 +283,6 @@ export async function apiRequest(endpointPath, options = {}) {
     return result.data;
   }
   return result;
-}
-
-export async function rpc(name, parameters = {}) {
-  return authenticatedRequest("/rest/v1/rpc/" + name, {
-    method: "POST",
-    body: parameters,
-  });
 }
 
 export async function createAccount(values) {

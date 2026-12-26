@@ -19,8 +19,7 @@
     "migrate:relational": "node scripts/migrar-dados-relacional.cjs",
     "check:structure": "node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs",
     "check:secrets": "node scripts/auditar-segredos.cjs",
-    "benchmark": "node --experimental-vm-modules scripts/medir-desempenho.cjs",
-    "config:public": "node scripts/gerar-configuracao-publica.cjs"
+    "benchmark": "node --experimental-vm-modules scripts/medir-desempenho.cjs"
   },
   "dependencies": {
     "express": "5.3.0"

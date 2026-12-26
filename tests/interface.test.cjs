@@ -88,13 +88,16 @@ async function bootInterface(
       return id;
     },
     fetch: async (url, options) => {
-      const target = new URL(url);
+      const target = new URL(url, window.location.href);
       if (target.protocol === "file:") {
         const file = fileURLToPath(target);
         assert.ok(file.startsWith(root + path.sep) && file.endsWith(".html"));
         return { ok: true, text: () => readFile(file, "utf8") };
       }
-      if (target.origin !== "https://database.example.test") {
+      if (target.origin === window.location.origin) {
+        assert.ok(target.pathname.startsWith("/api/v1/"));
+        assert.equal(options.headers.apikey, undefined);
+      } else if (target.origin !== "https://database.example.test") {
         if (onExternalFetch) return onExternalFetch(target, options);
         assert.equal(
           target.origin,
@@ -110,7 +113,7 @@ async function bootInterface(
           expires_in: 3600,
         });
       if (
-        target.pathname === "/functions/v1/cimento-api/v1/modulo" &&
+        target.pathname === "/api/v1/modulo" &&
         (!options?.method || options.method === "GET")
       ) {
         return response({
@@ -145,7 +148,7 @@ async function bootInterface(
       }
       assert.equal(
         target.pathname,
-        "/functions/v1/cimento-api/v1/workspace/mutations",
+        "/api/v1/workspace/mutations",
       );
       assert.equal(options?.method, "POST");
       const params = JSON.parse(options.body);

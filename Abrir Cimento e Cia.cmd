@@ -8,5 +8,10 @@ if errorlevel 1 (
   exit /b 1
 )
 
-node.exe "%~dp0scripts\servidor-local.cjs" --abrir
+if not exist "%~dp0node_modules\express\package.json" (
+  echo Execute npm ci na pasta do projeto antes de iniciar.
+  pause
+  exit /b 1
+)
+node.exe "%~dp0backend\server.mjs" --abrir
 if errorlevel 1 pause

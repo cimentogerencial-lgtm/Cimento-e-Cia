@@ -11,11 +11,10 @@ const {
   loadServerEnvironment,
   safeErrorMessage,
 } = require("../scripts/lib/environment.cjs");
-const {
-  writePublicConfig,
-} = require("../scripts/gerar-configuracao-publica.cjs");
+
 const { scanText, scanRepository } = require("../scripts/auditar-segredos.cjs");
-const { createLocalServer } = require("../scripts/servidor-local.cjs");
+const { createApp } = require("../backend/app.mjs");
+const { createServer } = require("node:http");
 const { loadApplication } = require("./helpers/modules.cjs");
 
 const fakeSecret = ["sb", "secret", "synthetic".repeat(5)].join("_");
@@ -69,17 +68,17 @@ test(".env do servidor carrega valores sem substituir o ambiente do processo", a
   assert.equal(child, "loaded");
 });
 
-test("geração da configuração publica somente URL e chave pública e mantém arquivo anterior em caso de erro", async (t) => {
-  const directory = await temporaryDirectory(t);
-  const file = path.join(directory, "supabase-config.js");
+test("Express publica somente URL e chave pública do Supabase", async (t) => {
   const env = {
     SUPABASE_URL: "https://database.example.test/",
     SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic",
     SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
     PGPASSWORD: fakePassword,
   };
-  writePublicConfig(env, file);
-  const source = await fs.readFile(file, "utf8");
+  const server = createApp(env).listen(0, "127.0.0.1");
+  await require("node:events").once(server, "listening");
+  t.after(() => server.close());
+  const source = await (await fetch("http://127.0.0.1:" + server.address().port + "/supabase-config.js")).text();
   assert.equal(source.includes(fakeSecret), false);
   assert.equal(source.includes(fakePassword), false);
   const context = { window: {} };
@@ -97,10 +96,9 @@ test("geração da configuração publica somente URL e chave pública e mantém
     "sb_publishable_SUBSTITUA",
   ]) {
     assert.throws(
-      () => writePublicConfig({ ...env, SUPABASE_PUBLISHABLE_KEY: key }, file),
+      () => security.publicSupabaseConfig({ ...env, SUPABASE_PUBLISHABLE_KEY: key }),
       /chave pública/,
     );
-    assert.equal(await fs.readFile(file, "utf8"), source);
   }
   assert.equal(
     security.publicSupabaseConfig({
@@ -218,7 +216,7 @@ test("auditoria detecta credenciais e produz somente localizações redigidas", 
 });
 
 test("servidor público mantém arquivos de ambiente e código administrativo inacessíveis", async (t) => {
-  const server = createLocalServer();
+  const server = createServer(createApp({}));
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
     server.closeAllConnections();
@@ -226,6 +224,9 @@ test("servidor público mantém arquivos de ambiente e código administrativo in
   });
   const base = `http://127.0.0.1:${server.address().port}`;
   for (const file of [
+    "/backend/local.json",
+    "/backend/server.mjs",
+    "/package.json",
     "/.env",
     "/.env.example",
     "/.git/config",
