@@ -5,12 +5,9 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 test("módulos de negócio não importam telas e o aplicativo permanece sem ciclos", async () => {
-  const root = path.resolve(__dirname, "..");
+  const root = path.resolve(__dirname, "../frontend");
   const files = (await readdir(root, { recursive: true })).filter(
-    (file) =>
-      file.endsWith(".js") &&
-      !file.startsWith("node_modules") &&
-      !file.startsWith(".git"),
+    (file) => file.endsWith(".js"),
   );
   const graph = new Map();
   for (const file of files) {

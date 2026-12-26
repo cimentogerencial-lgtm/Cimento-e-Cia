@@ -28,7 +28,7 @@ async function bootInterface(
   { seedRemote, onSave, onExternalFetch, limited = false } = {},
 ) {
   const errors = [];
-  const root = path.resolve(__dirname, "..");
+  const root = path.resolve(__dirname, "../frontend");
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => errors.push(error));
   const dom = new JSDOM(await readFile(path.join(root, "index.html"), "utf8"), {

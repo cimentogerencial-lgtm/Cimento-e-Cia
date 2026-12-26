@@ -51,7 +51,7 @@ async function harness(file, dependencies = {}, globals = {}) {
     ...globals,
   });
   const module = new vm.SourceTextModule(
-    await readFile(path.join(__dirname, "..", file), "utf8"),
+    await readFile(path.join(__dirname, "../frontend", file), "utf8"),
     { context },
   );
   await module.link(async (specifier) => {

@@ -4,20 +4,18 @@ const path = require("node:path");
 const vm = require("node:vm");
 
 async function main() {
-  const root = path.resolve(__dirname, "..");
+  const root = path.resolve(__dirname, "../frontend");
   const files = (await fs.readdir(root, { recursive: true }))
-    .filter(
-      (file) =>
-        file.endsWith(".js") &&
-        !file.startsWith(".git") &&
-        !file.startsWith("node_modules"),
-    )
+    .filter((file) => file.endsWith(".js"))
+    .map((file) => file.split(path.sep).join("/"))
     .sort();
   const modules = new Map();
   const records = [];
   for (const file of files) {
     const absolute = path.join(root, file);
-    const source = await fs.readFile(absolute, "utf8");
+    const source = await fs
+      .readFile(absolute, "utf8")
+      .then((text) => text.replace(/\r\n/g, "\n"));
     const module = new vm.SourceTextModule(source, { identifier: absolute });
     modules.set(absolute, module);
     records.push({
@@ -85,9 +83,9 @@ async function main() {
     cyclicGroups: cycles,
     modules: records,
   };
-  await fs.mkdir(path.join(root, "docs"), { recursive: true });
+  await fs.mkdir(path.join(root, "../docs"), { recursive: true });
   await fs.writeFile(
-    path.join(root, "docs", "estrutura-modulos.json"),
+    path.join(root, "../docs", "estrutura-modulos.json"),
     JSON.stringify(report, null, 2) + "\n",
   );
   console.log(

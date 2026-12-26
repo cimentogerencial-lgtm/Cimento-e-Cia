@@ -438,9 +438,9 @@ test("manage-users rejeita token ausente com 401 e valida senha forte (>=8), e-m
 });
 
 test("UI oculta abas de acessos/permissões para não-administrador com permissão de configurações", async (t) => {
-  const indexHtml = await fs.readFile(path.join(root, "index.html"), "utf8");
+  const indexHtml = await fs.readFile(path.join(root, "frontend/index.html"), "utf8");
   const configHtml = await fs.readFile(
-    path.join(root, "configuracoes/configuracoes.html"),
+    path.join(root, "frontend/configuracoes/configuracoes.html"),
     "utf8",
   );
   const dom = new JSDOM(

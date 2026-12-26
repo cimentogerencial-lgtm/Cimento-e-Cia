@@ -10,7 +10,7 @@ const {
 
 function writePublicConfig(
   env,
-  file = resolve(__dirname, "../supabase-config.js"),
+  file = resolve(__dirname, "../frontend/supabase-config.js"),
 ) {
   // A lista de campos é fixa: nenhuma outra variável do ambiente é serializada.
   const config = publicSupabaseConfig(env);

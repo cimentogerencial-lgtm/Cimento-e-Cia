@@ -34,7 +34,7 @@ async function loadApplication(overrides = {}) {
     ...overrides,
   });
   const cache = new Map();
-  const root = path.resolve(__dirname, "../..");
+  const root = path.resolve(__dirname, "../../frontend");
   async function get(file) {
     if (!cache.has(file))
       cache.set(

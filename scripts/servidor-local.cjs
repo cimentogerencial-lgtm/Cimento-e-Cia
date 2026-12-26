@@ -6,7 +6,7 @@ const { extname, join } = require("node:path");
 const host = "127.0.0.1";
 const port = 8780;
 const address = `http://${host}:${port}/`;
-const projectRoot = join(__dirname, "..");
+const projectRoot = join(__dirname, "../frontend");
 
 const rootFiles = new Set([
   "index.html",
