@@ -12,8 +12,9 @@
 !supabase/functions/
 !supabase/functions/_shared/
 !supabase/functions/_shared/*.mjs
-!supabase/functions/cimento-api/
-!supabase/functions/cimento-api/*.mjs
+!backend/api/
+!backend/api/*.mjs
 **/.env*
 **/.git
 **/node_modules
+backend/local.json

@@ -3,7 +3,7 @@ import {
   validateRelationalQueryParams,
   validateWorkspaceLoadQuery,
   validateWorkspaceMutationPayload,
-} from "../_shared/payload-validation.mjs";
+} from "../../supabase/functions/_shared/payload-validation.mjs";
 
 function validated(result) {
   if (!result.ok) throw new InvalidInput(result);
@@ -55,22 +55,15 @@ export function health({ rpc }) {
 
 export function load({ params, rpc }) {
   const { knownRevision } = validated(validateWorkspaceLoadQuery(params));
-  return rpc(
-    "cimento_api_load",
-    knownRevision !== null ? { p_known_revision: knownRevision } : {},
-  );
+  return rpc("cimento_api_load", knownRevision !== null ? { p_known_revision: knownRevision } : {});
 }
 
 export function save({ body, idempotencyKey, rpc }) {
-  const value = validated(
-    validateWorkspaceMutationPayload(body, idempotencyKey),
-  );
+  const value = validated(validateWorkspaceMutationPayload(body, idempotencyKey));
   return rpc("cimento_api_save", {
     p_expected_revision: value.expectedRevision,
     p_changes: value.changes,
-    ...(value.idempotencyKey
-      ? { p_idempotency_key: value.idempotencyKey }
-      : {}),
+    ...(value.idempotencyKey ? { p_idempotency_key: value.idempotencyKey } : {}),
   });
 }
 
@@ -89,4 +82,23 @@ export function report(resource) {
       p_resource: resource,
       p_filters: validated(validateRelationalQueryParams(resource, params)),
     });
+}
+
+export function saveRecords(domain) {
+  return ({ body, idempotencyKey, rpc }) => {
+    if (!idempotencyKey || !Array.isArray(body?.records) || body.changes !== undefined)
+      throw new InvalidInput({
+        status: 400,
+        code: "INVALID_OPERATION",
+        message: "Informe registros e chave de idempotência.",
+      });
+    return save({
+      body: {
+        expectedRevision: body.expectedRevision,
+        changes: { [domain]: { upserts: body.records } },
+      },
+      idempotencyKey,
+      rpc,
+    });
+  };
 }

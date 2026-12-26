@@ -1,7 +1,7 @@
 import express from "express";
 import { fileURLToPath } from "node:url";
 import { publicSupabaseConfig } from "../supabase/functions/_shared/security.mjs";
-import { createApiRouter } from "../supabase/functions/cimento-api/router.mjs";
+import { createApiRouter } from "./api/router.mjs";
 
 const frontend = fileURLToPath(new URL("../frontend/", import.meta.url));
 

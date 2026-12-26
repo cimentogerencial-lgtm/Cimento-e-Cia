@@ -1,0 +1,137 @@
+import { InvalidInput } from "./operations.mjs";
+
+const setup =
+  "salespeople sellerCities drivers paymentMethods paymentTerms paymentRules freightTypes freightRates";
+const inventory =
+  "stock stockEntries stockLockDate manualStockSequence deletedManualStockEntryIds deletedProductKeys deletedStockMovementKeys movements";
+const sales = "orders receivables customers deletedCustomerKeys deletedOrders reusableOrderIds";
+const common = [setup, inventory, sales, "notes"].join(" ");
+const dependencies = {
+  dashboard: "dashboard",
+  clientes: setup + " customers deletedCustomerKeys",
+  financeiro: "financialAccounts financePage paymentMethods salespeople",
+  logistica: "drivers orders " + inventory,
+  relatorios: "orders stock salespeople customers sellerCities freightRates",
+  fretes: "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
+  notas: "notes orders drivers " + inventory,
+  produtos: "orders " + inventory,
+  estoque: common,
+  pedidos: setup + " customers deletedCustomerKeys stock stockLockDate",
+  configuracoes:
+    common + " financialAccounts deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides",
+};
+
+function invalid() {
+  throw new InvalidInput({
+    status: 400,
+    code: "INVALID_PAGE",
+    message: "Parâmetros de consulta inválidos.",
+  });
+}
+function allowed(profile, view) {
+  if (profile?.administrator !== true && profile?.permissions?.[view] !== true) {
+    throw new InvalidInput({ status: 403, code: "FORBIDDEN", message: "Módulo não autorizado." });
+  }
+}
+
+function options(input) {
+  if (!input || typeof input !== "object" || Array.isArray(input)) invalid();
+  const { offset = 0, day, search, filters, mode = "page", knownRevision } = input;
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483647) invalid();
+  if (
+    day &&
+    (typeof day !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
+      !Number.isFinite(Date.parse(day)) ||
+      new Date(day).toISOString().slice(0, 10) !== day)
+  )
+    invalid();
+  if (search != null && (typeof search !== "string" || search.length > 1024)) invalid();
+  if (
+    filters != null &&
+    (typeof filters !== "object" || Array.isArray(filters) || JSON.stringify(filters).length > 1024)
+  )
+    invalid();
+  if (!["page", "complete", "directory"].includes(mode)) invalid();
+  if (knownRevision != null && !Number.isSafeInteger(knownRevision)) invalid();
+  return { offset, day, search, filters, mode, knownRevision };
+}
+
+// O navegador escolhe uma tela. Só o servidor escolhe os domínios e o tamanho da página.
+export function viewQuery(view) {
+  return async ({ body, rpc }) => {
+    const { offset, day, search, filters, mode, knownRevision } = options(body);
+    const complete = mode === "complete";
+    const compact = view === "clientes" && mode === "page";
+    const pagedOrders = view === "pedidos" && !complete;
+    const paged = compact || pagedOrders || view === "financeiro";
+    let keyList = dependencies[view];
+    if (complete && view === "pedidos") keyList = common;
+    if (complete && view === "clientes") keyList += " orders receivables";
+
+    async function load(keys, start, size, filter) {
+      const result = await rpc("cimento_ler_modulo", {
+        p_chaves: keys,
+        p_inicio: start,
+        p_tamanho: size,
+        p_busca: filter || null,
+        p_dia: view === "dashboard" ? day || null : null,
+      });
+      allowed(result.profile, view);
+      return result;
+    }
+
+    const keys = keyList.split(" ");
+    const first = await load(
+      pagedOrders ? ["orderPage"] : keys,
+      paged ? offset : 0,
+      paged ? 50 : 500,
+      compact ? search : paged ? JSON.stringify(filters || {}) : null,
+    );
+    const revision = first.revision;
+    // Na troca de página, catálogo e clientes já estão no navegador se a revisão for a mesma.
+    const reuse = pagedOrders && knownRevision === revision;
+    let next = pagedOrders && !reuse ? keys : compact ? [] : first.more;
+    let start = pagedOrders ? 0 : 500;
+    while (next?.length) {
+      const rows = await load(next, start, 500, null);
+      if (rows.revision !== revision)
+        throw new InvalidInput({
+          status: 409,
+          code: "REVISION_CONFLICT",
+          message: "Os dados mudaram durante a leitura. Atualize a tela.",
+        });
+      for (const key of next) {
+        if (start && Array.isArray(first.state[key])) first.state[key].push(...rows.state[key]);
+        else first.state[key] = rows.state[key];
+      }
+      next = rows.more;
+      start += 500;
+    }
+    return { ...first, more: compact ? first.more : [], compact, reuse };
+  };
+}
+
+export const viewRoutes = Object.fromEntries(
+  Object.keys(dependencies).map((view) => ["/v1/" + view + "/consulta", { POST: viewQuery(view) }]),
+);
+export async function lastPrice({ rpc, body }) {
+  const { document, product } = body || {};
+  if (
+    typeof document !== "string" ||
+    !/^\d{1,20}$/.test(document) ||
+    typeof product !== "string" ||
+    !product ||
+    product.length > 150
+  )
+    invalid();
+  const data = await rpc("cimento_ler_modulo", {
+    p_chaves: ["lastPrice"],
+    p_busca: JSON.stringify({ document, product }),
+    p_tamanho: 1,
+    p_inicio: 0,
+    p_dia: null,
+  });
+  allowed(data.profile, "pedidos");
+  return { lastPrice: data.lastPrice };
+}

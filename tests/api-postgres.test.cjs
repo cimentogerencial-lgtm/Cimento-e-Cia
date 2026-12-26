@@ -281,6 +281,38 @@ test(
         ]) {
           assert.equal((await api.callApi(url, { token: "tok-leitor" })).status, 403, url);
         }
+        const reader = await api.callApi("/v1/dashboard/consulta", {
+          method: "POST",
+          token: "tok-leitor",
+          body: { day: "2026-12-09" },
+        });
+        assert.equal(reader.status, 200, JSON.stringify(reader.body.error));
+        const denied = await api.callApi("/v1/financeiro/consulta", {
+          method: "POST",
+          token: "tok-leitor",
+          body: { keys: ["dashboard"] },
+        });
+        assert.equal(denied.status, 403);
+        for (const view of [
+          "clientes",
+          "financeiro",
+          "pedidos",
+          "estoque",
+          "produtos",
+          "logistica",
+          "relatorios",
+          "configuracoes",
+          "fretes",
+          "notas",
+        ]) {
+          const page = await api.callApi("/v1/" + view + "/consulta", {
+            method: "POST",
+            token: "tok-admin",
+            body: {},
+          });
+          assert.equal(page.status, 200, view + JSON.stringify(page.body.error));
+          assert.equal(page.body.data.revision, loaded.body.data.revision);
+        }
         const rev = loaded.body.data.revision;
 
         const readerDenied = await api.callApi("/v1/workspace/mutations", {
@@ -384,14 +416,18 @@ test(
         async function flushThroughApi(actorToken) {
           const { changes, serialized } = captureChanges(browser.state, baseline);
           const writePayload = buildWritePayload(changes, baseline, { keyed: true });
-          const res = await api.callApi("/v1/workspace/mutations", {
-            method: "POST",
-            token: actorToken,
-            body: {
-              expectedRevision: revision,
-              changes: writePayload,
+          const customerOnly = Object.keys(writePayload).length === 1 && writePayload.customers?.upserts;
+          const res = await api.callApi(
+            customerOnly ? "/v1/clientes/salvar" : "/v1/workspace/mutations",
+            {
+              method: "POST",
+              token: actorToken,
+              headers: { "Idempotency-Key": "test-flow-" + revision },
+              body: customerOnly
+                ? { expectedRevision: revision, records: writePayload.customers.upserts }
+                : { expectedRevision: revision, changes: writePayload },
             },
-          });
+          );
           assert.equal(res.status, 200, JSON.stringify(res.body));
           revision = res.body.data.revision;
           Object.assign(baseline, serialized);
@@ -527,7 +563,7 @@ test(
         assert.equal(unchangedCheck.body.data.unchanged, true);
 
         const deltaLoad = await api.callApi(`/v1/workspace?knownRevision=${revBeforeFinance}`, {
-          token: "tok-leitor",
+          token: "tok-financeiro",
         });
         assert.equal(deltaLoad.status, 200);
         assert.equal(deltaLoad.body.data.partial, true);
@@ -558,7 +594,7 @@ test(
         // 7. Endpoints analíticos/operacionais dedicados batem 100% com os cálculos JS da main
         const expectedBalances = calculateStockBalances();
         const apiStock = await api.callApi("/v1/estoque/saldos", {
-          token: "tok-leitor",
+          token: "tok-admin",
         });
         assert.equal(apiStock.status, 200);
         for (const [product, locs] of expectedBalances) {
@@ -584,7 +620,7 @@ test(
 
         const jsOrdersReport = reports.projectReportOrders(browser.state.orders);
         const apiOrdersReport = await api.callApi("/v1/relatorios/pedidos", {
-          token: "tok-leitor",
+          token: "tok-admin",
         });
         assert.equal(apiOrdersReport.status, 200);
         assert.equal(apiOrdersReport.body.data.items.length, jsOrdersReport.length);
@@ -593,7 +629,7 @@ test(
           reports.weightedAverageRows(browser.state.orders),
         );
         const apiWeighted = await api.callApi("/v1/relatorios/media-ponderada-vendas?cidade=Lavras", {
-          token: "tok-leitor",
+          token: "tok-admin",
         });
         assert.equal(apiWeighted.status, 200);
         assert.equal(apiWeighted.body.data.items.length, 1);
@@ -605,7 +641,7 @@ test(
         assert.equal(Number(apiWeighted.body.data.items[0].frete), lavrasExpected.freight);
 
         const apiReceivables = await api.callApi("/v1/financeiro/recebiveis-resumo?status=Aberto", {
-          token: "tok-leitor",
+          token: "tok-financeiro",
         });
         assert.equal(apiReceivables.status, 200);
         assert.equal(apiReceivables.body.data.items.length, 2);

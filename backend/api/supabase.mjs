@@ -20,9 +20,7 @@ export function createGateway(config, bearer, fetcher) {
       if (response.ok) throw new Error("Resposta inválida do Supabase.");
     }
     if (!response.ok) {
-      const error = new Error(
-        value?.message || value?.msg || "Falha na operação autenticada.",
-      );
+      const error = new Error("Não foi possível concluir a operação. Confira os dados e as permissões.");
       error.status = response.status;
       if (typeof value?.code === "string") {
         error.code = value.code;
