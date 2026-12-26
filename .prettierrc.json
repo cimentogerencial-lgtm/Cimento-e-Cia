@@ -1,0 +1,7 @@
+{
+  "printWidth": 105,
+  "tabWidth": 2,
+  "trailingComma": "all",
+  "endOfLine": "lf",
+  "embeddedLanguageFormatting": "off"
+}

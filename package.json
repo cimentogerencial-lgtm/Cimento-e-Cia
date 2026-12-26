@@ -2,7 +2,8 @@
   "devDependencies": {
     "embedded-postgres": "17.12.0-beta.19",
     "jsdom": "27.0.1",
-    "pg": "8.23.1"
+    "pg": "8.23.1",
+    "prettier": "3.10.3"
   },
   "name": "cimento-e-cia",
   "version": "1.0.0",
@@ -19,7 +20,9 @@
     "migrate:relational": "node scripts/migrar-dados-relacional.cjs",
     "check:structure": "node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs",
     "check:secrets": "node scripts/auditar-segredos.cjs",
-    "benchmark": "node --experimental-vm-modules scripts/medir-desempenho.cjs"
+    "benchmark": "node --experimental-vm-modules scripts/medir-desempenho.cjs",
+    "format": "prettier --write \"backend/**/*.mjs\" \"frontend/**/*.{js,css,html}\" \"scripts/**/*.cjs\" \"supabase/functions/**/*.{mjs,ts}\" \"tests/**/*.{cjs,mjs}\"",
+    "check:format": "prettier --check \"backend/**/*.mjs\" \"frontend/**/*.{js,css,html}\" \"scripts/**/*.cjs\" \"supabase/functions/**/*.{mjs,ts}\" \"tests/**/*.{cjs,mjs}\""
   },
   "dependencies": {
     "express": "5.3.0"
