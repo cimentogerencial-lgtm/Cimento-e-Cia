@@ -34,11 +34,6 @@ function jsonResponse(body, status = 200) {
 function createWindowTarget() {
   const listeners = new Map();
   return {
-    CIMENTO_SUPABASE: {
-      enabled: true,
-      url: "https://example.test",
-      publishableKey: "sb_publishable_synthetic",
-    },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, new Set());
       listeners.get(type).add(fn);
@@ -53,197 +48,121 @@ function createWindowTarget() {
   };
 }
 
-test("401 na API tenta renovação única do token e conclui sem encerrar sessão", async () => {
-  const localStorage = createStorage();
-  const window = createWindowTarget();
-  let apiAttempts = 0;
-  let refreshCalls = 0;
-  let ended = 0;
+const { createApp } = require("../backend/app.mjs");
+const { once } = require("node:events");
 
-  const app = await loadApplication({
-    window,
-    localStorage,
-    fetch: async (url, options) => {
-      if (url.includes("grant_type=password")) {
-        return jsonResponse({
-          user: { id: "u-1" },
-          access_token: "token-inicial",
-          refresh_token: "refresh-1",
-          expires_in: 3600,
-        });
-      }
-      if (url.includes("grant_type=refresh_token")) {
-        refreshCalls += 1;
-        assert.equal(JSON.parse(options.body).refresh_token, "refresh-1");
-        return jsonResponse({
-          access_token: "token-renovado",
-          refresh_token: "refresh-2",
-          expires_in: 3600,
-        });
-      }
-      if (url.includes("/api/v1/modulo")) {
-        apiAttempts += 1;
-        if (apiAttempts === 1) {
-          assert.equal(options.headers.Authorization, "Bearer token-inicial");
-          return jsonResponse({ message: "JWT expired" }, 401);
-        }
-        assert.equal(options.headers.Authorization, "Bearer token-renovado");
-        return jsonResponse({ ok: true, data: { revision: 7, state: {} } });
-      }
-      throw new Error("URL inesperada: " + url);
+async function loginHarness(t, { failRefresh = false, failLogout = false } = {}) {
+  let renewals = 0;
+  const app = createApp(
+    {
+      NODE_ENV: "production",
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic",
     },
-  });
-
-  const client = await app.load("shared/supabase-client.js");
-  client.onSessionEnded(() => {
-    ended += 1;
-  });
-  await client.signIn("admin@example.test", syntheticStrongPass);
-  const result = await client.apiRequest("/v1/modulo");
-  assert.equal(result.revision, 7);
-  assert.equal(apiAttempts, 2);
-  assert.equal(refreshCalls, 1);
-  assert.equal(ended, 0);
-  assert.equal(await client.accessToken(), "token-renovado");
-});
-
-test("401 na API com falha de renovação encerra a sessão e limpa o armazenamento", async () => {
-  const localStorage = createStorage();
-  const window = createWindowTarget();
-  let ended = 0;
-
-  const app = await loadApplication({
-    window,
-    localStorage,
-    fetch: async (url) => {
-      if (url.includes("grant_type=password")) {
-        return jsonResponse({
+    async (url, options) => {
+      if (url.includes("grant_type=password"))
+        return Response.json({
           user: { id: "u-1" },
-          access_token: "token-revogado",
-          refresh_token: "refresh-revogado",
+          access_token: "jwt-first",
+          refresh_token: "refresh-private",
+          expires_in: 3600,
+        });
+      if (url.includes("grant_type=refresh_token")) {
+        renewals++;
+        assert.equal(JSON.parse(options.body).refresh_token, "refresh-private");
+        if (failRefresh) return Response.json({}, { status: 400 });
+        return Response.json({
+          user: { id: "u-1" },
+          access_token: "jwt-next",
+          refresh_token: "refresh-next",
           expires_in: 3600,
         });
       }
-      if (url.includes("grant_type=refresh_token")) {
-        return jsonResponse({ error_description: "Invalid Refresh Token" }, 400);
-      }
-      if (url.includes("/api/v1/modulo")) {
-        return jsonResponse({ message: "JWT revoked" }, 401);
-      }
-      throw new Error("URL inesperada: " + url);
-    },
-  });
-
-  const client = await app.load("shared/supabase-client.js");
-  client.onSessionEnded(() => {
-    ended += 1;
-  });
-  await client.signIn("admin@example.test", syntheticStrongPass);
-  await assert.rejects(client.apiRequest("/v1/modulo"), /Invalid Refresh Token/);
-  assert.equal(ended, 1);
-  assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
-});
-
-test("restoreSession limpa sessão corrompida ou com refresh revogado (400)", async () => {
-  const localStorage = createStorage();
-  const window = createWindowTarget();
-  let calls = 0;
-
-  const app = await loadApplication({
-    window,
-    localStorage,
-    fetch: async (url) => {
-      calls += 1;
-      if (url.includes("grant_type=refresh_token")) {
-        return jsonResponse({ msg: "Refresh token revogado" }, 400);
-      }
-      throw new Error("URL inesperada: " + url);
-    },
-  });
-
-  const client = await app.load("shared/supabase-client.js");
-
-  localStorage.setItem(
-    "cimentoSupabaseSession",
-    JSON.stringify({ access_token: "", expires_at: "invalido" }),
-  );
-  assert.equal(await client.restoreSession(), null);
-  assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
-  assert.equal(calls, 0);
-
-  localStorage.setItem(
-    "cimentoSupabaseSession",
-    JSON.stringify({
-      access_token: "expirado",
-      refresh_token: "revogado",
-      expires_at: 1,
-    }),
-  );
-  assert.equal(await client.restoreSession(), null);
-  assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
-  assert.equal(calls, 1);
-});
-
-test("signOut limpa a sessão local mesmo quando o logout remoto falha", async () => {
-  const localStorage = createStorage();
-  const window = createWindowTarget();
-  const app = await loadApplication({
-    window,
-    localStorage,
-    fetch: async (url) => {
-      if (url.includes("grant_type=password")) {
-        return jsonResponse({
-          user: { id: "u-1" },
-          access_token: "token-ok",
-          refresh_token: "refresh-ok",
-          expires_in: 3600,
-        });
+      if (url.endsWith("/auth/v1/user")) {
+        if (options.headers.Authorization === "Bearer jwt-first")
+          return Response.json({}, { status: 401 });
+        assert.equal(options.headers.Authorization, "Bearer jwt-next");
+        return Response.json({ id: "u-1" });
       }
       if (url.includes("/auth/v1/logout")) {
-        throw new Error("Sem conexão");
+        if (failLogout) throw new Error("offline");
+        return new Response(null, { status: 204 });
       }
-      throw new Error("URL inesperada: " + url);
+      if (url.endsWith("/rpc/cimento_api_health")) return Response.json({ status: "ok" });
+      throw new Error("Requisição inesperada");
     },
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.close(resolve);
+        server.closeAllConnections();
+      }),
+  );
+  const base = "http://127.0.0.1:" + server.address().port + "/api/v1/";
+  const auth = await fetch(base + "auth/login", {
+    method: "POST",
+    headers: { "X-Cimento": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ email: "a@local", password: syntheticStrongPass }),
   });
+  assert.equal(auth.status, 200);
+  const cookie = auth.headers.get("set-cookie");
+  for (const part of ["__Host-cimento=", "Secure", "HttpOnly", "SameSite=Strict", "Path=/"])
+    assert.ok(cookie.includes(part));
+  const info = await auth.json();
+  assert.deepEqual(Object.keys(info).sort(), ["id", "tag"]);
+  const headers = { Cookie: cookie.split(";")[0], "X-Session-Tag": info.tag, "X-Cimento": "1" };
+  const request = (path = "health", extra = {}, method = "GET") =>
+    fetch(base + path, { method, headers: { ...headers, ...extra } });
+  return { request, renewals: () => renewals };
+}
 
-  const client = await app.load("shared/supabase-client.js");
-  await client.signIn("admin@example.test", syntheticStrongPass);
-  assert.ok(localStorage.getItem("cimentoSupabaseSession"));
-  await client.signOut();
-  assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
-  await assert.rejects(client.accessToken(), /Entre novamente/);
+test("renovação de duas requisições concorrentes compartilha um único refresh no servidor", async (t) => {
+  const h = await loginHarness(t);
+  const responses = await Promise.all([h.request(), h.request()]);
+  assert.deepEqual(
+    responses.map((r) => r.status),
+    [200, 200],
+  );
+  assert.equal(h.renewals(), 1);
 });
-
-test("logout em outra aba encerra a sessão na aba atual via evento storage", async () => {
+test("refresh revogado encerra a sessão no servidor", async (t) => {
+  const h = await loginHarness(t, { failRefresh: true });
+  assert.equal((await h.request()).status, 401);
+  assert.equal(await (await h.request("auth/session")).json(), null);
+});
+test("cookie sem tag, origem externa ou tentativa de reutilizar sessão de outra aba são bloqueados", async (t) => {
+  const h = await loginHarness(t);
+  assert.equal((await h.request("health", { "X-Session-Tag": "errada" })).status, 401);
+  assert.equal((await h.request("auth/logout", { "Sec-Fetch-Site": "cross-site" }, "POST")).status, 403);
+  assert.equal((await h.request("health", { "X-Cimento": "" })).status, 403);
+  assert.equal((await h.request("workspace")).status, 403);
+});
+test("logout invalida a sessão no Express mesmo em falha de revogação remota", async (t) => {
+  const h = await loginHarness(t, { failLogout: true });
+  const result = await h.request("auth/logout", {}, "POST");
+  assert.equal((await result.json()).revoked, false);
+  assert.equal((await h.request()).status, 401);
+});
+test("troca de conta em outra aba encerra a sessão da interface e tokens antigos são descartados", async () => {
   const localStorage = createStorage();
   const window = createWindowTarget();
-  let ended = 0;
-
   const app = await loadApplication({
-    window,
     localStorage,
-    fetch: async () =>
-      jsonResponse({
-        user: { id: "u-1" },
-        access_token: "token-aba",
-        refresh_token: "refresh-aba",
-        expires_in: 3600,
-      }),
+    window,
+    fetch: async () => jsonResponse({ id: "u-1", tag: "tag1" }),
   });
-
-  const client = await app.load("shared/supabase-client.js");
-  client.onSessionEnded(() => {
-    ended += 1;
-  });
-  await client.signIn("admin@example.test", syntheticStrongPass);
-
-  const storageEvent = new Event("storage");
-  storageEvent.key = "cimentoSupabaseSession";
-  storageEvent.newValue = null;
-  window.dispatchEvent(storageEvent);
-
+  const client = await app.load("shared/http.js");
+  let ended = 0;
+  client.onSessionEnded(() => ended++);
+  localStorage.setItem("cimentoSupabaseSession", "token-obsoleto");
+  await client.restoreSession();
+  assert.equal(localStorage.getItem("cimentoSupabaseSession"), null);
+  window.dispatchEvent({ type: "storage", key: "cimentoSessionTag", newValue: "tag2" });
   assert.equal(ended, 1);
-  await assert.rejects(client.accessToken(), /Entre novamente/);
+  await assert.rejects(client.apiRequest("/v1/health"), /Entre novamente/);
 });
 
 test("revogação de acesso (42501) durante polling encerra sincronização e notifica o login", async () => {
@@ -257,7 +176,7 @@ test("revogação de acesso (42501) durante polling encerra sincronização e no
 
   let callCount = 0;
   let fetchHandler = async (url) => {
-    if (url.includes("/auth/v1/user")) return jsonResponse({ id: "u-1" });
+    if (url.includes("/v1/auth/session")) return jsonResponse({ id: "u-1", tag: "api" });
     callCount += 1;
     if (callCount === 1) {
       return jsonResponse({
@@ -304,9 +223,9 @@ test("revogação de acesso (42501) durante polling encerra sincronização e no
     fetch: (url, options) => fetchHandler(url, options),
   });
 
-  const client = await app.load("shared/supabase-client.js");
+  const client = await app.load("shared/http.js");
   const sync = await app.load("shared/sync.js");
-  sync.configureSync({ render: () => {}, initializeState: () => {} });
+  sync.configureSync({ render: () => {} });
 
   localStorage.setItem(
     "cimentoSupabaseSession",

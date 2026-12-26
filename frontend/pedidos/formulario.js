@@ -1,4 +1,4 @@
-import { readPage } from "../shared/module-data.js";
+import { lastPrice as fetchLastPrice } from "../shared/module-data.js";
 import { applyPreparedOrderEdit } from "./edicao.js";
 import { postPreparedOrder } from "./emissao.js";
 import { fetchCnpjData, upsertCustomer } from "../clientes/cadastro.js";
@@ -459,9 +459,7 @@ export function applyLastPrice() {
     const document = cleanDocument(documentInput.value);
     const previous = priceInput.value;
     const current = orderPage;
-    readPage(["lastPrice"], {
-      search: JSON.stringify({ document, product: productId }),
-    })
+    fetchLastPrice(document, productId)
       .then(({ lastPrice: record }) => {
         if (
           !record ||
@@ -993,7 +991,7 @@ async function handleSale(event) {
       saveState();
       const cloudSaved = await saveStateToCloudNow();
       renderAll();
-      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      if (!cloudSaved) {
         showCloudError(
           "Alteração mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
         );
@@ -1077,7 +1075,7 @@ async function handleSale(event) {
     const cloudSaved = await saveStateToCloudNow();
     renderCustomerOptions();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "Pedido mantido neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );

@@ -34,6 +34,19 @@ export async function loadView(view, options = {}) {
     customerPage = result.compact
       ? { offset: options.offset || 0, more: result.more.includes("customers") }
       : null;
+    if (view === "configuracoes" && result.profile?.administrator) {
+      const access = await loadWorkspace();
+      if (
+        !current() ||
+        access.revision !== result.revision ||
+        mutationVersion !== startVersion ||
+        pending ||
+        saving ||
+        profileSaving
+      )
+        return false;
+      result.state.usersConfig = access.state.usersConfig;
+    }
     activeModule = { view, options };
     applyRemote(result);
     return true;
@@ -62,7 +75,7 @@ export function configureSync({ render, reader }) {
   renderAll = render;
 }
 
-const drafts = createDraftStore(localStorage, sessionStorage, crypto.randomUUID());
+const drafts = createDraftStore(sessionStorage, sessionStorage, crypto.randomUUID(), localStorage);
 
 export let cloudReady = false;
 let revision = null;
@@ -179,7 +192,7 @@ export async function initializeSync(authUser) {
     pending = true;
     mutationVersion += 1;
     persistStateLocally();
-    showCloudError("Há alterações locais ainda não enviadas. Salve para sincronizá-las.");
+    showCloudError("Há alterações locais ainda não enviadas. Salve antes de fechar a aba.");
   } else if (draft) {
     try {
       drafts.archive(userId, draft);
@@ -205,9 +218,7 @@ async function refreshSync() {
   const requestedRevision = revision;
   refreshing = true;
   try {
-    const result = await loadWorkspace({
-      knownRevision: requestedRevision,
-    });
+    const result = await loadWorkspace();
     if (
       generation !== sessionGeneration ||
       revision !== requestedRevision ||
@@ -326,7 +337,7 @@ export async function saveStateToCloudNow() {
       showCloudError(
         isConflict
           ? cached
-            ? "Outra sessão alterou os dados. Seu rascunho foi preservado neste navegador. Recarregue para revisar antes de salvar."
+            ? "Outra sessão alterou os dados. Seu rascunho foi preservado nesta aba. Recarregue para revisar antes de salvar."
             : "Outra sessão alterou os dados e o cache está cheio. Mantenha esta página aberta para revisar suas alterações."
           : "Supabase não confirmou o salvamento. Mantenha esta página aberta. " + error.message,
       );

@@ -8,6 +8,7 @@ export function readConfig(env) {
       ? JSON.parse(readFileSync(new URL("./local.json", import.meta.url), "utf8"))
       : {};
   const config = {
+    NODE_ENV: env.NODE_ENV,
     SUPABASE_URL: env.SUPABASE_URL || local.SUPABASE_URL,
     SUPABASE_PUBLISHABLE_KEY: env.SUPABASE_PUBLISHABLE_KEY || local.SUPABASE_PUBLISHABLE_KEY,
   };

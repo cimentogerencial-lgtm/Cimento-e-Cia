@@ -97,7 +97,7 @@ async function updateOrderStage(orderId, nextStage, button = null) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );

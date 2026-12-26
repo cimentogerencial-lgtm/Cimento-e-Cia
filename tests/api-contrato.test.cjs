@@ -19,11 +19,6 @@ function createStorage() {
 function createWindowTarget() {
   const listeners = new Map();
   return {
-    CIMENTO_SUPABASE: {
-      enabled: true,
-      url: "https://example.test",
-      publishableKey: syntheticPublic,
-    },
     setTimeout: () => 1,
     clearTimeout: () => {},
     addEventListener(type, fn) {
@@ -453,7 +448,7 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
   assert.equal(lastSavedPayload.p_idempotency_key, "idem-clean-41");
 });
 
-test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idempotency-Key e preservam rascunho em 409", async (t) => {
+test("Etapa 4.1: clientes HTTP enviam Idempotency-Key e preservam rascunho em 409", async (t) => {
   const localStorage = createStorage();
   const sessionStorage = createStorage();
   const window = createWindowTarget();
@@ -480,45 +475,11 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
       body: { append() {} },
     },
     fetch: async (url, options = {}) => {
-      if (url.includes("grant_type=password")) {
-        return {
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              user: { id: "u-api-1" },
-              access_token: "jwt-1",
-              refresh_token: "refresh-1",
-              expires_in: 3600,
-            }),
-        };
-      }
-      if (url.includes("grant_type=refresh_token")) {
-        return {
-          ok: true,
-          status: 200,
-          text: async () =>
-            JSON.stringify({
-              access_token: "jwt-2",
-              refresh_token: "refresh-2",
-              expires_in: 3600,
-            }),
-        };
-      }
+      if (url.endsWith("/auth/login")) return Response.json({ id: "u-api-1", tag: "tab-1" });
       if (url.endsWith("/api/v1/modulo")) {
-        workspaceAttempts += 1;
-        if (workspaceAttempts === 1) {
-          return {
-            ok: false,
-            status: 401,
-            text: async () =>
-              JSON.stringify({
-                ok: false,
-                error: { code: "INVALID_TOKEN", status: 401, message: "Sessão expirada" },
-              }),
-          };
-        }
-        assert.equal(options.headers.Authorization, "Bearer jwt-2");
+        workspaceAttempts++;
+        assert.equal(options.headers.Authorization, undefined);
+        assert.equal(options.headers["X-Session-Tag"], "tab-1");
         return {
           ok: true,
           status: 200,
@@ -580,7 +541,7 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
 
   const domMod = await app.load("shared/dom.js");
   assert.ok(domMod);
-  const client = await app.load("shared/supabase-client.js");
+  const client = await app.load("shared/http.js");
   const apiClient = await app.load("shared/api-client.js");
   const sync = await app.load("shared/sync.js");
 
@@ -596,10 +557,10 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
     toasts.push(el);
   };
 
-  sync.configureSync({ render: () => {}, initializeState: () => {} });
+  sync.configureSync({ render: () => {} });
   const user = await client.signIn("admin@example.test", syntheticStrongPass);
   await sync.initializeSync(user);
-  assert.equal(workspaceAttempts, 2);
+  assert.equal(workspaceAttempts, 1);
   assert.equal(sync.cloudReady, true);
 
   // Consulta parametrizada via api-client desempacota envelope padronizado
@@ -678,6 +639,34 @@ test("produção exige configuração explícita e não herda o projeto de teste
   };
   const { host, port, config } = readConfig(env);
   assert.deepEqual([host, port], ["0.0.0.0", 8080]);
-  assert.deepEqual(Object.keys(config).sort(), ["SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL"]);
+  assert.deepEqual(Object.keys(config).sort(), ["NODE_ENV", "SUPABASE_PUBLISHABLE_KEY", "SUPABASE_URL"]);
   assert.throws(() => readConfig({ ...env, PORT: "65536" }), /PORT/);
+});
+
+test("as quatro rotas de escrita aceitam somente registros do próprio domínio e exigem idempotência", async (t) => {
+  const handler = await startApi(
+    t,
+    { SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic },
+    async (url) => {
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "tester" });
+      throw new Error("O corpo inválido não pode atingir o banco");
+    },
+  );
+  for (const module of ["clientes", "pedidos", "financeiro", "estoque"]) {
+    for (const body of [{ records: [] }, { records: [], changes: { customers: [] } }]) {
+      const response = await handler(
+        new Request("https://example.test/v1/" + module + "/salvar", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer tester",
+            "Content-Type": "application/json",
+            ...(body.changes ? { "Idempotency-Key": "req-write-1" } : {}),
+          },
+          body: JSON.stringify(body),
+        }),
+      );
+      assert.equal(response.status, 400, module);
+      assert.equal((await response.json()).error.code, "INVALID_OPERATION");
+    }
+  }
 });

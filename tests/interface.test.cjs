@@ -34,11 +34,7 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited =
   });
   t.after(() => dom.window.close());
   const { window } = dom;
-  window.CIMENTO_SUPABASE = {
-    enabled: true,
-    url: "https://database.example.test",
-    publishableKey: "fictitious",
-  };
+
   window.HTMLElement.prototype.scrollIntoView = () => {};
   const timers = new Set(),
     intervals = new Set();
@@ -102,29 +98,25 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited =
           "teste não pode acessar rede externa",
         );
       }
-      if (target.pathname === "/auth/v1/token")
-        return response({
-          user: { id: profile.authId },
-          access_token: "fictitious",
-          refresh_token: "fictitious",
-          expires_in: 3600,
-        });
-      if (target.pathname === "/api/v1/modulo" && (!options?.method || options.method === "GET")) {
-        return response({
-          ok: true,
-          data: {
+      if (target.pathname === "/api/v1/auth/session") return response(null);
+      if (target.pathname === "/api/v1/auth/login")
+        return response({ id: profile.authId, tag: "ui-session" });
+      assert.equal(options.headers["X-Session-Tag"], "ui-session");
+      if (target.pathname === "/api/v1/modulo")
+        return response({ revision, profile, state: { usersConfig: [profile] } });
+      if (target.pathname.endsWith("/consulta")) {
+        const view = target.pathname.split("/")[3];
+        const { viewQuery } = require("../backend/api/queries.mjs");
+        const data = await viewQuery(view)({
+          body: JSON.parse(options.body),
+          rpc: async (_name, { p_chaves }) => ({
             revision,
             profile,
-            schema: "cimento_core",
-            versions: {},
-            orderPage: target.searchParams.getAll("key").includes("orderPage")
-              ? { max: 51, offset: 0, more: false }
-              : null,
             more: [],
+            orderPage: p_chaves.includes("orderPage") ? { max: 51, offset: 0, more: false } : null,
             state: {
               ...Object.fromEntries(
-                target.searchParams
-                  .getAll("key")
+                p_chaves
                   .flatMap((key) =>
                     key === "orderPage"
                       ? ["orders", "receivables", "reusableOrderIds"]
@@ -136,15 +128,26 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited =
               ),
               usersConfig: [profile],
             },
-          },
-          meta: { apiVersion: "v1", requestId: "ui-load" },
+          }),
         });
+        return response({ ok: true, data });
       }
-      assert.equal(target.pathname, "/api/v1/workspace/mutations");
+      if (target.pathname.endsWith("/ultimo-preco")) return response({ lastPrice: null });
+      const single = target.pathname.endsWith("/salvar");
+      if (!single) assert.equal(target.pathname, "/api/v1/workspace/mutations");
       assert.equal(options?.method, "POST");
       const params = JSON.parse(options.body);
       assert.equal(params.expectedRevision, revision);
       assert.ok(options.headers["Idempotency-Key"]);
+      if (single) {
+        const key = {
+          clientes: "customers",
+          estoque: "stockEntries",
+          pedidos: "orders",
+          financeiro: "receivables",
+        }[target.pathname.split("/")[3]];
+        params.changes = { [key]: { upserts: params.records } };
+      }
       if (onSave) await onSave(params);
       for (const [key, value] of Object.entries(params.changes)) {
         if (value?.upserts) {

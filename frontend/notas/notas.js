@@ -447,7 +447,7 @@ async function importXmlFiles(files, input = null) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "Notas e entradas mantidas neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );

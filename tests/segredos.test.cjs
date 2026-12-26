@@ -12,7 +12,6 @@ const { loadServerEnvironment, safeErrorMessage } = require("../scripts/lib/envi
 const { scanText, scanRepository } = require("../scripts/auditar-segredos.cjs");
 const { createApp } = require("../backend/app.mjs");
 const { createServer } = require("node:http");
-const { loadApplication } = require("./helpers/modules.cjs");
 
 const fakeSecret = ["sb", "secret", "synthetic".repeat(5)].join("_");
 const fakePassword = ["senha", "sintetica", "31"].join("-");
@@ -57,7 +56,7 @@ test(".env do servidor carrega valores sem substituir o ambiente do processo", a
   assert.equal(child, "loaded");
 });
 
-test("Express publica somente URL e chave pública do Supabase", async (t) => {
+test("Express mantém chaves e configuração do Supabase no servidor", async (t) => {
   const env = {
     SUPABASE_URL: "https://database.example.test/",
     SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic",
@@ -67,18 +66,10 @@ test("Express publica somente URL e chave pública do Supabase", async (t) => {
   const server = createApp(env).listen(0, "127.0.0.1");
   await require("node:events").once(server, "listening");
   t.after(() => server.close());
-  const source = await (
-    await fetch("http://127.0.0.1:" + server.address().port + "/supabase-config.js")
-  ).text();
-  assert.equal(source.includes(fakeSecret), false);
-  assert.equal(source.includes(fakePassword), false);
-  const context = { window: {} };
-  vm.runInNewContext(source, context);
-  assert.deepEqual(Object.keys(context.window.CIMENTO_SUPABASE).sort(), [
-    "enabled",
-    "publishableKey",
-    "url",
-  ]);
+  const url = "http://127.0.0.1:" + server.address().port;
+  assert.equal((await fetch(url + "/supabase-config.js")).status, 404);
+  const html = await (await fetch(url + "/")).text();
+  for (const value of Object.values(env)) assert.ok(!html.includes(value));
   for (const key of [
     fakeSecret,
     "sb_secret_" + jwt("anon"),
@@ -116,34 +107,18 @@ test("Express publica somente URL e chave pública do Supabase", async (t) => {
   );
 });
 
-test("cliente rejeita chaves administrativas antes de enviar uma requisição", async () => {
+test("servidor rejeita chaves administrativas na inicialização", () => {
+  const { readConfig } = require("../backend/config.mjs");
   for (const key of [
     fakeSecret,
     "sb_secret_" + jwt("anon"),
     jwt("service_role"),
     jwt("authenticated"),
   ]) {
-    let calls = 0;
-    const app = await loadApplication({
-      atob,
-      fetch: async () => {
-        calls++;
-        throw new Error("Não deveria consultar a rede");
-      },
-      window: {
-        CIMENTO_SUPABASE: {
-          enabled: true,
-          url: "https://database.example.test",
-          publishableKey: key,
-        },
-      },
-    });
-    const client = await app.load("shared/supabase-client.js");
-    await assert.rejects(
-      client.signIn("user@example.test", fakePassword),
-      /Configuração pública inválida/,
+    assert.throws(
+      () => readConfig({ SUPABASE_URL: "https://database.example.test", SUPABASE_PUBLISHABLE_KEY: key }),
+      /chave pública/,
     );
-    assert.equal(calls, 0);
   }
 });
 

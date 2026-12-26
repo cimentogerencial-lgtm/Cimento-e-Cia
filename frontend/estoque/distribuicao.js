@@ -513,7 +513,7 @@ async function updateStockEntryDestination(entryId, nextLocationValue, select = 
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "Entrada de estoque mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
       );

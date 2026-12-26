@@ -6,7 +6,7 @@ import {
   stopSync,
   showCloudError,
 } from "../shared/sync.js";
-import { signIn, signOut, restoreSession, onSessionEnded } from "../shared/supabase-client.js";
+import { signIn, signOut, restoreSession, onSessionEnded } from "../shared/http.js";
 import { applyUserPermissions } from "../shared/navigation.js";
 import { users } from "../shared/users.js";
 import { getLoggedUser, setLoggedUser } from "../shared/session.js";

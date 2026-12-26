@@ -165,7 +165,7 @@ async function handleProductForm(event) {
       saveState();
       const cloudSaved = await saveStateToCloudNow();
       renderAll();
-      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      if (!cloudSaved) {
         showCloudError("Alteração do produto ainda não confirmada pelo Supabase.");
         return;
       }

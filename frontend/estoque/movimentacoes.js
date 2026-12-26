@@ -447,7 +447,7 @@ async function handleStockAdjustment(event) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "A transferencia foi registrada localmente, mas ainda nao foi confirmada pelo Supabase.",
       );
@@ -530,7 +530,7 @@ export async function reverseStockTransfer(documentNumber) {
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
     if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         `A transferencia ${documentNumber} foi estornada localmente, mas ainda nao foi confirmada pelo Supabase.`,
       );

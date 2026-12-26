@@ -1,4 +1,4 @@
-import { apiRequest } from "./supabase-client.js";
+import { apiRequest } from "./http.js";
 
 function buildQueryString(params = {}) {
   const pairs = [];
@@ -27,13 +27,21 @@ export async function loadWorkspace() {
 }
 
 export async function saveWorkspaceMutations({ expectedRevision, changes, idempotencyKey } = {}) {
-  return apiRequest("/v1/workspace/mutations", {
+  const scopes = {
+    customers: "clientes",
+    orders: "pedidos",
+    receivables: "financeiro",
+    stockEntries: "estoque",
+  };
+  const keys = Object.keys(changes || {});
+  const key = keys[0];
+  const single = keys.length === 1 && Object.hasOwn(scopes, key) && changes[key]?.upserts;
+  return apiRequest(single ? "/v1/" + scopes[key] + "/salvar" : "/v1/workspace/mutations", {
     method: "POST",
     headers: idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {},
     body: {
       expectedRevision,
-      changes,
-      ...(idempotencyKey ? { idempotencyKey } : {}),
+      ...(single ? { records: changes[key].upserts } : { changes }),
     },
   });
 }

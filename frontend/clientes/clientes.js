@@ -392,7 +392,7 @@ async function handleCustomerForm(event) {
       saveState();
       const cloudSaved = await saveStateToCloudNow();
       renderAll();
-      if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+      if (!cloudSaved) {
         showCloudError(
           "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
         );
@@ -421,7 +421,7 @@ async function handleCustomerForm(event) {
     saveState();
     const cloudSaved = await saveStateToCloudNow();
     renderAll();
-    if (window.CIMENTO_SUPABASE?.enabled && !cloudSaved) {
+    if (!cloudSaved) {
       showCloudError(
         "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
       );

@@ -6,7 +6,7 @@ import {
   isUsefulDriverName,
 } from "./regras.js";
 import { getLoggedUser } from "../shared/session.js";
-import { createAccount } from "../shared/supabase-client.js";
+import { createAccount } from "../shared/http.js";
 import {
   refreshProfiles,
   saveState,
@@ -641,11 +641,9 @@ export function bindSettingsEvents() {
 
       const cloudSaved = await saveUsersConfig([candidateUser]);
       if (!cloudSaved) {
-        if (window.CIMENTO_SUPABASE?.enabled) {
-          showCloudError(
-            `Alteração do acesso de ${candidateUser.name} ainda não foi confirmada pelo Supabase.`,
-          );
-        }
+        showCloudError(
+          `Alteração do acesso de ${candidateUser.name} ainda não foi confirmada pelo Supabase.`,
+        );
         return;
       }
       Object.assign(user, candidateUser);
@@ -682,11 +680,7 @@ export function bindSettingsEvents() {
       };
       const cloudSaved = await saveUsersConfig([candidateUser]);
       if (!cloudSaved) {
-        if (window.CIMENTO_SUPABASE?.enabled) {
-          showCloudError(
-            `Permissões de ${candidateUser.name} ainda não foram confirmadas pelo Supabase.`,
-          );
-        }
+        showCloudError(`Permissões de ${candidateUser.name} ainda não foram confirmadas pelo Supabase.`);
         return;
       }
       user.permissions = nextPermissions;

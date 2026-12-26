@@ -202,7 +202,7 @@ function orderPrintHtml(order) {
         </style>
       </head>
       <body>
-        <button onclick="window.print()">Imprimir agora</button>
+        <button id="print-now">Imprimir agora</button>
         <div class="receipt">
           <div class="head">
             <img class="print-logo" src="${escapeAttr(logoSrc)}" alt="Cimento & Cia">
@@ -240,7 +240,7 @@ function orderPrintHtml(order) {
             <div class="line">Assinatura do cliente</div>
           </div>
         </div>
-        <script>window.addEventListener("load", () => setTimeout(() => window.print(), 250));</script>
+
       </body>
     </html>
   `;
@@ -260,6 +260,15 @@ function printOrder(orderId) {
   }
   printWindow.document.open();
   printWindow.document.write(orderPrintHtml(order));
+  printWindow.document.getElementById("print-now")?.addEventListener("click", () => printWindow.print());
+  printWindow.addEventListener(
+    "load",
+    () =>
+      setTimeout(() => {
+        if (!printWindow.closed) printWindow.print();
+      }, 250),
+    { once: true },
+  );
   printWindow.document.close();
 }
 

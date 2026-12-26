@@ -1,5 +1,5 @@
 // Cada página grava em sua própria chave: outra aba não pode apagar seu rascunho.
-export function createDraftStore(storage, tabStorage, writerId) {
+export function createDraftStore(storage, tabStorage, writerId, legacyStorage) {
   const prefix = (userId) => `cimentoSupabaseDraft:${userId}`;
   const ownedKey = (userId) => `${prefix(userId)}:writer:${writerId}`;
   const pointerKey = (userId) => `${prefix(userId)}:pointer`;
@@ -13,7 +13,11 @@ export function createDraftStore(storage, tabStorage, writerId) {
       }
       if (previousKey === "cleared") return null;
       // Compatibilidade com rascunhos anteriores à separação por página.
-      return JSON.parse(storage.getItem(previousKey || prefix(userId)) || "null");
+      return JSON.parse(
+        storage.getItem(previousKey || prefix(userId)) ??
+          legacyStorage?.getItem(previousKey || prefix(userId)) ??
+          "null",
+      );
     },
     write(userId, draft) {
       const key = ownedKey(userId);

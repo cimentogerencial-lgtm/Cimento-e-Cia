@@ -50,6 +50,7 @@ async function harness(file, dependencies = {}, globals = {}) {
     clearInterval: (id) => timers.delete(id),
     ...globals,
   });
+  if (file === "shared/sync.js") context.sessionStorage = context.localStorage;
   const module = new vm.SourceTextModule(
     await readFile(path.join(__dirname, "../frontend", file), "utf8"),
     { context },
@@ -153,7 +154,7 @@ async function syncHarness() {
       crypto: { randomUUID: () => "test-page" },
     },
   );
-  h.api.configureSync({ render() {}, initializeState() {} });
+  h.api.configureSync({ render() {} });
   await h.api.initializeSync({ id: "A" });
   return {
     ...h,
@@ -190,7 +191,7 @@ test("salvamento aguarda edições feitas durante a requisição e mantém paylo
   assert.equal(h.calls.at(-1).params.p_expected_revision, 2);
   second.resolve(3);
   assert.equal(await saved, true);
-  assert.equal(h.storage.size, 0);
+  assert.equal(h.storage.has("cimentoSupabaseDraft:A:writer:test-page"), false);
 });
 
 for (const outcome of ["resolve", "reject"]) {
@@ -348,9 +349,9 @@ test("consulta periódica iniciada antes de edição não substitui o estado loc
   assert.equal(h.state.orders[0].id, "local");
 });
 
-for (const outcome of ["resolve", "reject"]) {
-  test(`renovação antiga (${outcome}) não substitui nem encerra login novo`, async () => {
-    const refresh = deferred();
+for (const status of [200, 401]) {
+  test("resposta pendente " + status + " não substitui nem encerra login novo", async () => {
+    const pending = deferred();
     let ended = 0;
     const response = (value, status = 200) => ({
       ok: status < 400,
@@ -358,37 +359,27 @@ for (const outcome of ["resolve", "reject"]) {
       text: async () => JSON.stringify(value),
     });
     const h = await harness(
-      "shared/supabase-client.js",
+      "shared/http.js",
       {},
       {
-        window: {
-          CIMENTO_SUPABASE: {
-            enabled: true,
-            url: "https://example.test",
-            publishableKey: "public",
-          },
-        },
+        window: {},
         fetch: async (url, options) => {
-          if (url.includes("refresh_token")) return refresh.promise;
-          const { email } = JSON.parse(options.body);
-          return response({
-            user: { id: email },
-            access_token: email,
-            refresh_token: "r",
-            expires_in: email === "old" ? -1 : 3600,
-          });
+          if (url.endsWith("/login")) {
+            const { email } = JSON.parse(options.body);
+            return response({ id: email, tag: email });
+          }
+          if (options.headers["X-Session-Tag"] === "old") return pending.promise;
+          return response({ id: options.headers["X-Session-Tag"] });
         },
       },
     );
     h.api.onSessionEnded(() => ended++);
     await h.api.signIn("old", "password");
-    const old = h.api.accessToken();
-    const rejected = assert.rejects(old);
+    const rejected = assert.rejects(h.api.apiRequest("/v1/health"), /sessão foi alterada/);
     await h.api.signIn("new", "password");
-    if (outcome === "resolve") refresh.resolve(response({ access_token: "stale", expires_in: 3600 }));
-    else refresh.resolve(response({ message: "expirou" }, 401));
+    pending.resolve(response({}, status));
     await rejected;
-    assert.equal(await h.api.accessToken(), "new");
+    assert.equal((await h.api.apiRequest("/v1/health")).id, "new");
     assert.equal(ended, 0);
   });
 }
