@@ -1,5 +1,5 @@
 // Contrato HTTP/JSON padronizado, cabeçalhos de segurança e mapeamento de erros (Etapa 4.1).
-import { jwtRole, redactSecrets } from "./security.mjs";
+import { redactSecrets } from "./security.mjs";
 
 export const API_VERSION = "v1";
 export const MAX_PAYLOAD_BYTES = 10 * 1024 * 1024;
@@ -84,102 +84,6 @@ export function buildErrorEnvelope({
       requestId: requestId || createRequestId(),
       timestamp: new Date().toISOString(),
     },
-  };
-}
-
-export function jsonSuccessResponse(
-  data,
-  { status = 200, requestId, allowedOrigin = "*", meta = {}, extraHeaders = {} } = {},
-) {
-  const id = requestId || createRequestId();
-  return new Response(
-    JSON.stringify(buildSuccessEnvelope(data, { requestId: id, meta })),
-    {
-      status,
-      headers: buildApiHeaders({ allowedOrigin, requestId: id, extraHeaders }),
-    },
-  );
-}
-
-export function jsonErrorResponse({
-  status = 500,
-  code = "INTERNAL_ERROR",
-  message = "Falha interna no servidor.",
-  details = [],
-  sqlState = null,
-  requestId,
-  allowedOrigin = "*",
-  secrets = [],
-  extraHeaders = {},
-} = {}) {
-  const id = requestId || createRequestId();
-  return new Response(
-    JSON.stringify(
-      buildErrorEnvelope({
-        status,
-        code,
-        message,
-        details,
-        sqlState,
-        requestId: id,
-        secrets,
-      }),
-    ),
-    {
-      status,
-      headers: buildApiHeaders({ allowedOrigin, requestId: id, extraHeaders }),
-    },
-  );
-}
-
-export function readApiGatewayConfig(getEnv) {
-  const url = String(getEnv("SUPABASE_URL") || "").trim();
-  const publishableKey = String(
-    getEnv("SUPABASE_PUBLISHABLE_KEY") || getEnv("SUPABASE_ANON_KEY") || "",
-  ).trim();
-  const serviceKey = String(getEnv("SUPABASE_SERVICE_ROLE_KEY") || "").trim();
-
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch {
-    throw new Error("Configuração do servidor inválida: SUPABASE_URL ausente.");
-  }
-
-  if (
-    !["http:", "https:"].includes(parsed.protocol) ||
-    parsed.username ||
-    parsed.password ||
-    parsed.search ||
-    parsed.hash ||
-    !["", "/"].includes(parsed.pathname)
-  ) {
-    throw new Error("Configuração do servidor inválida: SUPABASE_URL malformada.");
-  }
-
-  const validPublic =
-    publishableKey &&
-    !publishableKey.startsWith("sb_secret_") &&
-    (publishableKey.startsWith("sb_publishable_") ||
-      jwtRole(publishableKey) === "anon");
-
-  const validService =
-    serviceKey &&
-    (serviceKey.startsWith("sb_secret_") ||
-      jwtRole(serviceKey) === "service_role");
-
-  if (!validPublic && !validService) {
-    throw new Error(
-      "Configuração do servidor inválida: informe SUPABASE_PUBLISHABLE_KEY/SUPABASE_ANON_KEY ou SUPABASE_SERVICE_ROLE_KEY.",
-    );
-  }
-
-  // A API operacional encaminha sempre o JWT do próprio usuário em Authorization;
-  // apikey usa preferencialmente a chave pública para nunca elevar privilégios por engano.
-  return {
-    url: parsed.origin,
-    apiKey: validPublic ? publishableKey : serviceKey,
-    secretsToRedact: [serviceKey].filter(Boolean),
   };
 }
 

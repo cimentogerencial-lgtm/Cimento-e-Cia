@@ -1,30 +1,13 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const vm = require("node:vm");
-const { stripTypeScriptTypes } = require("node:module");
-const security = require("../supabase/functions/_shared/security.mjs");
-const apiContract = require("../supabase/functions/_shared/api-contract.mjs");
-const payloadValidation = require("../supabase/functions/_shared/payload-validation.mjs");
+const { startApi } = require("./helpers/http.cjs");
 const { startPostgres } = require("./helpers/postgres.cjs");
 const { loadApplication } = require("./helpers/modules.cjs");
 
-const root = path.resolve(__dirname, "..");
 const syntheticPublic = ["sb", "publishable", "pg", "api", "41"].join("_");
 
-/**
- * Carrega a Edge Function real `supabase/functions/cimento-api/index.ts` conectada
- * diretamente ao cluster PostgreSQL 17.12 isolado, executando cada chamada RPC sob
- * `SET LOCAL ROLE authenticated` + `request.jwt.claim.sub` (mesmo contrato do PostgREST).
- */
-async function createRealPostgresApiHarness(db, tokenDirectory) {
-  let handler;
-  const source = await fs.readFile(
-    path.join(root, "supabase/functions/cimento-api/index.ts"),
-    "utf8",
-  );
-
+// O Express despacha cada RPC sob o papel authenticated do PostgreSQL local.
+async function createRealPostgresApiHarness(t, db, tokenDirectory) {
   const allowedRpcDefinitions = {
     cimento_api_health: () => ({
       sql: "select public.cimento_api_health() as result",
@@ -110,51 +93,10 @@ async function createRealPostgresApiHarness(db, tokenDirectory) {
     }
   }
 
-  const context = vm.createContext({
-    Deno: {
-      env: {
-        get: (name) => {
-          if (name === "SUPABASE_URL") return "https://postgres.example.test";
-          if (name === "SUPABASE_PUBLISHABLE_KEY") return syntheticPublic;
-          return undefined;
-        },
-      },
-      serve: (fn) => {
-        handler = fn;
-      },
-    },
-    fetch: upstreamFetch,
-    Response,
-    Request,
-    Headers,
-    URL,
-    TextEncoder,
-    crypto,
-    Error,
-    console,
-  });
-
-  const sharedModules = {
-    "../_shared/security.mjs": security,
-    "../_shared/api-contract.mjs": apiContract,
-    "../_shared/payload-validation.mjs": payloadValidation,
-  };
-  const entry = new vm.SourceTextModule(stripTypeScriptTypes(source), {
-    context,
-  });
-  await entry.link((specifier) => {
-    const exported = sharedModules[specifier];
-    return new vm.SyntheticModule(
-      Object.keys(exported),
-      function () {
-        for (const key of Object.keys(exported)) {
-          this.setExport(key, exported[key]);
-        }
-      },
-      { context },
-    );
-  });
-  await entry.evaluate();
+  const handler = await startApi(t, {
+    SUPABASE_URL: "https://postgres.example.test",
+    SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+  }, upstreamFetch);
 
   async function callApi(pathAndQuery, { method = "GET", token = "", body, headers = {} } = {}) {
     const reqHeaders = {
@@ -163,7 +105,7 @@ async function createRealPostgresApiHarness(db, tokenDirectory) {
       ...headers,
     };
     const response = await handler(
-      new Request(`https://api.example.test/functions/v1/cimento-api${pathAndQuery}`, {
+      new Request(`https://api.example.test${pathAndQuery}`, {
         method,
         headers: reqHeaders,
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -286,7 +228,7 @@ test(
       }
     }
 
-    const api = await createRealPostgresApiHarness(db, tokens);
+    const api = await createRealPostgresApiHarness(t, db, tokens);
 
     await t.test(
       "autenticação JWT (401) e RBAC/RLS granular (403) ponta a ponta em todos os endpoints",

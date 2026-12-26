@@ -1,66 +1,11 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const fs = require("node:fs/promises");
-const path = require("node:path");
-const vm = require("node:vm");
-const { stripTypeScriptTypes } = require("node:module");
-const security = require("../supabase/functions/_shared/security.mjs");
-const apiContract = require("../supabase/functions/_shared/api-contract.mjs");
-const payloadValidation = require("../supabase/functions/_shared/payload-validation.mjs");
+const { startApi } = require("./helpers/http.cjs");
 const { loadApplication } = require("./helpers/modules.cjs");
 
-const root = path.resolve(__dirname, "..");
 const syntheticSecret = ["sb", "secret", "synthetic", "api", "41"].join("_");
 const syntheticPublic = ["sb", "publishable", "synthetic", "api", "41"].join("_");
 const syntheticStrongPass = ["senha", "forte", "41"].join("-");
-
-async function loadCimentoApiEdgeFunction(envValues, fetcher) {
-  let handler;
-  const source = await fs.readFile(
-    path.join(root, "supabase/functions/cimento-api/index.ts"),
-    "utf8",
-  );
-  const context = vm.createContext({
-    Deno: {
-      env: { get: (name) => envValues[name] },
-      serve: (fn) => {
-        handler = fn;
-      },
-    },
-    fetch: fetcher,
-    Response,
-    Request,
-    Headers,
-    URL,
-    TextEncoder,
-    crypto,
-    Error,
-    console,
-  });
-  const sharedModules = {
-    "../_shared/security.mjs": security,
-    "../_shared/api-contract.mjs": apiContract,
-    "../_shared/payload-validation.mjs": payloadValidation,
-  };
-  const entry = new vm.SourceTextModule(stripTypeScriptTypes(source), {
-    context,
-  });
-  await entry.link((specifier) => {
-    const exported = sharedModules[specifier];
-    assert.ok(exported, `Módulo compartilhado não mapeado: ${specifier}`);
-    return new vm.SyntheticModule(
-      Object.keys(exported),
-      function () {
-        for (const key of Object.keys(exported)) {
-          this.setExport(key, exported[key]);
-        }
-      },
-      { context },
-    );
-  });
-  await entry.evaluate();
-  return handler;
-}
 
 function createStorage() {
   const map = new Map();
@@ -95,14 +40,14 @@ function createWindowTarget() {
   };
 }
 
-test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404 e 405 com Allow", async () => {
+test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404 e 405 com Allow", async (t) => {
   let downstreamCalls = 0;
-  const misconfigured = await loadCimentoApiEdgeFunction({}, async () => {
+  const misconfigured = await startApi(t, {}, async () => {
     downstreamCalls += 1;
   });
 
   const preflight = await misconfigured(
-    new Request("https://api.example.test/functions/v1/cimento-api/v1/workspace", {
+    new Request("https://api.example.test/v1/workspace", {
       method: "OPTIONS",
       headers: { "X-Request-Id": "req-preflight-41" },
     }),
@@ -121,7 +66,7 @@ test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404
   assert.equal(configBody.error.code, "SERVER_MISCONFIGURED");
   assert.equal(downstreamCalls, 0);
 
-  const handler = await loadCimentoApiEdgeFunction(
+  const handler = await startApi(t,
     {
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
@@ -134,7 +79,7 @@ test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404
   );
 
   const notFound = await handler(
-    new Request("https://api.example.test/functions/v1/cimento-api/v1/rota-inexistente", {
+    new Request("https://api.example.test/v1/rota-inexistente", {
       method: "GET",
       headers: { Authorization: "Bearer tok" },
     }),
@@ -159,15 +104,16 @@ test("Etapa 4.1: preflight CORS, cabeçalhos seguros, 500 de configuração, 404
   assert.equal(downstreamCalls, 0);
 });
 
-test("Etapa 4.1: autenticação JWT (401), permissão/RLS (403) e conflitos (409) com redação de segredos (500)", async () => {
+test("Etapa 4.1: autenticação JWT (401), permissão/RLS (403) e conflitos (409) com redação de segredos (500)", async (t) => {
   let authValid = false;
   let rpcBehavior = "ok";
   let rpcCalls = 0;
   let authCalls = 0;
 
-  const handler = await loadCimentoApiEdgeFunction(
+  const handler = await startApi(t,
     {
       SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
       SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
     },
     async (url, options) => {
@@ -295,11 +241,11 @@ test("Etapa 4.1: autenticação JWT (401), permissão/RLS (403) e conflitos (409
   assert.equal(errText.includes("user-jwt-41"), false);
 });
 
-test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados) e sanitização antes do banco", async () => {
+test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados) e sanitização antes do banco", async (t) => {
   let rpcCalls = 0;
   let lastSavedPayload = null;
 
-  const handler = await loadCimentoApiEdgeFunction(
+  const handler = await startApi(t,
     {
       SUPABASE_URL: "https://db.example.test",
       SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
@@ -350,9 +296,8 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
       headers: {
         Authorization: "Bearer tok",
         "Content-Type": "application/json",
-        "Content-Length": String(20 * 1024 * 1024),
       },
-      body: "{}",
+      body: "x".repeat(10 * 1024 * 1024 + 1),
     }),
   );
   assert.equal(tooLarge.status, 413);
