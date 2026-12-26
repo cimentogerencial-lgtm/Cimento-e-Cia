@@ -93,21 +93,3 @@ export function syncUsersConfigToState() {
   if (typeof state === "undefined") return;
   state.usersConfig = serializeUsersConfig();
 }
-
-export function safeLocalJson(key, fallback = null) {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw);
-  } catch (error) {
-    console.error(`Dados locais invalidos em ${key}:`, error);
-    try {
-      const backupKey = `${key}Backup${new Date().toISOString().replace(/[-:.TZ]/g, "")}`;
-      localStorage.setItem(backupKey, localStorage.getItem(key) || "");
-      localStorage.removeItem(key);
-    } catch (backupError) {
-      console.error("Nao foi possivel criar backup do dado invalido:", backupError);
-    }
-    return fallback;
-  }
-}

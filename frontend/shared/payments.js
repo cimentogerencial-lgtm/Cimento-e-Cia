@@ -1,7 +1,7 @@
 import { findCustomer, findCustomerByTerm } from "../clientes/consulta.js";
 import { canonicalPaymentMethod } from "../configuracoes/regras.js";
 import { qs, qsa, showToast } from "./dom.js";
-import { persistStateLocally, saveState } from "./sync.js";
+import { saveState } from "./sync.js";
 import { cleanDocument, escapeAttr, escapeHtml, normalizeSearch, plainCustomerText } from "./format.js";
 import { renderAll } from "./navigation.js";
 import { state } from "./store.js";
@@ -338,16 +338,6 @@ function upsertPaymentRule(type, reference, payment, term, document = "", option
     payment,
     term: plainCustomerText(term),
   });
-}
-
-export function applyDefaultPaymentRulesIfNeeded() {
-  const version = "payment-rules-divinopolis-edmilson-2026-06-19-v1";
-  if (state.defaultPaymentRulesVersion === version) return false;
-  upsertPaymentRule("city", "Divinopolis", "Boleto", "15");
-  upsertPaymentRule("seller", "Edmilson", "Boleto", "21/28/35");
-  state.defaultPaymentRulesVersion = version;
-  persistStateLocally();
-  return true;
 }
 
 function addPaymentMethod(name) {

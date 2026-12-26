@@ -1,6 +1,5 @@
 import { createModuleReader } from "./shared/module-data.js";
 import { initializeScreens } from "./shared/screens.js";
-import { initializeLocalState } from "./shared/state.js";
 import { configureSync } from "./shared/sync.js";
 import { renderAll, bindNavigationEvents, bindTopbarEvents } from "./shared/navigation.js";
 import { bindCustomerEvents } from "./clientes/clientes.js";
@@ -62,7 +61,6 @@ async function start() {
   configureSync({
     reader: createModuleReader(),
     render: renderAll,
-    initializeState: initializeLocalState,
   });
   await loadScreens();
   qs("#startup-screen").remove();

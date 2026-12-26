@@ -141,8 +141,8 @@ test("preservação de condições, exclusões e razão na migração", { timeou
   const db = await startPostgres(source);
   t.after(() => db.stop());
   Object.assign(browser.state, structuredClone(source));
-  const { initializeLocalState } = await browser.load("shared/state.js");
-  initializeLocalState({ useCache: false, seedDefaults: false });
+  const { initializeLocalState } = await browser.load("../tests/helpers/estado-legado.mjs");
+  initializeLocalState();
   const { calculateStockBalances } = await browser.load("estoque/saldos.js");
   const expectedBalances = calculateStockBalances();
   const query = (sql, args) => db.admin.query(sql, args);

@@ -366,8 +366,8 @@ test(
 
         const browser = await loadApplication();
         Object.assign(browser.state, structuredClone(initialLoad.body.data.state));
-        const { initializeLocalState } = await browser.load("shared/state.js");
-        initializeLocalState({ useCache: false, seedDefaults: false });
+        const { initializeLocalState } = await browser.load("../tests/helpers/estado-legado.mjs");
+        initializeLocalState();
 
         const { captureChanges, buildWritePayload } = await browser.load("shared/change-set.js");
         const { upsertCustomer } = await browser.load("clientes/cadastro.js");
@@ -698,8 +698,8 @@ test(
 
         const browser = await loadApplication();
         Object.assign(browser.state, structuredClone(snapshot.body.data.state));
-        const { initializeLocalState } = await browser.load("shared/state.js");
-        initializeLocalState({ useCache: false, seedDefaults: false });
+        const { initializeLocalState } = await browser.load("../tests/helpers/estado-legado.mjs");
+        initializeLocalState();
 
         const { captureChanges, buildWritePayload } = await browser.load("shared/change-set.js");
         const { postPreparedOrder } = await browser.load("pedidos/emissao.js");

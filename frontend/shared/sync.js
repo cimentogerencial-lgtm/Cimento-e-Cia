@@ -57,11 +57,9 @@ export async function refreshView(view, options = {}) {
 }
 
 let renderAll;
-let initializeLocalState;
-export function configureSync({ render, initializeState, reader }) {
+export function configureSync({ render, reader }) {
   moduleReader = reader;
   renderAll = render;
-  initializeLocalState = initializeState;
 }
 
 const drafts = createDraftStore(localStorage, sessionStorage, crypto.randomUUID());
@@ -139,8 +137,6 @@ function applyRemote(result) {
   Object.assign(state, result.state);
   applyProfiles(result);
   revision = result.revision;
-  // Normalização de registros antigos ocorre após a leitura autenticada.
-  if (!moduleReader) initializeLocalState({ useCache: false, seedDefaults: false });
   baseline = Object.fromEntries(
     Object.entries(state).map(([key, value]) => [key, JSON.stringify(value)]),
   );

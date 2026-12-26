@@ -1,48 +1,42 @@
-import { normalizeCustomerRecord } from "../clientes/cadastro.js";
+// Referência da normalização antiga para os testes de paridade da importação.
+import { normalizeCustomerRecord } from "../../frontend/clientes/cadastro.js";
 import {
   canonicalPaymentMethod,
   cleanDriverName,
   cleanDriverOptions,
   normalizeSalespersonName,
-} from "../configuracoes/regras.js";
+} from "../../frontend/configuracoes/regras.js";
 import {
   cleanupDuplicateImportedStockEntries,
   isDeletedManualStockEntry,
   makeEmptyLocations,
   normalizeStockProductsAndEntries,
   stockLocations,
-} from "../estoque/regras.js";
-import { applyManualStockNumberMigration } from "../estoque/movimentacoes.js";
-import { normalizeFreightRatesList } from "../fretes/regras.js";
-import { applyInitialFreightRatesIfNeeded } from "../fretes/migracoes.js";
-import { cleanOvNumber, extractDriverName } from "../notas/regras.js";
-import { isDeletedProduct } from "../produtos/regras.js";
-import { persistStateLocally, sellerCityKey } from "./sync.js";
+} from "../../frontend/estoque/regras.js";
+import { applyManualStockNumberMigration } from "../../frontend/estoque/movimentacoes.js";
+import { normalizeFreightRatesList } from "../../frontend/fretes/regras.js";
+import { cleanOvNumber, extractDriverName } from "../../frontend/notas/regras.js";
+import { isDeletedProduct } from "../../frontend/produtos/regras.js";
+import { sellerCityKey } from "../../frontend/shared/sync.js";
 import {
   cleanDocument,
   makeId,
   normalizeSearch,
   plainCustomerText,
   today,
-} from "./format.js";
+} from "../../frontend/shared/format.js";
 import {
-  applyDefaultSellerCitiesIfNeeded,
-  restoreDouglasSellerCitiesFromCustomers,
-} from "./migrations.js";
-import {
-  applyDefaultPaymentRulesIfNeeded,
   extractPaymentTerm,
   normalizeDeletedPaymentRuleKeys,
   normalizePaymentRulesList,
-} from "./payments.js";
+} from "../../frontend/shared/payments.js";
 import {
   applyUsersConfig,
   permissionsForUser,
-  safeLocalJson,
   syncUsersConfigToState,
   users,
-} from "./users.js";
-import { state, defaultPaymentMethods } from "./store.js";
+} from "../../frontend/shared/users.js";
+import { state, defaultPaymentMethods } from "../../frontend/shared/store.js";
 
 const defaultPaymentTerms = [
   "7",
@@ -59,81 +53,44 @@ const defaultPaymentTerms = [
   "30/60",
 ];
 
-export function initializeLocalState({
-  useCache = true,
-  seedDefaults = true,
-} = {}) {
-  let customersTextNormalized = false;
-
-  const savedUsers = useCache
-    ? safeLocalJson("cimentoGestorUsers", null)
-    : null;
-  if (savedUsers) {
-    applyUsersConfig(savedUsers);
-  }
+export function initializeLocalState() {
   users.forEach((user) => {
     user.permissions = permissionsForUser(user);
   });
-  const savedState = useCache
-    ? safeLocalJson("cimentoGestorState", null)
-    : null;
-  if (savedState) {
-    Object.assign(state, savedState);
-  }
   if (Array.isArray(state.usersConfig) && state.usersConfig.length) {
     applyUsersConfig(state.usersConfig);
     syncUsersConfigToState();
   } else {
     syncUsersConfigToState();
   }
-  state.deletedOrders = Array.isArray(state.deletedOrders)
-    ? state.deletedOrders
-    : [];
-  state.deletedProductKeys = Array.isArray(state.deletedProductKeys)
-    ? state.deletedProductKeys
-    : [];
-  state.deletedManualStockEntryIds = Array.isArray(
-    state.deletedManualStockEntryIds,
-  )
+  state.deletedOrders = Array.isArray(state.deletedOrders) ? state.deletedOrders : [];
+  state.deletedProductKeys = Array.isArray(state.deletedProductKeys) ? state.deletedProductKeys : [];
+  state.deletedManualStockEntryIds = Array.isArray(state.deletedManualStockEntryIds)
     ? state.deletedManualStockEntryIds
     : [];
   state.deletedStockMovementKeys = Array.isArray(state.deletedStockMovementKeys)
     ? state.deletedStockMovementKeys
     : [];
-  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys)
-    ? state.deletedCustomerKeys
-    : [];
+  state.deletedCustomerKeys = Array.isArray(state.deletedCustomerKeys) ? state.deletedCustomerKeys : [];
   state.customers = (state.customers || []).filter((customer) => {
-    const customerKey =
-      cleanDocument(customer.document) || normalizeSearch(customer.name);
+    const customerKey = cleanDocument(customer.document) || normalizeSearch(customer.name);
     return !state.deletedCustomerKeys.includes(customerKey);
   });
   state.stock = Array.isArray(state.stock)
     ? state.stock.filter((product) => !isDeletedProduct(product))
     : [];
-  state.reusableOrderIds = Array.isArray(state.reusableOrderIds)
-    ? state.reusableOrderIds
-    : [];
-  state.drivers = Array.isArray(state.drivers)
-    ? cleanDriverOptions(state.drivers)
-    : [];
+  state.reusableOrderIds = Array.isArray(state.reusableOrderIds) ? state.reusableOrderIds : [];
+  state.drivers = Array.isArray(state.drivers) ? cleanDriverOptions(state.drivers) : [];
   state.freightRates = normalizeFreightRatesList(
     Array.isArray(state.freightRates) ? state.freightRates : [],
   );
   state.freightTypes =
-    state.freightTypes && typeof state.freightTypes === "object"
-      ? state.freightTypes
-      : {};
-  if (seedDefaults) applyInitialFreightRatesIfNeeded();
+    state.freightTypes && typeof state.freightTypes === "object" ? state.freightTypes : {};
   state.dashboardLockOverrides =
-    state.dashboardLockOverrides &&
-    typeof state.dashboardLockOverrides === "object"
+    state.dashboardLockOverrides && typeof state.dashboardLockOverrides === "object"
       ? state.dashboardLockOverrides
       : {};
-  if (
-    state.dashboardLocked === true &&
-    state.dashboardLockOverrides[today] === undefined
-  ) {
+  if (state.dashboardLocked === true && state.dashboardLockOverrides[today] === undefined) {
     state.dashboardLockOverrides[today] = true;
   }
   state.dashboardLocked = false;
@@ -144,9 +101,7 @@ export function initializeLocalState({
     order.deliveryNote = order.deliveryNote || "";
     order.observation = order.observation || "";
     order.stockLocation = order.stockLocation || "Divinopolis";
-    order.directLoad = Boolean(
-      order.directLoad || order.sourceEntryId || order.sourceInvoice,
-    );
+    order.directLoad = Boolean(order.directLoad || order.sourceEntryId || order.sourceInvoice);
     order.panelDate = order.panelDate || "";
     order.dailyLoadSlot = order.dailyLoadSlot ?? "";
     if (!order.deliveryStatus) {
@@ -154,13 +109,10 @@ export function initializeLocalState({
       order.stockPosted = true;
       return;
     }
-    if (
-      ["Em carregamento", "Saiu para entrega"].includes(order.deliveryStatus)
-    ) {
+    if (["Em carregamento", "Saiu para entrega"].includes(order.deliveryStatus)) {
       order.deliveryStatus = "Pedido";
     }
-    order.stockPosted =
-      order.deliveryStatus === "Entregue" ? true : Boolean(order.stockPosted);
+    order.stockPosted = order.deliveryStatus === "Entregue" ? true : Boolean(order.stockPosted);
     order.sellerUser = order.sellerUser || "nao-informado";
     order.sellerName = order.sellerName || "Nao informado";
     order.sellerRole = order.sellerRole || "Responsavel nao informado";
@@ -171,39 +123,23 @@ export function initializeLocalState({
     order.pickupOrder = order.pickupOrder === true;
   });
   state.stockEntries = (state.stockEntries || []).filter(
-    (entry) =>
-      !isDeletedManualStockEntry(entry, state.deletedManualStockEntryIds),
+    (entry) => !isDeletedManualStockEntry(entry, state.deletedManualStockEntryIds),
   );
   state.stockEntries.forEach((entry, index) => {
-    entry.id =
-      entry.id ||
-      `ENT-${entry.invoice || "SEMNF"}-${index}-${Date.now().toString().slice(-5)}`;
-    entry.allocations = Array.isArray(entry.allocations)
-      ? entry.allocations
-      : [];
-    entry.distributionStarted = Boolean(
-      entry.distributionStarted || entry.allocations.length,
-    );
-    entry.location = stockLocations.includes(entry.location)
-      ? entry.location
-      : "";
+    entry.id = entry.id || `ENT-${entry.invoice || "SEMNF"}-${index}-${Date.now().toString().slice(-5)}`;
+    entry.allocations = Array.isArray(entry.allocations) ? entry.allocations : [];
+    entry.distributionStarted = Boolean(entry.distributionStarted || entry.allocations.length);
+    entry.location = stockLocations.includes(entry.location) ? entry.location : "";
     entry.linkedOrderId = entry.linkedOrderId || "";
     entry.observation = entry.observation || "";
-    const entryObservation = [
-      entry.factoryOrder,
-      entry.ovNumber,
-      entry.observation,
-    ]
+    const entryObservation = [entry.factoryOrder, entry.ovNumber, entry.observation]
       .filter(Boolean)
       .join(" ");
     const entryOvNumber = cleanOvNumber(entryObservation);
     const entryDriver = extractDriverName(entryObservation);
     entry.ovNumber = entryOvNumber || entry.ovNumber || "";
     if (entryOvNumber) entry.factoryOrder = entryOvNumber;
-    if (
-      entryDriver &&
-      (!entry.loadedBy || normalizeSearch(entry.loadedBy).includes("informado"))
-    ) {
+    if (entryDriver && (!entry.loadedBy || normalizeSearch(entry.loadedBy).includes("informado"))) {
       entry.loadedBy = entryDriver;
     }
     entry.loadedBy = cleanDriverName(entry.loadedBy);
@@ -215,22 +151,13 @@ export function initializeLocalState({
     Array.isArray(state.paymentMethods) && state.paymentMethods.length
       ? state.paymentMethods
       : [...defaultPaymentMethods];
-  const extractedPaymentTerms = state.paymentMethods
-    .map(extractPaymentTerm)
-    .filter(Boolean);
-  state.paymentMethods = state.paymentMethods.filter(
-    (method) => !extractPaymentTerm(method),
-  );
+  const extractedPaymentTerms = state.paymentMethods.map(extractPaymentTerm).filter(Boolean);
+  state.paymentMethods = state.paymentMethods.filter((method) => !extractPaymentTerm(method));
   state.paymentMethods = Array.from(
-    new Set(
-      [...defaultPaymentMethods, ...state.paymentMethods].filter(Boolean),
-    ),
+    new Set([...defaultPaymentMethods, ...state.paymentMethods].filter(Boolean)),
   );
-  if (!state.paymentMethods.length)
-    state.paymentMethods = [...defaultPaymentMethods];
-  state.paymentTerms = Array.isArray(state.paymentTerms)
-    ? state.paymentTerms
-    : [];
+  if (!state.paymentMethods.length) state.paymentMethods = [...defaultPaymentMethods];
+  state.paymentTerms = Array.isArray(state.paymentTerms) ? state.paymentTerms : [];
   state.paymentTerms = Array.from(
     new Set(
       [
@@ -245,15 +172,9 @@ export function initializeLocalState({
       ? state.salespeople
       : ["Edmilson", "Edson", "Balcao", "Vendas externas", "Douglas"];
   state.salespeople = Array.from(
-    new Set(
-      state.salespeople
-        .map((seller) => String(seller || "").trim())
-        .filter(Boolean),
-    ),
+    new Set(state.salespeople.map((seller) => String(seller || "").trim()).filter(Boolean)),
   );
-  state.sellerCities = Array.isArray(state.sellerCities)
-    ? state.sellerCities
-    : [];
+  state.sellerCities = Array.isArray(state.sellerCities) ? state.sellerCities : [];
   state.deletedSellerCityKeys = Array.isArray(state.deletedSellerCityKeys)
     ? state.deletedSellerCityKeys
     : [];
@@ -270,27 +191,16 @@ export function initializeLocalState({
     }))
     .filter(
       (rule) =>
-        rule.city &&
-        rule.salesperson &&
-        !state.deletedSellerCityKeys.includes(sellerCityKey(rule)),
+        rule.city && rule.salesperson && !state.deletedSellerCityKeys.includes(sellerCityKey(rule)),
     );
-  if (seedDefaults) applyDefaultSellerCitiesIfNeeded();
-  state.deletedPaymentRuleKeys = normalizeDeletedPaymentRuleKeys(
-    state.deletedPaymentRuleKeys,
-  );
-  state.paymentRules = normalizePaymentRulesList(
-    state.paymentRules,
-    state.deletedPaymentRuleKeys,
-  );
-  if (seedDefaults) applyDefaultPaymentRulesIfNeeded();
+  state.deletedPaymentRuleKeys = normalizeDeletedPaymentRuleKeys(state.deletedPaymentRuleKeys);
+  state.paymentRules = normalizePaymentRulesList(state.paymentRules, state.deletedPaymentRuleKeys);
   state.paymentTerms = Array.from(
     new Set(
       [
         ...state.paymentTerms,
         ...state.paymentRules.map((rule) => plainCustomerText(rule.term || "")),
-        ...state.customers.map((customer) =>
-          plainCustomerText(customer.paymentTerm || ""),
-        ),
+        ...state.customers.map((customer) => plainCustomerText(customer.paymentTerm || "")),
       ].filter(Boolean),
     ),
   );
@@ -310,61 +220,40 @@ export function initializeLocalState({
   state.receivables = state.receivables || [];
   state.customers = state.customers || [];
   state.customers.forEach((customer) => {
-    normalizeCustomerRecord(customer, () => {
-      customersTextNormalized = true;
-    });
+    normalizeCustomerRecord(customer, () => {});
     const savedSalesperson = plainCustomerText(customer.salesperson || "");
-    customer.salesperson =
-      normalizeSalespersonName(savedSalesperson) || savedSalesperson;
+    customer.salesperson = normalizeSalespersonName(savedSalesperson) || savedSalesperson;
     const savedPayment = plainCustomerText(customer.payment || "");
     customer.payment = canonicalPaymentMethod(savedPayment) || savedPayment;
     customer.paymentTerm = plainCustomerText(customer.paymentTerm || "");
   });
-  if (seedDefaults) restoreDouglasSellerCitiesFromCustomers();
   state.paymentRules.forEach((rule) => {
     if (rule.type !== "customer") return;
     const customer = rule.document
       ? state.customers.find((item) => item.document === rule.document)
-      : state.customers.find(
-          (item) =>
-            normalizeSearch(item.name) === normalizeSearch(rule.reference),
-        );
+      : state.customers.find((item) => normalizeSearch(item.name) === normalizeSearch(rule.reference));
     if (!customer) return;
-    customersTextNormalized = true;
     customer.payment = state.paymentMethods.includes(rule.payment)
       ? rule.payment
       : customer.payment || "";
-    customer.paymentTerm = plainCustomerText(
-      rule.term || customer.paymentTerm || "",
-    );
+    customer.paymentTerm = plainCustomerText(rule.term || customer.paymentTerm || "");
   });
   if (state.paymentRules.some((rule) => rule.type === "customer")) {
-    customersTextNormalized = true;
-    state.paymentRules = state.paymentRules.filter(
-      (rule) => rule.type !== "customer",
-    );
+    state.paymentRules = state.paymentRules.filter((rule) => rule.type !== "customer");
   }
-  if (customersTextNormalized) {
-    persistStateLocally();
-  }
+
   state.receivables.forEach((receivable, index) => {
     const order = state.orders.find((item) => item.id === receivable.origin);
-    receivable.id =
-      receivable.id || `${receivable.origin || "REC"}-P${index + 1}`;
+    receivable.id = receivable.id || `${receivable.origin || "REC"}-P${index + 1}`;
     receivable.installment = receivable.installment || "1/1";
-    receivable.payment =
-      receivable.payment ||
-      order?.payment ||
-      state.paymentMethods[0] ||
-      "Boleto";
+    receivable.payment = receivable.payment || order?.payment || state.paymentMethods[0] || "Boleto";
     receivable.accountId = receivable.accountId || "";
     receivable.value = Number(receivable.value || 0);
     receivable.paidValue =
       receivable.status === "Recebido"
         ? Number(receivable.paidValue || receivable.value || 0)
         : Number(receivable.paidValue || 0);
-    receivable.salesperson =
-      receivable.salesperson || order?.salesperson || "Nao informado";
+    receivable.salesperson = receivable.salesperson || order?.salesperson || "Nao informado";
     receivable.billingStatus = receivable.billingStatus || "Nao faturado";
     receivable.paymentDate = receivable.paymentDate || "";
     receivable.receivedBy = receivable.receivedBy || "";
@@ -378,9 +267,7 @@ export function initializeLocalState({
       : note.linkedOrderId
         ? [note.linkedOrderId]
         : [];
-    const noteObservation = [note.factoryOrder, note.ovNumber]
-      .filter(Boolean)
-      .join(" ");
+    const noteObservation = [note.factoryOrder, note.ovNumber].filter(Boolean).join(" ");
     const noteOvNumber = cleanOvNumber(noteObservation);
     note.factoryOrder = noteOvNumber || note.factoryOrder || "";
     note.loadedBy = cleanDriverName(note.loadedBy || "");
@@ -395,12 +282,7 @@ export function initializeLocalState({
     stockLocations.forEach((location) => {
       item.locations[location] = Number(item.locations[location] || 0);
     });
-    item.qty = stockLocations.reduce(
-      (sum, location) => sum + item.locations[location],
-      0,
-    );
+    item.qty = stockLocations.reduce((sum, location) => sum + item.locations[location], 0);
   });
-  if (cleanupDuplicateImportedStockEntries()) {
-    persistStateLocally();
-  }
+  cleanupDuplicateImportedStockEntries();
 }
