@@ -1,24 +1,24 @@
 # Etapa 4.1 — Camada de API Segura & Transporte Padronizado
 
-Implementação de 15/12/2026 na branch `dev`, sobre a base `90cdc6f`.
+Atualização de 24/12/2026 na branch `dev`. A API principal usa Express 5 em Node.js 24. O adaptador Deno compartilha o mesmo roteador.
 
 ## Escopo e objetivos
 
-Projetar e implementar a camada de API backend dedicada e padronizada (`supabase/functions/cimento-api`), conectando a interface modular existente diretamente ao schema relacional `cimento_core` sob autenticação JWT do Supabase Auth, políticas granulares de Row Level Security (RLS) e controle de concorrência otimista/idempotente, preservando 100% das regras de negócio vigentes da branch `main`.
+O servidor em `backend/app.mjs` monta o roteador `supabase/functions/cimento-api/router.mjs` sob `/api`. O módulo `operations.mjs` valida o contrato de cada operação e `supabase.mjs` encaminha a autenticação e as chamadas permitidas ao Supabase. Os caminhos de módulos da interface são relativos a `frontend/`.
 
 ## Arquitetura implementada
 
 ```mermaid
 flowchart LR
     UI["Frontend Modular (app.js / shared/sync.js)"] -->|"HTTPS + Bearer JWT + Idempotency-Key"| Client["Transporte Padronizado (shared/api-client.js)"]
-    Client -->|"/functions/v1/cimento-api/v1/*"| API["Edge Function cimento-api"]
+    Client -->|"/api/v1/*"| API["Express 5"]
     API -->|"1. Valida JWT"| Auth["Supabase Auth (/auth/v1/user)"]
     API -->|"2. Sanitiza e valida contrato (400/413/422)"| Validator["payload-validation.mjs"]
     Validator -->|"3. Encaminha JWT do usuário"| PG["Gateways SQL (cimento_api NOBYPASSRLS)"]
     PG -->|"4. RLS granular + Transação ACID"| Core[("Schema Relacional cimento_core")]
 ```
 
-### 1. Contrato HTTP/JSON padronizado (`supabase/functions/_shared/api-contract.mjs`, `supabase/functions/cimento-api/index.ts`)
+### 1. Contrato HTTP/JSON padronizado (`supabase/functions/_shared/api-contract.mjs`, `supabase/functions/cimento-api/router.mjs`)
 - **Envelope uniforme de resposta:**
   - Sucesso (`200`): `{ "ok": true, "data": { ... }, "meta": { "apiVersion": "v1", "requestId": "...", "timestamp": "..." } }`.
   - Erro (`4xx`/`5xx`): `{ "ok": false, "error": { "code": "...", "status": ..., "message": "...", "details": [...], "sqlState": "..." }, "meta": { ... } }`.
@@ -31,10 +31,11 @@ flowchart LR
   - `409 Conflict` (`REVISION_CONFLICT` em divergência de `expectedRevision` / `40001`, e `DUPLICATE_CONFLICT` em violação de unicidade ou reuso incompatível de `Idempotency-Key` / `23505`).
   - `413 Content Too Large` (`PAYLOAD_TOO_LARGE` acima de 10 MB).
   - `422 Unprocessable Entity` (`VALIDATION_ERROR` / `DOMAIN_INTEGRITY_ERROR` com lista estruturada `details: [{ field, code, message }]`).
+  - `503 Service Unavailable` quando o serviço de autenticação está indisponível.
   - `500 Internal Server Error` (`SERVER_MISCONFIGURED` / `INTERNAL_ERROR` com redação automática de segredos e tokens via `redactSecrets`).
 - **Cabeçalhos de segurança e rastreabilidade:** `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Request-Id` e `Vary: Origin` quando `ALLOWED_ORIGIN` está restrito.
 
-### 2. Endpoints expostos (`/functions/v1/cimento-api`)
+### 2. Endpoints relativos a `/api` no Node e `/functions/v1/cimento-api` no adaptador Edge
 
 | Método e Rota | Finalidade | Fonte / Persistência |
 | :--- | :--- | :--- |

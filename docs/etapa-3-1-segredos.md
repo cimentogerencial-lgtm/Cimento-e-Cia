@@ -20,7 +20,7 @@ O mapa marca `3.1` como concluída e mantém `3.2` e `3.3` pendentes. A única a
 | Área                    | Entrega                                                                                                                                                                                                                                                                                                       |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Scripts administrativos | `scripts/lib/environment.cjs` lê o `.env` da raiz com o parser nativo do Node.js. Variáveis já definidas no processo têm prioridade. A leitura ocorre na execução dos CLIs de importação/migração, sem alterar seus cálculos ou transações.                                                                   |
-| Configuração pública    | `npm run config:public` gera `supabase-config.js` com uma lista fixa de três campos: `enabled`, `url`, `publishableKey`. O gerador aceita chave publishable ou anon legada e rejeita credenciais administrativas, placeholders e URLs contendo credenciais. Um erro de validação preserva o arquivo anterior. |
+| Configuração pública | O Express gera `/supabase-config.js` em memória com `enabled`, `url` e `publishableKey`. A validação rejeita chaves administrativas e URLs com credenciais. |
 | Navegador               | O cliente bloqueia chaves `sb_secret_...` e JWTs administrativos antes de enviar requisições. Sessões e regras de negócio permanecem com o mesmo contrato.                                                                                                                                                    |
 | Mensagens de erro       | Senhas, tokens, chaves administrativas e URLs de banco são ocultados nos erros dos CLIs. A Edge Function também oculta os valores de sua credencial, do token da requisição e da senha enviada pelo usuário.                                                                                                  |
 | Auditoria repetível     | `npm run check:secrets` examina arquivos versionados e arquivos novos não ignorados. O relatório informa somente tipo, arquivo e linha. `--historico` inclui blobs do histórico e retorna falha quando encontra ocorrências.                                                                                  |
@@ -38,14 +38,14 @@ if (-not (Test-Path -LiteralPath .env)) {
 }
 ```
 
-Preencha o arquivo localmente. Para publicar a configuração do navegador, informe `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` e execute:
+Configure `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` e reinicie o servidor após cada alteração.
 
 ```powershell
-npm run config:public
 npm run check:secrets
+npm start
 ```
 
-Os CLIs de importação e migração carregam o `.env` da raiz automaticamente. Credenciais definidas pelo ambiente do servidor/deploy continuam tendo prioridade. O servidor estático não carrega nem publica esse arquivo.
+Os CLIs de importação e migração carregam o `.env` da raiz automaticamente. Credenciais definidas pelo ambiente do servidor/deploy continuam tendo prioridade. O servidor Express lê a configuração ao iniciar e restringe a publicação estática à pasta `frontend/`.
 
 No Supabase hospedado, a função utiliza as variáveis disponibilizadas ao runtime para URL e credencial de serviço. `ALLOWED_ORIGIN` pode ser configurada no ambiente da função conforme o domínio da aplicação. A configuração do runtime segue o [guia de variáveis das Edge Functions](https://supabase.com/docs/guides/functions/secrets).
 

@@ -38,7 +38,7 @@ where valor_pago_original is not null;
 
 ## Login, telas e salvamentos
 
-Aplique as migrations, publique a função com `supabase functions deploy cimento-api --project-ref <referencia>` e depois atualize o frontend. Confira a origem permitida da interface. A função valida o token no Supabase Auth e envia o JWT do usuário ao PostgreSQL. Um GET sem token deve retornar 401. Teste também com uma conta ativa e outra com acesso restrito antes da liberação.
+Aplique as migrations e publique o servidor Express e a interface juntos conforme o [guia do projeto](../README.md). Os caminhos desta seção são relativos a `/api`. Se ainda houver clientes que usem o endereço da Edge Function, valide e publique também o adaptador `cimento-api` no projeto correspondente. O roteador compartilhado valida o token no Supabase Auth e envia o JWT do usuário ao PostgreSQL. Um GET sem token deve retornar 401. Teste também com uma conta ativa e outra com acesso restrito antes da liberação.
 
 - `GET /v1/modulo` sem chaves devolve sessão, permissões e revisão. A primeira tela autorizada faz sua própria consulta. O painel recebe os dados do dia e os saldos consolidados.
 - A listagem de clientes usa, por exemplo, `GET /v1/modulo?key=customers&limit=50&offset=0`. Pedidos e financeiro usam `orderPage` e `financePage`, com filtros em `search`. As listagens exibem 50 registros por vez.

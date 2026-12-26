@@ -1,35 +1,63 @@
 # Cimento & Cia
 
-Aplicação estática de gestão, com autenticação e persistência no Supabase.
+A aplicação usa Node.js 24 e Express 5 para servir a interface e a API no mesmo endereço. O Supabase continua responsável por autenticação, permissões e persistência relacional.
 
-## Abrir o sistema
+## Executar localmente
 
-No Windows, execute `Abrir Cimento e Cia.cmd`. Também é possível iniciar o servidor com `node scripts/servidor-local.cjs` e acessar `http://127.0.0.1:8780/`.
-
-O frontend não exige instalação de pacotes npm. A configuração pública está em `supabase-config.js`; a estrutura do banco e as migrações estão documentadas em [supabase/README.md](supabase/README.md).
-
-## Verificar alterações
-
-Com Node.js 24:
+Na raiz do repositório, instale as dependências depois de clonar ou atualizar o arquivo de versões.
 
 ```powershell
 npm ci
-npm test
-npm run check:structure
+npm start
 ```
 
-- `npm run test:unit`: regras de negócio, arquitetura, sincronização e interface com rede simulada.
-- `npm run test:postgres`: concorrência, paridade e preservação dos dados legados em PostgreSQL local descartável, com dados fictícios e todas as migrações. Não usa o banco remoto.
-- `npm run benchmark`: medição do cálculo de saldos com volume fictício semelhante ao migrado.
-- `npm run check:secrets`: auditoria de credenciais no código, com relatório sem os valores encontrados. Use `-- --historico` para incluir versões antigas.
-- `npm run config:public`: gera a configuração pública do Supabase usando somente as variáveis permitidas do ambiente/`.env`.
+Abra [http://127.0.0.1:8780/](http://127.0.0.1:8780/). No Windows, o atalho `Abrir Cimento e Cia.cmd` também inicia o servidor após a instalação. Em desenvolvimento, sem variáveis configuradas, `backend/local.json` contém somente os identificadores públicos do projeto de testes. **Gravações nessa tela alteram o Supabase de testes.**
 
-Os testes e o importador administrativo usam as dependências npm. O banco temporário é encerrado e removido ao terminar.
+Para usar outro projeto, configure em conjunto `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` no ambiente ou em `.env`. Valores do ambiente têm prioridade. Em produção, essas duas variáveis são obrigatórias. O servidor dispensa senha do PostgreSQL e chave administrativa.
 
-O [diagnóstico da etapa 1](docs/etapa-1-diagnostico.md) descreve a arquitetura, os ajustes, a validação e os limites atuais. O [inventário de módulos](docs/estrutura-modulos.json) é regenerado por `npm run check:structure`, que rejeita dependências circulares.
+## Organização
 
-O [guia de carga do Supabase](supabase/README.md) descreve a preparação do ZIP, as migrations e as verificações da base oficial. A aplicação usa a [API relacional](docs/etapa-4-1-api-padronizada.md) e o [controle de acesso](docs/etapa-3-3-auth-rbac.md).
+| Pasta | Responsabilidade |
+| --- | --- |
+| `frontend/` | Arquivos da interface, telas por domínio e utilitários compartilhados |
+| `backend/` | Inicialização do Node, validação do ambiente, cabeçalhos e montagem do Express |
+| `supabase/functions/cimento-api/` | Roteador Express, operações e acesso às RPCs, compartilhados com o adaptador para Edge Functions |
+| `supabase/functions/_shared/` | Contratos HTTP, validações e tratamento de dados sensíveis |
+| `supabase/functions/manage-users/` | Administração de usuários isolada do servidor de negócio |
+| `supabase/migrations/` | Modelo, integridade, RLS e operações transacionais do PostgreSQL |
+| `scripts/` | Importação administrativa, auditoria e diagnóstico |
+| `tests/` | Contrato HTTP, regras, interface e integração com PostgreSQL descartável |
+| `docs/` | Decisões técnicas e relatórios |
+| `.github/workflows/` | Automação de validação e publicação de imagem |
 
-A [etapa 3.1](docs/etapa-3-1-segredos.md) documenta a separação de segredos, a leitura de `.env`, a geração pública e a conferência que descartou a reutilização das senhas históricas nos acessos atuais do projeto.
+## Fluxo das requisições
 
-A [etapa 3.2](docs/etapa-3-2-rls.md) documenta as políticas por operação, a matriz de acesso preservada, o executor das RPCs sujeito a RLS e o procedimento de implantação. Os testes de RLS fazem parte de `npm test` e `npm run test:postgres`.
+O navegador autentica no Supabase Auth. As consultas e gravações de negócio usam `/api/v1` na mesma origem da página. O Express valida o token no Auth e encaminha o JWT do usuário às RPCs autorizadas. A criação de contas continua na função `manage-users`. As políticas do banco continuam necessárias mesmo com a API.
+
+- `GET /healthz` verifica apenas se o processo está respondendo.
+- `GET /api/v1/health` exige uma sessão válida e consulta o banco.
+- `GET /api/v1/modulo` lê a sessão ou uma página de dados.
+- `POST /api/v1/workspace/mutations` grava alterações com revisão e idempotência.
+
+Consulte o [contrato da API](docs/etapa-4-1-api-padronizada.md), o [modelo relacional](docs/etapa-2-modelo-relacional.md), as [políticas de acesso](docs/etapa-3-2-rls.md) e o [guia de importação](supabase/README.md).
+
+## Validação
+
+```powershell
+npm run check:secrets
+npm run check:structure
+npm run test:unit
+npm run test:postgres
+```
+
+O diagnóstico atualiza [estrutura-modulos.json](docs/estrutura-modulos.json). Inclua a atualização no commit. Os testes abrem servidores HTTP locais em portas temporárias e usam dados fictícios. Para medir o cálculo de saldos, execute `npm run benchmark`.
+
+## GitHub Actions e hospedagem
+
+O [workflow](.github/workflows/cimento.yml) valida pull requests e pushes em `dev` e `main`. Fora dos pull requests, também constrói a imagem e testa a página, o bloqueio de arquivos internos e a autenticação sem credenciais reais.
+
+1. Disponibilize o workflow na branch padrão do repositório para habilitar a execução manual. Em **Actions → Cimento e Cia → Run workflow**, selecione `dev` ou `main` e marque `publicar` para enviar a imagem ao GitHub Container Registry. O job precisa de permissão de escrita em Packages.
+2. Use a imagem indicada no resumo do job, identificada pelo SHA do commit. Verifique a visibilidade do pacote. Em um servidor com acesso ao registro, configure as variáveis públicas do projeto e HTTPS. A imagem usa `NODE_ENV=production` e escuta em `PORT` (8780 por padrão). Para um serviço Node sem Docker, use `npm ci --omit=dev` e `npm start` com o mesmo ambiente.
+3. Configure `ALLOWED_ORIGIN` da função `manage-users` para a origem da interface. Teste o login, a navegação com perfil restrito e uma gravação em homologação. Para reverter a aplicação, restaure a imagem do commit aprovado anterior.
+
+A publicação da imagem não altera DNS, serviços em execução, funções hospedadas nem migrations. O vínculo com uma hospedagem depende da escolha do provedor. Nunca inclua credenciais administrativas, backup ou arquivo `.env` na imagem.
