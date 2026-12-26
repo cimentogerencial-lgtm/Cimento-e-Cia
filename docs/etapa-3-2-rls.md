@@ -12,21 +12,25 @@ O proxy privado `cimento_app.rls_uid()` retorna somente o UUID da identidade atu
 
 Essa separação segue o [modelo de RLS e funções privilegiadas do Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security). O cadastro de novos membros continua restrito à rotina de servidor `service_role`, após a validação da Edge Function.
 
-## Matriz preservada do legado
+## Permissões de leitura e escrita
 
 Um membro admitido tem vínculo ativo e é administrador ou possui pelo menos uma permissão com valor JSON booleano `true`. O nome textual do perfil, isoladamente, não concede privilégios.
 
-| Área                                                                                        | Leitura                                       | Escrita pelas RPCs                                                                       |
-| ------------------------------------------------------------------------------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Clientes e exclusões de clientes                                                            | Membro admitido                               | `clientes` ou `pedidos`                                                                  |
-| Produtos/estoque, pedidos, entradas, movimentos, notas, recebíveis e exclusões relacionadas | Membro admitido                               | Uma das permissões: `pedidos`, `estoque`, `notas`, `logistica`, `financeiro`, `produtos` |
-| Fretes e tipos de frete                                                                     | Membro admitido                               | `fretes`                                                                                 |
-| Vendedores, motoristas, cidades/carteiras e condições de pagamento      | Membro admitido                               | `configuracoes`                                                                          |
-| Contas financeiras | Membro admitido | `financeiro` ou `configuracoes` |
-| Perfis                                                                                      | Próprio perfil; administrador lista os ativos | Administrador por RPC com revisão                                                        |
-| Perfis importados e log de migração                                                            | Administração técnica                         | Administração técnica                                                                    |
+A migration [20261226115759](../supabase/migrations/20261226115759_restringir_leituras_por_modulo.sql) define a matriz de leitura em `cimento_app.pode_consultar`. A autorização é por domínio. Um vendedor com acesso a pedidos pode consultar clientes e estoque para montar uma venda. Um perfil exclusivo do painel recebe o resumo do dia e não tem acesso às contas financeiras. O sistema ainda não segmenta linhas por vendedor ou cidade.
 
-Administradores ativos passam pelos grupos de escrita. A leitura operacional global é necessária ao funcionamento cruzado das telas atuais. Não foi criado filtro por vendedor/cidade nos dados legados.
+As RPCs checam cada chave e relatório solicitado. A leitura de compatibilidade filtra os domínios da resposta. O Express também valida a permissão da tela em `backend/api/queries.mjs`. Ao acrescentar uma dependência, revise as duas camadas e teste os perfis permitidos e negados.
+
+| Área | Permissões de escrita pelas RPCs |
+| --- | --- |
+| Clientes e exclusões de clientes | `clientes` ou `pedidos` |
+| Produtos, estoque, pedidos, entradas, movimentos, notas e recebíveis | Uma entre `pedidos`, `estoque`, `notas`, `logistica`, `financeiro` e `produtos` |
+| Fretes e tipos de frete | `fretes` |
+| Vendedores, motoristas, cidades, carteiras e condições de pagamento | `configuracoes` |
+| Contas financeiras | `financeiro` ou `configuracoes` |
+| Perfis | Administrador com revisão |
+| Perfis importados e log de migração | Administração técnica |
+
+Os administradores ativos têm acesso aos grupos de escrita. Os grupos operacionais ainda abrangem múltiplas áreas para permitir gravações transacionais cruzadas.
 
 Na policy interna de `members`, o administrador também pode localizar um alvo inativo explicitamente informado à RPC, como já era possível. A resposta de `cimento_load` continua listando somente os ativos. Usuários comuns não podem alterar o próprio perfil ou se promover.
 

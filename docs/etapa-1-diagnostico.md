@@ -1,5 +1,7 @@
 # Etapa 1 — diagnóstico, refatoração e concorrência
 
+> Registro histórico. Consulte o [fluxo atual do Express](etapa-4-1-api-padronizada.md) para implantação e manutenção.
+
 ## Complemento da auditoria de 08/12/2026
 
 Consultas CNPJ são invalidadas imediatamente ao selecionar outro cliente, editar a busca/documento, reiniciar o formulário ou abrir uma edição. O cancelamento usa o token sequencial e `AbortController`, liberando o botão sem permitir que uma resposta atrasada altere o cadastro ou o pedido. Os testes de interface cobrem esses casos com respostas fora de ordem, inclusive quando o transporte ignora o aborto. As medições e os resultados de 01/12 abaixo registram a entrega original; a validação atual está no [mapa de etapas](../.agents/skills/eap-orchestrator/references/escopo-base-eap.md).

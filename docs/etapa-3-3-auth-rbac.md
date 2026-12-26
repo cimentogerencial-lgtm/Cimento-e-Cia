@@ -1,51 +1,25 @@
-# Etapa 3.3 — Revisão de Autenticação, Sessão e Perfis de Acesso (RBAC)
+# Autenticação, sessão e perfis
 
-Implementação de 15/12/2026 na branch `dev`, sobre a base `3f86932`.
+## Ciclo da sessão
 
-## Escopo e objetivos
+O formulário envia e-mail e senha ao Express na mesma origem. O servidor consulta o Supabase Auth e mantém os tokens de acesso e renovação em memória. A resposta para a interface contém o identificador do usuário e uma marca pública da sessão. O cookie contém uma chave aleatória, tem `HttpOnly` e `SameSite=Strict` e, em produção, usa `Secure` e o prefixo `__Host-`. Publique atrás de HTTPS.
 
-Revisar o fluxo de autenticação, expiração/revogação de sessão e autorização por perfil de usuário, preservando integralmente os perfis e regras de negócio vigentes da `main` e mantendo intactos o isolamento RLS e o ownership de `cimento_api` estabelecidos na Etapa `3.2`.
+- O login aceita até dez tentativas por e-mail e sessenta por IP em um minuto. Em ambientes com proxy, verifique o endereço observado pelo Node antes de liberar o serviço.
+- A sessão dura até oito horas e expira após uma hora sem requisições autenticadas. A verificação automática de revisão também conta como atividade.
+- Requisições simultâneas da mesma sessão compartilham a renovação do token. A API valida a identidade no Auth e envia o token do usuário às funções do banco.
+- O logout remove a sessão local antes de solicitar a revogação remota. Se o Auth estiver indisponível, a resposta informa `revoked: false`.
+- O processo mantém até 2.000 sessões. Reiniciar o serviço exige novo login. Múltiplas réplicas precisam compartilhar o armazenamento de sessões e dos contadores de tentativas.
 
-## Alterações implementadas
+## Navegador
 
-### 1. Banco de dados e RBAC SQL (`supabase/migrations/20261222004722_acesso_relacional.sql`)
-- **Paridade na identificação de administradores (`cimento_app.is_admin_role`):** normalização com `NFD` + remoção de acentos + `lower` + `btrim`, alinhando o PostgreSQL exatamente ao `isAdministratorRole` de `shared/users.js` (`Gestão`, `Gerência`, `Administrador`, `Admin`, inclusive com espaços ou acentuação).
-- **Sanitização estrita de permissões (`cimento_app.sanitize_permissions`):** aplicada tanto em `cimento_save_profiles` quanto em `cimento_register_member`, rejeitando payloads não-objeto e mantendo exclusivamente os módulos autorizados com valores JSON estritamente booleanos.
-- **Proteção do ciclo de vida de administradores em `cimento_save_profiles`:** suporte opcional e retrocompatível ao campo booleano `active`, com bloqueio explícito de autodesativação, autorebaixamento e remoção/desativação do último administrador ativo. `cimento_load` continua listando somente membros ativos.
-- **Resolução das duas divergências registradas na Etapa `3.2` (`docs/etapa-3-2-rls.md`):**
-  - `financialAccounts` / `contas_financeiras`: incluído o grupo `financeiro_contas` (`financeiro` ou `configuracoes`, além de administradores) em `cimento_save`, `cimento_app.rls_allowed` e nas políticas de escrita de `cimento_core.contas_financeiras`. Isso corrige o bloqueio que impedia um perfil com `financeiro: true` (sem `configuracoes`) de salvar baixas ou cancelamentos de recebíveis que atualizam `financialAccounts.balance`.
-  - `stockLockDate`: mantido **exclusivo de `configuracoes`**, pois o controle `#stock-lock-date` existe exclusivamente em `configuracoes/configuracoes.html` (não na tela de Estoque), preservando o princípio do menor privilégio.
-- **Integridade de privilégios:** todas as migrations anteriores permanecem intactas; `cimento_load`, `cimento_save`, `cimento_save_profiles` e `cimento_is_administrator` preservam o owner `cimento_api` (`NOBYPASSRLS`); `is_admin_role` e `sanitize_permissions` permanecem privados sem `EXECUTE` para `PUBLIC`, `anon`, `authenticated` ou `service_role`.
+O cliente em `frontend/shared/http.js` envia `X-Cimento` no fluxo de autenticação e `X-Session-Tag` nas requisições autenticadas. O servidor compara a marca com a sessão do cookie e rejeita requisições de outras origens sinalizadas pelo navegador.
 
-### 2. Ciclo de vida de autenticação e sessão no cliente (`shared/supabase-client.js`, `shared/sync.js`, `login/login.js`)
-- **Recuperação de `401` mid-session:** `rpc()` e `createAccount()` agora passam por `authenticatedRequest()`, que tenta uma única renovação de token (`refreshAccessToken({ force: true })`) caso o JWT seja rejeitado antes do `expires_at` local e encerra a sessão de forma segura se a renovação ou a retentativa falhar.
-- **Validação estrutural e limpeza em `restoreSession()` / `signOut()`:** sessões corrompidas ou com `refresh_token` revogado (`400`/`401`/`403`) são descartadas com segurança; `signOut()` garante a remoção da sessão local em `finally` mesmo quando a revogação remota falha.
-- **Sincronização entre abas (`storage` event):** logout realizado em uma aba encerra imediatamente a sessão nas demais abas abertas; renovações válidas mantêm o token em memória atualizado.
-- **Tratamento de revogação de acesso no polling (`42501`):** se um membro for desativado ou tiver todas as permissões removidas durante o uso, `refreshSync()` interrompe o polling e dispara `cimento-access-revoked`, retornando o usuário à tela de login com a mensagem do servidor.
+A marca pública em `localStorage` sincroniza a troca de conta e a saída entre abas. A restauração remove o antigo registro de autenticação local. Rascunhos novos usam `sessionStorage`. O código de recuperação continua reconhecendo rascunhos antigos.
 
-### 3. Edge Function e RBAC na interface (`supabase/functions/manage-users/index.ts`, `configuracoes/configuracoes.js`, `configuracoes/configuracoes.html`, `shared/navigation.js`)
-- **`manage-users/index.ts`:** rejeição imediata com `401` quando `Authorization: Bearer ...` está ausente/malformado (sem chamadas externas), tratamento seguro de JSON malformado (`400`), validação de formato de e-mail e endurecimento da senha inicial para **8 a 128 caracteres** (sincronizado com `minlength="8"` em `configuracoes/configuracoes.html`).
-- **Consistência de RBAC na tela de Configurações:** usuários com `configuracoes: true` que não são administradores agora têm as abas exclusivas `Acessos` e `Permissões` ocultadas e são direcionados automaticamente à primeira aba operacional (`Vendedores`), além de bloqueio preventivo nos handlers antes de chamar a rede.
-- **Navegação sem permissões:** `applyUserPermissions()` limpa `.view.active` caso nenhuma aba esteja liberada ao usuário.
+## Perfis
 
-## Matriz de RBAC atualizada
+A interface consulta o vínculo do usuário e as permissões ao iniciar. Um perfil inativo perde acesso aos dados. As [políticas do banco](etapa-3-2-rls.md) autorizam as leituras por domínio e as gravações por grupo. O cadastro de usuários passa por `POST /api/v1/usuarios` e pela função `manage-users`, que confere o administrador antes de usar a chave privilegiada. A edição de perfis exige uma revisão válida.
 
-| Área / Chave | Leitura | Escrita pelas RPCs / RLS |
-| :--- | :--- | :--- |
-| `customers`, `deletedCustomerKeys` | Membro admitido | `clientes` ou `pedidos` |
-| `orders`, `receivables`, `stock`, `stockEntries`, `movements`, `notes` e exclusões relacionadas | Membro admitido | `pedidos`, `estoque`, `notas`, `logistica`, `financeiro` ou `produtos` |
-| `financialAccounts` / `contas_financeiras` | Membro admitido | `financeiro` ou `configuracoes` *(corrigido na 3.3)* |
-| `freightRates`, `freightTypes` | Membro admitido | `fretes` |
-| `stockLockDate`, `salespeople`, `drivers`, `sellerCities`, `paymentMethods`, `paymentTerms`, `paymentRules` | Membro admitido | `configuracoes` |
-| Perfis (`cimento_app.members`) | Próprio perfil; administrador lista os ativos | Somente administrador via `cimento_save_profiles` (com revisão) e `manage-users` |
+## Conferência
 
-## Implantação
-
-Consulte o [procedimento de carga](../supabase/README.md). Os perfis importados ficam separados dos membros ativos até a revisão dos acessos.
-
-## Validação automatizada
-
-- `npm test`: **105/105 testes aprovados** (13 cenários novos em `tests/auth-rbac.test.cjs` e `tests/auth-rbac-postgres.test.cjs` cobrindo `401` + retry, `restoreSession`, `signOut`, sincronização entre abas, revogação `42501`, `manage-users`, UI RBAC, paridade de `is_admin_role`, sanitização de permissões, ciclo de vida de admins, `financialAccounts` vs `stockLockDate` e integridade de ownership/privilégios).
-- `npm run check:structure`: **57 módulos válidos, 55 conectados, 323 importações, 0 ciclos**.
-- `npm run check:secrets`: **limpo** (zero ocorrências).
-- Próxima etapa desbloqueada: **`4.1` — Camada de API Segura & Transporte Padronizado**.
+Rode `npm run test:unit` para verificar o fluxo HTTP com Auth simulado e `npm run test:postgres` para verificar permissões no PostgreSQL local. Em homologação, teste o login por HTTPS, a troca de conta entre abas e a revogação de acesso durante uma sessão. A proteção contra senhas vazadas é uma configuração separada do Supabase Auth e estava desativada no projeto de testes em 26/12/2026.

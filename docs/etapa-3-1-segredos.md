@@ -1,5 +1,7 @@
 # Etapa 3.1 — Saneamento do frontend e gestão de segredos
 
+> Registro histórico. Consulte o [fluxo atual do Express](etapa-4-1-api-padronizada.md) para implantação e manutenção.
+
 Auditoria de 14/12/2026 sobre a branch `dev`, a partir de `07e1b33`.
 
 ## Situação

@@ -38,13 +38,13 @@ where valor_pago_original is not null;
 
 ## Login, telas e salvamentos
 
-Aplique as migrations e publique o servidor Express e a interface juntos conforme o [guia do projeto](../README.md). Os caminhos desta seção são relativos a `/api`. Se ainda houver clientes que usem o endereço da Edge Function, valide e publique também o adaptador `cimento-api` no projeto correspondente. O roteador compartilhado valida o token no Supabase Auth e envia o JWT do usuário ao PostgreSQL. Um GET sem token deve retornar 401. Teste também com uma conta ativa e outra com acesso restrito antes da liberação.
+Aplique as migrations em ordem antes de atualizar o Express e a interface juntos. A migration `20261226115759_restringir_leituras_por_modulo.sql` restringe as RPCs por domínio, inclusive para clientes que usem o adaptador Edge. Confira o [contrato da API](../docs/etapa-4-1-api-padronizada.md) e as [políticas de acesso](../docs/etapa-3-2-rls.md).
 
-- `GET /v1/modulo` sem chaves devolve sessão, permissões e revisão. A primeira tela autorizada faz sua própria consulta. O painel recebe os dados do dia e os saldos consolidados.
-- A listagem de clientes usa, por exemplo, `GET /v1/modulo?key=customers&limit=50&offset=0`. Pedidos e financeiro usam `orderPage` e `financePage`, com filtros em `search`. As listagens exibem 50 registros por vez.
-- Fluxos com dependências cruzadas ainda podem percorrer todas as páginas de um domínio em lotes de 500, como o cadastro de clientes usado para busca no pedido. O cache usa as versões por domínio. Uma consulta leve a cada 60 segundos verifica a revisão e permite atualizar a tela ativa.
-- `POST /v1/workspace/mutations` recebe a revisão esperada e a chave de idempotência. Clientes, pedidos, entradas e recebíveis aceitam alterações por identificador. Uma operação com várias alterações grava tudo na mesma transação. Outros domínios e algumas exclusões ainda usam coleções. Uma página parcial não deve substituir a coleção inteira.
-- A revisão de escrita ainda é comum à empresa. Em conflito (409), confira o rascunho e os dados atuais antes de reenviar. O GET de workspace continua disponível para compatibilidade.
+1. Verifique se `GET /api/v1/modulo` sem credencial retorna 401. Entre com uma conta restrita e confira se as telas permitidas carregam.
+2. Teste uma conta com acesso apenas ao painel. Uma consulta a contas financeiras deve retornar 403. Repita com acesso financeiro para confirmar o caminho permitido.
+3. Teste a edição de um registro, o reenvio da mesma operação e o conflito entre duas sessões. Uma página parcial nunca deve substituir a coleção completa.
+
+A revisão de escrita é comum à empresa. O navegador consulta a revisão a cada 60 segundos. Em conflito, confira o rascunho e os dados atuais antes de reenviar.
 
 ## Ensaio de 24/12/2026
 

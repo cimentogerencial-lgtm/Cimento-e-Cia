@@ -20,8 +20,9 @@ Para usar outro projeto, configure em conjunto `SUPABASE_URL` e `SUPABASE_PUBLIS
 | Pasta | Responsabilidade |
 | --- | --- |
 | `frontend/` | Arquivos da interface, telas por domínio e utilitários compartilhados |
-| `backend/` | Inicialização do Node, validação do ambiente, cabeçalhos e montagem do Express |
-| `supabase/functions/cimento-api/` | Roteador Express, operações e acesso às RPCs, compartilhados com o adaptador para Edge Functions |
+| `backend/` | Express, configuração, sessão, autenticação e arquivos públicos |
+| `backend/api/` | Rotas, consultas por tela, validação de operações e acesso às RPCs |
+| `supabase/functions/cimento-api/` | Adaptador para clientes antigos com token de acesso |
 | `supabase/functions/_shared/` | Contratos HTTP, validações e tratamento de dados sensíveis |
 | `supabase/functions/manage-users/` | Administração de usuários isolada do servidor de negócio |
 | `supabase/migrations/` | Modelo, integridade, RLS e operações transacionais do PostgreSQL |
@@ -32,25 +33,27 @@ Para usar outro projeto, configure em conjunto `SUPABASE_URL` e `SUPABASE_PUBLIS
 
 ## Fluxo das requisições
 
-O navegador autentica no Supabase Auth. As consultas e gravações de negócio usam `/api/v1` na mesma origem da página. O Express valida o token no Auth e encaminha o JWT do usuário às RPCs autorizadas. A criação de contas continua na função `manage-users`. As políticas do banco continuam necessárias mesmo com a API.
+O navegador envia as credenciais uma vez ao Express. O servidor autentica no Supabase Auth, mantém os tokens em memória e envia ao navegador um cookie de sessão HttpOnly. O Express usa a identidade do usuário para consultar o PostgreSQL. O banco verifica as permissões nas funções e nas políticas de acesso.
 
-- `GET /healthz` verifica apenas se o processo está respondendo.
-- `GET /api/v1/health` exige uma sessão válida e consulta o banco.
-- `GET /api/v1/modulo` lê a sessão ou uma página de dados.
-- `POST /api/v1/workspace/mutations` grava alterações com revisão e idempotência.
+- `GET /healthz` verifica o processo. `GET /api/v1/health` exige autenticação e consulta o banco.
+- `GET /api/v1/modulo` devolve o perfil e a revisão para a interface. A tela ativa pede os próprios dados em `POST /api/v1/<tela>/consulta`.
+- Clientes, pedidos, estoque e financeiro têm rotas de salvamento por registro. Operações que envolvem várias coleções usam `POST /api/v1/workspace/mutations` em uma única transação.
+
+Use HTTPS em produção. As sessões e os limites de tentativas de login ficam em uma instância do Node. Reiniciar o processo exige um novo login. Antes de distribuir tráfego entre réplicas, configure um armazenamento compartilhado para ambos.
 
 Consulte o [contrato da API](docs/etapa-4-1-api-padronizada.md), o [modelo relacional](docs/etapa-2-modelo-relacional.md), as [políticas de acesso](docs/etapa-3-2-rls.md) e o [guia de importação](supabase/README.md).
 
 ## Validação
 
 ```powershell
+npm run check:format
 npm run check:secrets
 npm run check:structure
 npm run test:unit
 npm run test:postgres
 ```
 
-O diagnóstico atualiza [estrutura-modulos.json](docs/estrutura-modulos.json). Inclua a atualização no commit. Os testes abrem servidores HTTP locais em portas temporárias e usam dados fictícios. Para medir o cálculo de saldos, execute `npm run benchmark`.
+Use `npm run format` para aplicar a formatação do projeto. O diagnóstico atualiza [estrutura-modulos.json](docs/estrutura-modulos.json). Inclua a atualização no commit. Os testes abrem servidores HTTP locais em portas temporárias e usam dados fictícios. Para medir o cálculo de saldos, execute `npm run benchmark`.
 
 ## GitHub Actions e hospedagem
 
