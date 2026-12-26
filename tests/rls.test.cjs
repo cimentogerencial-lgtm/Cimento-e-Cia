@@ -552,14 +552,21 @@ test("Etapa 3.2: RLS e privilégios em PostgreSQL isolado", { timeout: 180000 },
   });
 
   await t.test(
-    "leitura relacional permanece global a membros liberados e perfis ficam restritos ao próprio usuário",
+    "leitura relacional respeita as dependências de cada módulo e perfis ficam restritos ao próprio usuário",
     async () => {
       for (const identity of ["pedidos", "clientes", "fretes", "configuracoes", "leitor"]) {
         await actor(identity, async (client) => {
           const loaded = await rpc(client, "cimento_load");
-          assert.equal(loaded.state.customers[0].name, "Cliente RLS");
-          assert.equal(loaded.state.orders[0].id, "PV-RLS");
-          assert.equal(loaded.state.freightRates[0].id, "FR-RLS");
+          if (identity === "leitor") {
+            assert.equal(loaded.state.customers, undefined);
+            assert.equal(loaded.state.orders, undefined);
+            assert.equal(loaded.state.freightRates, undefined);
+          } else {
+            assert.equal(loaded.state.customers[0].name, "Cliente RLS");
+            assert.equal(loaded.state.orders[0].id, "PV-RLS");
+            assert.equal(loaded.state.freightRates[0].id, "FR-RLS");
+          }
+          if (identity !== "configuracoes") assert.equal(loaded.state.financialAccounts, undefined);
           assert.equal(loaded.state.usersConfig.length, 1);
           assert.equal(loaded.state.usersConfig[0].authId, identities[identity]);
         });

@@ -272,12 +272,21 @@ test(
         assert.equal(loaded.status, 200);
         assert.equal(loaded.body.data.schema, "cimento_core");
         assert.equal(loaded.body.data.state.usersConfig.length, 1);
+        assert.equal(loaded.body.data.state.customers, undefined);
+        for (const url of [
+          "/v1/modulo?key=financePage",
+          "/v1/modulo?key=financialAccounts",
+          "/v1/financeiro/recebiveis-resumo",
+          "/v1/relatorios/pedidos",
+        ]) {
+          assert.equal((await api.callApi(url, { token: "tok-leitor" })).status, 403, url);
+        }
         const rev = loaded.body.data.revision;
 
         const readerDenied = await api.callApi("/v1/workspace/mutations", {
           method: "POST",
           token: "tok-leitor",
-          body: { expectedRevision: rev, changes: { customers: loaded.body.data.state.customers } },
+          body: { expectedRevision: rev, changes: { customers: [] } },
         });
         assert.equal(readerDenied.status, 403);
 

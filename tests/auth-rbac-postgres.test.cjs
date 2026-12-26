@@ -331,11 +331,9 @@ test(
 
         await runAs(ids.estoque, async (client) => {
           const loaded = await rpc(client, "cimento_load");
+          assert.equal(loaded.state.financialAccounts, undefined);
           await assert.rejects(
-            rpc(client, "cimento_save", [
-              loaded.revision,
-              { financialAccounts: loaded.state.financialAccounts },
-            ]),
+            rpc(client, "cimento_save", [loaded.revision, { financialAccounts: [] }]),
             { code: "42501" },
           );
         });
