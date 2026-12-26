@@ -621,3 +621,48 @@ test("Etapa 4.1: api-client + supabase-client renovam JWT após 401, enviam Idem
   assert.match(toastEl.textContent, /Outra sessão alterou os dados/);
   sync.stopSync();
 });
+
+test("Express separa indisponibilidade do Auth de expiração e omite a autorização CORS para origens externas por padrão", async (t) => {
+  const calls = [];
+  const handler = await startApi(t, {
+    SUPABASE_URL: "https://db.example.test",
+    SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+    SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+  }, async (url, options) => {
+    calls.push(url);
+    assert.equal(options.headers.apikey, syntheticPublic);
+    return Response.json({message:"offline"}, {status:503});
+  });
+  const res = await handler(new Request("https://api.example.test/v1/modulo", {
+    headers: { Authorization: "Bearer test-user", Origin: "https://other.example.test" },
+  }));
+  assert.equal(res.status, 503);
+  assert.equal((await res.json()).error.code, "AUTH_UNAVAILABLE");
+  assert.equal(res.headers.has("access-control-allow-origin"), false);
+  assert.equal(res.headers.has("x-powered-by"), false);
+  assert.deepEqual(calls, ["https://db.example.test/auth/v1/user"]);
+});
+
+test("Express rejeita chave de serviço como única credencial e não chama o banco", async (t) => {
+  let calls = 0;
+  const handler = await startApi(t, {
+    SUPABASE_URL: "https://db.example.test",
+    SUPABASE_SERVICE_ROLE_KEY: syntheticSecret,
+  }, () => { calls++; });
+  const res = await handler(new Request("https://api.example.test/v1/modulo", {
+    headers: { Authorization: "Bearer test-user" },
+  }));
+  assert.equal(res.status, 500);
+  assert.equal((await res.json()).error.code,"SERVER_MISCONFIGURED");
+  assert.equal(calls,0);
+});
+
+test("produção exige configuração explícita e não herda o projeto de testes", () => {
+  const { readConfig } = require("../backend/config.mjs");
+  assert.throws(() => readConfig({ NODE_ENV: "production" }), /SUPABASE_URL/);
+  const env = { NODE_ENV: "production", SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic, PORT:"8080", SUPABASE_SERVICE_ROLE_KEY: syntheticSecret };
+  const { host, port, config } = readConfig(env);
+  assert.deepEqual([host,port], ["0.0.0.0",8080]);
+  assert.deepEqual(Object.keys(config).sort(), ["SUPABASE_PUBLISHABLE_KEY","SUPABASE_URL"]);
+  assert.throws(() => readConfig({...env, PORT:"65536"}), /PORT/);
+});
