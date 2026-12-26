@@ -1,0 +1,71 @@
+name: Cimento e Cia
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar imagem no GitHub Container Registry
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  testar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+      - run: npm run check:secrets
+      - run: npm run check:structure && git diff --exit-code -- docs/estrutura-modulos.json
+      - run: npm run test:unit
+      - run: npm run test:postgres
+
+  imagem:
+    needs: testar
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      packages: write
+    if: github.event_name != 'pull_request'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Construir imagem do commit
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+          docker build --pull --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$image" .
+      - name: Verificar servidor sem acessar o banco remoto
+        run: |
+          docker run -d --name cimento -p 127.0.0.1:8780:8780 \
+            -e SUPABASE_URL=https://example.invalid \
+            -e SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_local "$IMAGE"
+          trap 'docker rm -f cimento' EXIT
+          url=http://127.0.0.1:8780
+          curl -fsS --retry 8 --retry-connrefused "$url/healthz"
+          curl -fsS "$url/" -o /dev/null
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/api/v1/modulo")" = 401
+          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/backend/server.mjs")" = 404
+      - name: Publicar a imagem validada
+        if: github.event_name == 'workflow_dispatch' && inputs.publicar && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"
+          printf 'Imagem publicada em `%s`\n' "$IMAGE" >> "$GITHUB_STEP_SUMMARY"
