@@ -108,6 +108,8 @@ export function createApiRouter(express, env, fetcher = fetch) {
       if ([400, 401, 403].includes(error.status)) return expired();
       return fail(res, 503, "AUTH_UNAVAILABLE", "Autenticação temporariamente indisponível.");
     }
+    // O usuário pode sair enquanto o Auth valida o token.
+    if (session && !res.locals.isActive()) return expired();
     res.locals.secrets = [config.publishableKey, bearer.header, bearer.token];
     res.locals.rpc = gateway.rpc;
     next();
@@ -116,8 +118,7 @@ export function createApiRouter(express, env, fetcher = fetch) {
   function json(req, res, next) {
     if (!req.is("application/json"))
       return fail(res, 400, "INVALID_CONTENT_TYPE", "Envie um corpo application/json.");
-    const parser =
-      req.path.endsWith("/consulta") || req.path.endsWith("/ultimo-preco") ? smallBody : parse;
+    const parser = /\/(consulta|ultimo-preco)\/?$/.test(req.path) ? smallBody : parse;
     parser(req, res, next);
   }
 
@@ -138,6 +139,8 @@ export function createApiRouter(express, env, fetcher = fetch) {
             (operation === load || (operation === modulePage && req.originalUrl.includes("?")))
           )
             return fail(res, 403, "FORBIDDEN", "Use a consulta da tela.");
+          if (res.locals.session && !res.locals.isActive())
+            return fail(res, 401, "SESSION_EXPIRED", "Entre novamente para continuar.");
           const data = await operation({
             params: new URL(req.originalUrl, "http://localhost").searchParams,
             body: req.body,

@@ -22,8 +22,11 @@ export async function checkApiHealth() {
 }
 
 // Perfis e revisão apenas. Dados de negócio são lidos sob demanda.
-export async function loadWorkspace() {
-  return apiRequest("/v1/modulo", { method: "GET" });
+export async function loadWorkspace({ background = false } = {}) {
+  return apiRequest("/v1/modulo", {
+    method: "GET",
+    headers: background ? { "X-Cimento-Poll": "1" } : {},
+  });
 }
 
 export async function saveWorkspaceMutations({ expectedRevision, changes, idempotencyKey } = {}) {

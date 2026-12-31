@@ -6,11 +6,12 @@ export function lastPrice(document, product) {
 
 export function createModuleReader() {
   let catalog;
-  async function read(view, options = {}, current = () => true) {
+  async function read(view, options = {}, current = () => true, background = false) {
     const orders = view === "pedidos" && !options.complete;
     const snapshot = orders ? catalog : null;
     const result = await apiRequest("/v1/" + view + "/consulta", {
       method: "POST",
+      headers: background ? { "X-Cimento-Poll": "1" } : {},
       body: {
         offset: options.offset,
         day: options.day,

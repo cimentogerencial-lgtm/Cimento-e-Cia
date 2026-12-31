@@ -69,7 +69,10 @@ async function loginHarness(t, { failRefresh = false, failLogout = false } = {})
         });
       if (url.includes("grant_type=refresh_token")) {
         renewals++;
-        assert.equal(JSON.parse(options.body).refresh_token, "refresh-private");
+        assert.equal(
+          JSON.parse(options.body).refresh_token,
+          renewals === 1 ? "refresh-private" : "refresh-next",
+        );
         if (failRefresh) return Response.json({}, { status: 400 });
         return Response.json({
           user: { id: "u-1" },
@@ -431,4 +434,19 @@ test("UI oculta abas de acessos/permissões para não-administrador com permiss�
   });
   assert.equal(view.classList.contains("active"), false);
   assert.equal(networkCalls, 0);
+});
+
+test("consultas automáticas não prorrogam o tempo de inatividade e a sessão tem limite absoluto", async (t) => {
+  const start = Date.now();
+  const now = t.mock.method(Date, "now", () => start);
+  const h = await loginHarness(t);
+  now.mock.mockImplementation(() => start + 59 * 60000);
+  assert.equal((await h.request("health", { "X-Cimento-Poll": "1" })).status, 200);
+  now.mock.mockImplementation(() => start + 60 * 60000);
+  assert.equal((await h.request()).status, 401);
+  const active = await loginHarness(t);
+  for (let minute = 30; minute <= 480; minute += 30) {
+    now.mock.mockImplementation(() => start + (60 + minute) * 60000);
+    assert.equal((await active.request()).status, minute === 480 ? 401 : 200);
+  }
 });

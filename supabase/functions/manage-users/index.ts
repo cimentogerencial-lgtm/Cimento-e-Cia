@@ -1,15 +1,20 @@
 import { readServerSupabaseConfig, redactSecrets } from "../_shared/security.mjs";
 
-const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN") || "*";
+const allowedOrigin = Deno.env.get("ALLOWED_ORIGIN");
 const headers = {
-  "Access-Control-Allow-Origin": allowedOrigin,
+  "Cache-Control": "no-store",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
-  ...(allowedOrigin !== "*" ? { Vary: "Origin" } : {}),
+  ...(allowedOrigin && allowedOrigin !== "*"
+    ? { "Access-Control-Allow-Origin": allowedOrigin, Vary: "Origin" }
+    : {}),
 };
 
 Deno.serve(async (request: Request) => {
+  const origin = request.headers.get("origin");
+  if (origin && (origin !== allowedOrigin || origin === "null"))
+    return new Response(null, { status: 403, headers });
   if (request.method === "OPTIONS") return new Response(null, { headers });
   if (request.method !== "POST") return new Response(null, { status: 405, headers });
   const authorization = request.headers.get("Authorization") || "";
@@ -32,6 +37,7 @@ Deno.serve(async (request: Request) => {
   let passwordToRedact = "";
   async function call(path: string, token: string, body?: unknown) {
     const response = await fetch(url + path, {
+      redirect: "error",
       method: body === undefined ? "GET" : "POST",
       headers: {
         apikey: key,
@@ -71,6 +77,9 @@ Deno.serve(async (request: Request) => {
     const cleanRole = typeof role === "string" ? role.trim() : "";
     if (
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) ||
+      cleanEmail.length > 320 ||
+      cleanName.length > 180 ||
+      cleanRole.length > 80 ||
       !cleanName ||
       typeof password !== "string" ||
       !password.trim() ||
@@ -104,6 +113,7 @@ Deno.serve(async (request: Request) => {
       // Compensa a criação do Auth quando o vínculo do banco falha.
       const rollback = await fetch(url + "/auth/v1/admin/users/" + userId, {
         method: "DELETE",
+        redirect: "error",
         headers: { apikey: key, Authorization: "Bearer " + key },
       });
       if (!rollback.ok) console.error("Cadastro de Auth requer revisão administrativa.", userId);

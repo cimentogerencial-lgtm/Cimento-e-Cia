@@ -146,6 +146,7 @@ export function sessionRouter(env, upstream) {
         return problem(res, 401, "invalid_credentials", "E-mail ou senha incorretos.");
       throw error;
     }
+    if (sessions.size >= maxSessions) return problem(res, 503, "BUSY", "Servidor ocupado.");
     const old = current(req);
     if (old) sessions.delete(old.key);
     const entry = {
@@ -197,7 +198,10 @@ export function sessionRouter(env, upstream) {
       sessions.delete(entry.key);
       return expired(res);
     }
-    entry.active = Date.now();
+    if (current(req) !== entry) return expired(res);
+    // Consultas automáticas não representam atividade do operador.
+    if (req.get("X-Cimento-Poll") !== "1") entry.active = Date.now();
+    res.locals.isActive = () => current(req) === entry;
     res.locals.session = entry;
     res.locals.renew = async (previous) => {
       if (entry.access === previous) await renew(entry);

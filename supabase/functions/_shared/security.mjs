@@ -74,7 +74,11 @@ export function readServerSupabaseConfig(get) {
   try {
     const parsed = new URL(url);
     if (
-      !["http:", "https:"].includes(parsed.protocol) ||
+      (parsed.protocol !== "https:" &&
+        !(
+          parsed.protocol === "http:" &&
+          ["localhost", "127.0.0.1", "[::1]", "kong", "supabase_kong"].includes(parsed.hostname)
+        )) ||
       parsed.username ||
       parsed.password ||
       parsed.search ||

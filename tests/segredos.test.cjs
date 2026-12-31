@@ -302,3 +302,22 @@ test("Edge Function preserva autorização e cadastro sem divulgar credenciais n
   assert.equal(requests.length - before, 2);
   assert.ok(requests.slice(before).every((entry) => !entry.route.includes("/admin/")));
 });
+
+test("administração recusa origem externa e transporte remoto sem HTTPS", async () => {
+  const handler = await edgeFunction({}, () => assert.fail("origem externa não pode acessar o Auth"));
+  const result = await handler(
+    new Request("https://function.example.test", {
+      method: "POST",
+      headers: { Origin: "https://outside.example.test" },
+    }),
+  );
+  assert.equal(result.status, 403);
+  assert.equal(result.headers.has("access-control-allow-origin"), false);
+  assert.throws(
+    () =>
+      security.readServerSupabaseConfig((key) =>
+        key === "SUPABASE_URL" ? "http://example.test" : fakeSecret,
+      ),
+    /Configuração/,
+  );
+});

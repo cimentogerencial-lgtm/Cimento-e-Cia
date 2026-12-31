@@ -15,7 +15,7 @@ export let customerPage = null;
 export let financePage = null;
 export let orderPage = null;
 
-export async function loadView(view, options = {}) {
+export async function loadView(view, options = {}, background = false) {
   if (!moduleReader || !cloudReady) return !moduleReader;
   const generation = sessionGeneration;
   const token = ++requestNumber;
@@ -25,7 +25,7 @@ export async function loadView(view, options = {}) {
     if ((pending || saving) && !(await saveStateToCloudNow())) return false;
     if (!current() || profileSaving) return false;
     const startVersion = mutationVersion;
-    const result = await moduleReader.read(view, options, current);
+    const result = await moduleReader.read(view, options, current, background);
     if (!current() || !result || startVersion !== mutationVersion || pending || saving || profileSaving)
       return false;
     dashboardSummary = result.dashboard;
@@ -35,7 +35,7 @@ export async function loadView(view, options = {}) {
       ? { offset: options.offset || 0, more: result.more.includes("customers") }
       : null;
     if (view === "configuracoes" && result.profile?.administrator) {
-      const access = await loadWorkspace();
+      const access = await loadWorkspace({ background });
       if (
         !current() ||
         access.revision !== result.revision ||
@@ -58,13 +58,13 @@ export async function loadView(view, options = {}) {
   }
 }
 
-export async function refreshView(view, options = {}) {
+export async function refreshView(view, options = {}, background = false) {
   if (!moduleReader) {
     renderAll();
     return true;
   }
   if (activeModule?.view !== view) return false;
-  if (!(await loadView(view, options))) return false;
+  if (!(await loadView(view, options, background))) return false;
   renderAll();
   return true;
 }
@@ -219,7 +219,7 @@ async function refreshSync() {
   const requestedRevision = revision;
   refreshing = true;
   try {
-    const result = await loadWorkspace();
+    const result = await loadWorkspace({ background: true });
     if (
       generation !== sessionGeneration ||
       revision !== requestedRevision ||
@@ -233,7 +233,7 @@ async function refreshSync() {
       if (reading) return;
       applyProfiles(result);
       if (result.revision !== revision && activeModule && !reading)
-        await refreshView(activeModule.view, activeModule.options);
+        await refreshView(activeModule.view, activeModule.options, true);
       return;
     }
     applyRemote(result);
