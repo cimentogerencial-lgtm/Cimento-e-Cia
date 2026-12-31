@@ -49,6 +49,14 @@ export async function saveWorkspaceMutations({ expectedRevision, changes, idempo
   });
 }
 
+export function postSettlement(action, body, idempotencyKey) {
+  return apiRequest("/v1/financeiro/" + action, {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
+  });
+}
+
 export async function updateAccessProfiles({ expectedRevision, profiles } = {}) {
   return apiRequest("/v1/profiles", {
     method: "PUT",

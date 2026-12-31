@@ -1,8 +1,7 @@
-import { receivableBalance, receiveReceivableValue } from "./regras.js";
-import { getLoggedUser } from "../shared/session.js";
+import { receivableBalance } from "./regras.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, financePage, refreshView } from "../shared/sync.js";
+import { saveState, financePage, refreshView, movimentarRecebivel } from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -147,7 +146,7 @@ export function renderReceivables() {
       .map((item) => {
         const paidValue = Number(item.paidValue || 0);
         const balance = receivableBalance(item);
-        const isSettled = item.status === "Recebido";
+        const isSettled = item.status === "Recebido" || item.status === "Cancelado";
 
         return `
     <tr>
@@ -197,30 +196,38 @@ export function renderReceivables() {
   renderPaymentMethods();
 }
 
-function cancelReceivablePayment(receivableId) {
-  const receivable = state.receivables.find((item) => item.id === receivableId);
-  if (!receivable || Number(receivable.paidValue || 0) <= 0) return;
-  const paidValue = Number(receivable.paidValue || 0);
-  if (receivable.accountId) {
-    const account = state.financialAccounts.find((item) => item.id === receivable.accountId);
-    if (account) {
-      account.balance = Number(account.balance || 0) - paidValue;
-      account.updatedAt = new Date().toISOString();
+let processingPayment = false;
+
+async function submitPayment(action, data) {
+  if (processingPayment) return;
+  processingPayment = true;
+  const controls = qs("#receivables-table").querySelectorAll(
+    "button:enabled, input:enabled, select:enabled",
+  );
+  controls.forEach((control) => {
+    control.disabled = true;
+  });
+  try {
+    const result = await movimentarRecebivel(action, data);
+    renderAll();
+    if (financePage) fetchFinancePage();
+    if (action === "estornar") {
+      showToast("Recebimento cancelado.");
+    } else {
+      showToast(
+        result.receivable?.status === "Recebido"
+          ? "Conta baixada no financeiro."
+          : "Recebimento registrado.",
+      );
     }
+  } catch (error) {
+    showToast(error.message || "Não foi possível confirmar o lançamento.");
+  } finally {
+    controls.forEach((control) => {
+      control.disabled = false;
+    });
+    processingPayment = false;
   }
-  receivable.paidValue = 0;
-  receivable.paymentDate = "";
-  receivable.status = "Aberto";
-  receivable.cancelledBy = getLoggedUser()?.name || getLoggedUser()?.user || "Usuario nao informado";
-  receivable.cancelledAt = new Date().toISOString();
-  receivable.receivedBy = "";
-  receivable.updatedAt = new Date().toISOString();
-  const order = state.orders.find((item) => item.id === receivable.origin);
-  if (order) order.status = "Aberto";
-  saveState();
-  renderAll();
-  if (financePage) fetchFinancePage(150);
-  showToast("Recebimento cancelado.");
 }
 
 function updateReceivableField(receivableId, field, value) {
@@ -235,33 +242,18 @@ function updateReceivableField(receivableId, field, value) {
   if (financePage) fetchFinancePage(150);
 }
 
-function payReceivable(receivableId, requestedAmount = 0, paymentDate = today) {
-  const receivable = state.receivables.find((item) => item.id === receivableId);
-  if (!receivable || receivable.status === "Recebido") return;
-  receivable.accountId = receivable.accountId || state.financialAccounts[0]?.id || "";
-  const balance = receivableBalance(receivable);
-  const amount = requestedAmount > 0 ? requestedAmount : balance;
-  if (amount > balance + 0.009) {
-    showToast("Valor da baixa maior que o saldo em aberto.");
-    return;
+function payReceivable(id, rawValue, paymentDate) {
+  const receivable = state.receivables.find((item) => item.id === id);
+  if (!receivable || processingPayment) return;
+  const accountId = receivable.accountId || state.financialAccounts[0]?.id;
+  if (!accountId) return showToast("Conta financeira não encontrada.");
+
+  const text = rawValue.trim();
+  const amount = text ? parseMoneyInput(text) : Number(receivableBalance(receivable).toFixed(2));
+  if (amount <= 0 || (text && !/^(?:\d+([.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+,\d{1,2})$/.test(text))) {
+    return showToast("Informe um valor positivo com até duas casas decimais.");
   }
-  if (!receiveReceivableValue(receivable, amount, paymentDate)) {
-    showToast("Conta financeira nao encontrada.");
-    return;
-  }
-  const order = state.orders.find((item) => item.id === receivable.origin);
-  if (order) {
-    const openReceivables = state.receivables.some(
-      (item) => item.origin === order.id && item.status !== "Recebido",
-    );
-    order.status = openReceivables ? "Aberto" : "Recebido";
-  }
-  saveState();
-  renderAll();
-  if (financePage) fetchFinancePage(150);
-  showToast(
-    receivable.status === "Recebido" ? "Conta baixada no financeiro." : "Baixa parcial registrada.",
-  );
+  return submitPayment("receber", { id, amount, paymentDate, accountId });
 }
 
 function addFinancialAccount(name) {
@@ -314,7 +306,7 @@ export function bindFinanceEvents() {
     }
     const cancelButton = event.target.closest("[data-receivable-cancel]");
     if (cancelButton) {
-      cancelReceivablePayment(cancelButton.dataset.receivableCancel);
+      await submitPayment("estornar", { id: cancelButton.dataset.receivableCancel });
       return;
     }
     const button = event.target.closest("[data-receivable-pay]");
@@ -322,7 +314,7 @@ export function bindFinanceEvents() {
     const input = qs(`[data-partial-pay="${CSS.escape(button.dataset.receivablePay)}"]`);
     const paymentDate =
       qs(`[data-payment-date="${CSS.escape(button.dataset.receivablePay)}"]`)?.value || today;
-    payReceivable(button.dataset.receivablePay, parseMoneyInput(input?.value || ""), paymentDate);
+    await payReceivable(button.dataset.receivablePay, input?.value || "", paymentDate);
   });
   qs("#receivables-table").addEventListener("keydown", (event) => {
     const input = event.target.closest("[data-partial-pay]");
@@ -330,7 +322,7 @@ export function bindFinanceEvents() {
     event.preventDefault();
     const paymentDate =
       qs(`[data-payment-date="${CSS.escape(input.dataset.partialPay)}"]`)?.value || today;
-    payReceivable(input.dataset.partialPay, parseMoneyInput(input.value || ""), paymentDate);
+    payReceivable(input.dataset.partialPay, input.value || "", paymentDate);
   });
   qs("#receivables-table").addEventListener("change", (event) => {
     const payment = event.target.closest("[data-receivable-payment]");

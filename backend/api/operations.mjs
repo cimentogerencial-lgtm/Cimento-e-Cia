@@ -1,4 +1,6 @@
 import {
+  isPlainObject,
+  isValidIsoDate,
   validateProfilesUpdatePayload,
   validateRelationalQueryParams,
   validateWorkspaceLoadQuery,
@@ -99,6 +101,61 @@ export function saveRecords(domain) {
       },
       idempotencyKey,
       rpc,
+    });
+  };
+}
+
+const receiptFields = new Set(["expectedRevision", "id", "amount", "paymentDate", "accountId"]);
+const reversalFields = new Set(["expectedRevision", "id"]);
+
+function isIdentifier(value) {
+  return (
+    typeof value === "string" && value.length <= 150 && value.trim() !== "" && value === value.trim()
+  );
+}
+
+export function settleReceivable(action) {
+  const receive = action === "receber";
+  const fields = receive ? receiptFields : reversalFields;
+  return ({ body, idempotencyKey, rpc }) => {
+    if (
+      !isPlainObject(body) ||
+      !Number.isSafeInteger(body.expectedRevision) ||
+      body.expectedRevision < 0 ||
+      !isIdentifier(body.id) ||
+      typeof idempotencyKey !== "string" ||
+      !/^[!-~]{1,128}$/.test(idempotencyKey) ||
+      Object.keys(body).some((key) => !fields.has(key))
+    ) {
+      throw new InvalidInput({
+        status: 400,
+        code: "INVALID_OPERATION",
+        message: "Confira o título, a revisão e a chave da operação.",
+      });
+    }
+
+    if (
+      receive &&
+      (!isIdentifier(body.accountId) ||
+        !isValidIsoDate(body.paymentDate) ||
+        !Number.isFinite(body.amount) ||
+        body.amount <= 0 ||
+        body.amount >= 1e10 ||
+        Number(body.amount.toFixed(2)) !== body.amount)
+    ) {
+      throw new InvalidInput({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: "Informe conta, data e valor positivo com até duas casas decimais.",
+      });
+    }
+
+    return rpc("cimento_movimentar_recebivel", {
+      p_expected_revision: body.expectedRevision,
+      p_idempotency_key: idempotencyKey,
+      p_acao: action,
+      p_id: body.id,
+      ...(receive ? { p_valor: body.amount, p_data: body.paymentDate, p_conta: body.accountId } : {}),
     });
   };
 }

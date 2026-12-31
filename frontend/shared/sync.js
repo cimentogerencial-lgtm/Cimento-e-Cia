@@ -1,7 +1,12 @@
 import { qs, showToast } from "./dom.js";
 import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
-import { loadWorkspace, saveWorkspaceMutations, updateAccessProfiles } from "./api-client.js";
+import {
+  postSettlement,
+  loadWorkspace,
+  saveWorkspaceMutations,
+  updateAccessProfiles,
+} from "./api-client.js";
 import { normalizeSearch } from "./format.js";
 import { buildWritePayload, captureChanges } from "./change-set.js";
 import { createDraftStore } from "./drafts.js";
@@ -91,6 +96,7 @@ let sessionGeneration = 0;
 let profile = null;
 let refreshing = false;
 let profileSaving = false;
+let settlementRetry;
 
 export function sellerCityKey(rule) {
   return `${normalizeSearch(rule?.city || "")}|${normalizeSearch(rule?.uf || "MG")}`;
@@ -359,6 +365,56 @@ export async function saveStateToCloudNow() {
   return result;
 }
 
+// A resposta de uma baixa não pode confirmar outras edições feitas durante a requisição.
+function mergeConfirmedRow(domain, id, changes) {
+  if (!id || !changes) return;
+  const confirmed = JSON.parse(baseline[domain] || "[]");
+  const original = confirmed.find((row) => row.id === id);
+  const current = state[domain]?.find((row) => row.id === id);
+  if (!current || !original) return;
+  for (const [key, value] of Object.entries(changes)) {
+    if (JSON.stringify(current[key]) === JSON.stringify(original[key])) current[key] = value;
+    original[key] = value;
+  }
+  baseline[domain] = JSON.stringify(confirmed);
+}
+
+export async function movimentarRecebivel(action, data) {
+  const generation = sessionGeneration;
+  if (pending && !(await saveStateToCloudNow()))
+    throw new Error("Confirme as alterações pendentes antes de continuar.");
+  if (!cloudReady || generation !== sessionGeneration || saving || profileSaving || pending)
+    throw new Error("Aguarde a conclusão do salvamento.");
+  const body = { ...data, expectedRevision: revision };
+  const signature = JSON.stringify([action, body]);
+  if (settlementRetry?.signature !== signature)
+    settlementRetry = { signature, key: crypto.randomUUID() };
+  const operation = postSettlement(action, body, settlementRetry.key);
+  // Sincronização, navegação e logout aguardam a mesma gravação.
+  const lock = operation.then(
+    () => true,
+    () => false,
+  );
+  saving = lock;
+  try {
+    const result = await operation;
+    if (generation !== sessionGeneration) throw new Error("A sessão foi alterada.");
+    moduleReader?.clear();
+    if (!result?.receivable || !Number.isSafeInteger(result.revision) || result.revision <= revision)
+      throw new Error("Atualize o financeiro para conferir a operação antes de continuar.");
+    revision = result.revision;
+    settlementRetry = null;
+    mergeConfirmedRow("receivables", data.id, result.receivable);
+    mergeConfirmedRow("financialAccounts", result.account?.id, result.account);
+    if (result.orderStatus) mergeConfirmedRow("orders", result.origin, { status: result.orderStatus });
+    if (pending) persistStateLocally();
+    clearError();
+    return result;
+  } finally {
+    if (saving === lock) saving = null;
+  }
+}
+
 export async function saveProfiles(profiles) {
   const generation = sessionGeneration;
   const snapshot = structuredClone(profiles);
@@ -404,6 +460,7 @@ export function stopSync() {
   refreshing = false;
   profileSaving = false;
   retry = null;
+  settlementRetry = null;
   saving = null;
   cloudReady = false;
   pending = false;

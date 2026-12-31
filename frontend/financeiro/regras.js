@@ -1,4 +1,3 @@
-import { getLoggedUser } from "../shared/session.js";
 import { today } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
@@ -107,29 +106,4 @@ export function replaceOpenReceivablesForOrder(order) {
   });
 
   state.receivables.unshift(...rebuilt);
-}
-
-export function receiveAccount(receivable, amount = receivable.value) {
-  receivable.accountId = receivable.accountId || state.financialAccounts[0]?.id || "";
-  if (!receivable.accountId) return false;
-  const account = state.financialAccounts.find((item) => item.id === receivable.accountId);
-  if (!account) return false;
-  account.balance = Number(account.balance || 0) + Number(amount || 0);
-  account.updatedAt = new Date().toISOString();
-  return true;
-}
-
-export function receiveReceivableValue(receivable, amount, paymentDate = today) {
-  const balance = receivableBalance(receivable);
-  const payAmount = Math.min(balance, Number(amount || 0));
-  if (payAmount <= 0) return false;
-  if (!receiveAccount(receivable, payAmount)) return false;
-  receivable.paidValue = Number(receivable.paidValue || 0) + payAmount;
-  receivable.paymentDate = paymentDate || today;
-  receivable.status = receivableBalance(receivable) <= 0.009 ? "Recebido" : "Parcial";
-  receivable.receivedBy = getLoggedUser()?.name || getLoggedUser()?.user || "Usuario nao informado";
-  receivable.cancelledBy = "";
-  receivable.cancelledAt = "";
-  receivable.updatedAt = new Date().toISOString();
-  return true;
 }

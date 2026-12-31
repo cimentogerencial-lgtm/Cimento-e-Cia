@@ -15,6 +15,7 @@ import {
   load,
   save,
   saveRecords,
+  settleReceivable,
   profiles,
   report,
   InvalidInput,
@@ -26,6 +27,8 @@ const routes = {
   ...viewRoutes,
   "/v1/clientes/salvar": { POST: saveRecords("customers") },
   "/v1/estoque/salvar": { POST: saveRecords("stockEntries") },
+  "/v1/financeiro/receber": { POST: settleReceivable("receber") },
+  "/v1/financeiro/estornar": { POST: settleReceivable("estornar") },
   "/v1/financeiro/salvar": { POST: saveRecords("receivables") },
   "/v1/pedidos/salvar": { POST: saveRecords("orders") },
   "/v1/pedidos/ultimo-preco": { POST: lastPrice },
@@ -118,7 +121,7 @@ export function createApiRouter(express, env, fetcher = fetch) {
   function json(req, res, next) {
     if (!req.is("application/json"))
       return fail(res, 400, "INVALID_CONTENT_TYPE", "Envie um corpo application/json.");
-    const parser = /\/(consulta|ultimo-preco)\/?$/.test(req.path) ? smallBody : parse;
+    const parser = /\/(consulta|ultimo-preco|receber|estornar)\/?$/.test(req.path) ? smallBody : parse;
     parser(req, res, next);
   }
 

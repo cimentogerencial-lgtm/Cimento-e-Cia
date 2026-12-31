@@ -71,7 +71,13 @@ async function harness(file, dependencies = {}, globals = {}) {
 }
 
 async function syncHarness() {
-  const initial = { orders: [], stock: [], usersConfig: [] };
+  const initial = {
+    orders: [],
+    stock: [],
+    usersConfig: [],
+    receivables: [{ id: "T", paidValue: 0 }],
+    financialAccounts: [{ id: "C", balance: 0 }],
+  };
   const state = structuredClone(initial);
   const users = [];
   const calls = [];
@@ -108,6 +114,7 @@ async function syncHarness() {
       },
       "./navigation.js": { renderAll() {} },
       "./api-client.js": {
+        postSettlement: (action, body, key) => handler(action, { body, key }),
         loadWorkspace: ({ knownRevision } = {}) => {
           const params =
             knownRevision !== null && knownRevision !== undefined
@@ -416,4 +423,43 @@ test("perda da resposta preserva a chave de idempotência até nova alteração"
   assert.equal(await h.api.saveStateToCloudNow(), true);
   assert.ok(keys[0]);
   assert.equal(keys[0], keys[1]);
+});
+
+test("baixa aguarda resposta, não grava duas vezes nem sobrescreve edição paralela", async () => {
+  const h = await syncHarness();
+  const receipt = deferred();
+  const calls = [];
+  h.setHandler((name, params) => {
+    calls.push({ name, params });
+    return name === "receber" ? receipt.promise : Promise.resolve(3);
+  });
+  const data = { id: "T", accountId: "C", amount: 10, paymentDate: "2026-12-20" };
+  const first = h.api.movimentarRecebivel("receber", data);
+  await assert.rejects(h.api.movimentarRecebivel("receber", data), /Aguarde/);
+  h.state.stock.push({ id: "P" });
+  h.api.saveState();
+  const flush = h.api.saveStateToCloudNow();
+  receipt.resolve({
+    revision: 2,
+    receivable: { id: "T", paidValue: 10 },
+    account: { id: "C", balance: 10 },
+  });
+  await first;
+  assert.equal(await flush, true);
+  assert.equal(h.state.financialAccounts[0].balance, 10);
+  assert.equal(h.state.receivables[0].paidValue, 10);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[1].params.p_expected_revision, 2);
+  assert.deepEqual(Object.keys(calls[1].params.p_changes), ["stock"]);
+});
+
+test("estorno ignora resposta da sessão anterior", async () => {
+  const h = await syncHarness();
+  const response = deferred();
+  h.setHandler(() => response.promise);
+  const request = h.api.movimentarRecebivel("estornar", { id: "T" });
+  h.api.stopSync();
+  response.resolve({ revision: 2, receivable: { id: "T", paidValue: 200 } });
+  await assert.rejects(request, /sessão/);
+  assert.equal(h.state.receivables[0].paidValue, 0);
 });

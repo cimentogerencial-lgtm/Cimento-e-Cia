@@ -57,15 +57,14 @@ test("pedido com vários itens gera parcelas sem perder centavos e não baixa es
   assert.equal(p.locations.Divinopolis, 100);
   logistics.transitionOrderStage(order, "Pedido");
   assert.equal(p.locations.Divinopolis, 100);
-  app.state.financialAccounts[0].balance = 0;
   const installment = app.state.receivables[0];
-  assert.equal(finance.receiveReceivableValue(installment, 4, "2026-12-08"), true);
+  Object.assign(installment, { paidValue: 4, status: "Parcial" });
+  assert.equal(finance.receivableBalance(installment), 6);
   assert.equal(finance.orderFinancialStatus(order), "Parcial");
   assert.equal(finance.orderHasFinancialPayment(order.id), true);
-  finance.receiveReceivableValue(installment, 999, "2026-12-08");
-  assert.equal(installment.paidValue, 10);
-  assert.equal(app.state.financialAccounts[0].balance, 10);
-  assert.equal(finance.receiveReceivableValue(installment, 1), false);
+  Object.assign(installment, { paidValue: 10, status: "Recebido" });
+  assert.equal(finance.receivableBalance(installment), 0);
+  assert.equal(finance.orderFinancialStatus(order), "Parcial");
 });
 
 test("itens repetidos e crédito de edição são conferidos em conjunto antes de alterar saldo", async () => {

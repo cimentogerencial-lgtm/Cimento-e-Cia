@@ -294,17 +294,18 @@ test(
         // Fluxo real de baixa financeira com perfil financeiro (sem configuracoes)
         await runAs(ids.financeiro, async (client) => {
           const loaded = await rpc(client, "cimento_load");
-          const browser = await loadApplication();
-          Object.assign(browser.state, loaded.state);
-          const financeRules = await browser.load("financeiro/regras.js");
-          assert.equal(financeRules.receiveReceivableValue(browser.state.receivables[0], 250), true);
-          const nextRev = await rpc(client, "cimento_save", [
+          const result = await rpc(client, "cimento_movimentar_recebivel", [
             loaded.revision,
-            {
-              receivables: browser.state.receivables,
-              financialAccounts: browser.state.financialAccounts,
-            },
+            "teste-auth-baixa",
+            "receber",
+            loaded.state.receivables[0].id,
+            250,
+            "2026-12-15",
+            loaded.state.financialAccounts[0].id,
           ]);
+          assert.equal(result.account.balance, 250);
+          assert.equal(result.receivable.paidValue, 250);
+          const nextRev = result.revision;
           assert.equal(Number(nextRev), Number(loaded.revision) + 1);
 
           // Mesmo perfil financeiro NÃO pode alterar stockLockDate nem drivers
@@ -361,7 +362,7 @@ test(
             identity,
             async (client) => {
               const inserted = await client.query(
-                "insert into cimento_core.contas_financeiras(codigo_legado, nome, saldo) values ('cf-33', 'Conta 33', 10) returning id",
+                "insert into cimento_core.contas_financeiras(codigo_legado, nome, saldo) values ('cf-33', 'Conta 33', 0) returning id",
               );
               assert.equal(inserted.rowCount, 1);
               const deleted = await client.query(

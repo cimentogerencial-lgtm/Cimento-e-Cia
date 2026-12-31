@@ -670,3 +670,58 @@ test("as quatro rotas de escrita aceitam somente registros do próprio domínio 
     }
   }
 });
+
+test("financeiro aceita somente os campos da operação e envia a identidade autenticada", async (t) => {
+  const calls = [];
+  const handler = await startApi(
+    t,
+    { SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic },
+    async (url, options) => {
+      assert.equal(options.headers.Authorization, "Bearer tok");
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "u" });
+      assert.ok(url.endsWith("/rpc/cimento_movimentar_recebivel"));
+      calls.push(JSON.parse(options.body));
+      return Response.json({ revision: 2 });
+    },
+  );
+  const request = (action, data, key = "req-1") =>
+    handler(
+      new Request("https://api.example.test/v1/financeiro/" + action, {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer tok",
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify(data),
+      }),
+    );
+  const base = { expectedRevision: 1, id: "T1" };
+  const payment = { ...base, amount: 35.25, accountId: "C", paymentDate: "2026-12-01" };
+  for (const patch of [
+    { amount: 0 },
+    { amount: 0.001 },
+    { amount: "45" },
+    { paymentDate: "2026-02-30" },
+    { accountId: "" },
+  ])
+    assert.equal((await request("receber", { ...payment, ...patch })).status, 422);
+  assert.equal((await request("estornar", payment)).status, 400);
+  assert.equal((await request("receber", { ...payment, receivedBy: "outro" })).status, 400);
+  assert.equal((await request("receber", payment, "")).status, 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await request("receber", payment)).status, 200);
+  assert.equal((await request("estornar", base, "req-2")).status, 200);
+  assert.deepEqual(calls, [
+    {
+      p_expected_revision: 1,
+      p_idempotency_key: "req-1",
+      p_acao: "receber",
+      p_id: "T1",
+      p_valor: 35.25,
+      p_conta: "C",
+      p_data: "2026-12-01",
+    },
+    { p_expected_revision: 1, p_idempotency_key: "req-2", p_acao: "estornar", p_id: "T1" },
+  ]);
+});
