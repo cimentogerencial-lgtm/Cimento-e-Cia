@@ -49,7 +49,7 @@ function createWindowTarget() {
 }
 
 const { createApp } = require("../backend/app.mjs");
-const { once } = require("node:events");
+const { startHttp } = require("./helpers/http.cjs");
 
 async function loginHarness(t, { failRefresh = false, failLogout = false } = {}) {
   let renewals = 0;
@@ -92,16 +92,8 @@ async function loginHarness(t, { failRefresh = false, failLogout = false } = {})
       throw new Error("Requisição inesperada");
     },
   );
-  const server = app.listen(0, "127.0.0.1");
-  await once(server, "listening");
-  t.after(
-    () =>
-      new Promise((resolve) => {
-        server.close(resolve);
-        server.closeAllConnections();
-      }),
-  );
-  const base = "http://127.0.0.1:" + server.address().port + "/api/v1/";
+  const { base: origin, fetch } = await startHttp(t, app);
+  const base = origin + "/api/v1/";
   const auth = await fetch(base + "auth/login", {
     method: "POST",
     headers: { "X-Cimento": "1", "Content-Type": "application/json" },

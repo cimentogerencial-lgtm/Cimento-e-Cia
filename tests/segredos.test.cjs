@@ -11,7 +11,7 @@ const { loadServerEnvironment, safeErrorMessage } = require("../scripts/lib/envi
 
 const { scanText, scanRepository } = require("../scripts/auditar-segredos.cjs");
 const { createApp } = require("../backend/app.mjs");
-const { createServer } = require("node:http");
+const { startHttp } = require("./helpers/http.cjs");
 
 const fakeSecret = ["sb", "secret", "synthetic".repeat(5)].join("_");
 const fakePassword = ["senha", "sintetica", "31"].join("-");
@@ -63,10 +63,7 @@ test("Express mantém chaves e configuração do Supabase no servidor", async (t
     SUPABASE_SERVICE_ROLE_KEY: fakeSecret,
     PGPASSWORD: fakePassword,
   };
-  const server = createApp(env).listen(0, "127.0.0.1");
-  await require("node:events").once(server, "listening");
-  t.after(() => server.close());
-  const url = "http://127.0.0.1:" + server.address().port;
+  const { base: url, fetch } = await startHttp(t, createApp(env));
   assert.equal((await fetch(url + "/supabase-config.js")).status, 404);
   const html = await (await fetch(url + "/")).text();
   for (const value of Object.values(env)) assert.ok(!html.includes(value));
@@ -173,13 +170,7 @@ test("auditoria detecta credenciais e produz somente localizações redigidas", 
 });
 
 test("servidor público mantém arquivos de ambiente e código administrativo inacessíveis", async (t) => {
-  const server = createServer(createApp({}));
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  t.after(async () => {
-    server.closeAllConnections();
-    await new Promise((resolve) => server.close(resolve));
-  });
-  const base = `http://127.0.0.1:${server.address().port}`;
+  const { base, fetch } = await startHttp(t, createApp({}));
   for (const file of [
     "/backend/local.json",
     "/backend/server.mjs",
