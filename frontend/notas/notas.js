@@ -329,6 +329,7 @@ function importNote(xmlText, details = {}) {
     id: `NF-${note.number}-${Date.now()}-${Math.random().toString(16).slice(2, 6)}`,
     number: note.number,
     supplier: note.supplier,
+    recipientDocument: note.recipientDocument,
     issueDateTime: note.issueDateTime || note.issue,
     issue: note.issue,
     items: note.items.length,

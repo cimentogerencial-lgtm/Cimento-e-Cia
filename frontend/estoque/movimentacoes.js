@@ -245,8 +245,7 @@ function nextManualStockDocument() {
   return formatManualStockDocument(state.manualStockSequence);
 }
 
-function handleManualStockMovement(event) {
-  event.preventDefault();
+function prepareManualStockMovement() {
   const date = qs("#manual-stock-date").value || today;
   const product = state.stock.find((item) => item.id === qs("#manual-stock-product").value);
   const location = normalizeLocation(qs("#manual-stock-location").value);
@@ -288,6 +287,7 @@ function handleManualStockMovement(event) {
     date,
     invoice: document,
     factoryOrder: reason,
+    productId: product.id,
     product: product.product,
     quantity: signedQuantity,
     requestedQuantity: quantity,
@@ -308,13 +308,30 @@ function handleManualStockMovement(event) {
   qs("#manual-stock-form").reset();
   qs("#manual-stock-date").value = today;
   qs("#manual-stock-panel").hidden = true;
-  saveState();
-  saveStateToCloudNow();
-  renderAll();
-  showToast(`${movementLabel} salvo.`);
+  return movementLabel;
 }
 
-function deleteManualStockMovement(entryId) {
+async function handleManualStockMovement(event) {
+  event.preventDefault();
+  const form = event.currentTarget;
+  if (form.hasAttribute("aria-busy")) return;
+  const submit = form.querySelector('button[type="submit"]');
+  form.setAttribute("aria-busy", "true");
+  if (submit) submit.disabled = true;
+  try {
+    const movement = prepareManualStockMovement();
+    if (!movement) return;
+    saveState();
+    const saved = await saveStateToCloudNow();
+    renderAll();
+    if (saved) showToast(`${movement} salvo.`);
+  } finally {
+    form.removeAttribute("aria-busy");
+    if (submit) submit.disabled = false;
+  }
+}
+
+async function deleteManualStockMovement(entryId) {
   const entry = state.stockEntries.find((item) => item.id === entryId && item.movementType);
   if (!entry) return;
   const product = findStockProductForEntry(entry);
@@ -355,9 +372,9 @@ function deleteManualStockMovement(entryId) {
   );
   if (movementIndex >= 0) state.movements.splice(movementIndex, 1);
   saveState();
-  saveStateToCloudNow();
+  const saved = await saveStateToCloudNow();
   renderAll();
-  showToast("Lançamento excluído e saldo estornado.");
+  if (saved) showToast("Lançamento excluído e saldo estornado.");
 }
 
 export function stockMovementSyncKey(item) {
@@ -405,7 +422,7 @@ async function handleStockAdjustment(event) {
 
     changeProductLocationQty(product, origin, -quantity);
     changeProductLocationQty(product, destination, quantity);
-    const document = `TR-${Date.now().toString().slice(-6)}`;
+    const document = `TR-${Date.now()}`;
     const operator = getLoggedUser()?.name || "Operador do sistema";
     state.stockEntries.unshift(
       {
@@ -413,6 +430,7 @@ async function handleStockAdjustment(event) {
         date: transferDate,
         invoice: document,
         factoryOrder: reason,
+        productId: product.id,
         product: product.product,
         quantity,
         brand: product.factory || "Transferencia",
@@ -425,6 +443,7 @@ async function handleStockAdjustment(event) {
         date: transferDate,
         invoice: document,
         factoryOrder: reason,
+        productId: product.id,
         product: product.product,
         quantity: -quantity,
         brand: product.factory || "Transferencia",
