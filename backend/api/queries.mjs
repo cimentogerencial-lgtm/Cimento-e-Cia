@@ -11,7 +11,7 @@ const dependencies = {
   dashboard: "dashboard",
   clientes: setup + " customers deletedCustomerKeys",
   financeiro: "financialAccounts financePage paymentMethods salespeople",
-  logistica: "drivers orders " + inventory,
+  logistica: "drivers stock stockLockDate movements",
   relatorios: "orders stock salespeople customers sellerCities freightRates",
   fretes: "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
   notas: "notes orders drivers " + inventory,
@@ -56,12 +56,13 @@ export function viewQuery(view) {
   return async ({ body, rpc }) => {
     const { offset, day, search, filters, mode, knownRevision } = options(body);
     if (mode === "directory" && view !== "clientes") invalid();
-    if (filters && ["pedidos", "financeiro"].includes(view)) {
-      for (const name of view === "pedidos" ? ["inicio", "fim"] : ["vencimento"]) {
+    if (filters && ["pedidos", "logistica", "financeiro"].includes(view)) {
+      for (const name of view !== "financeiro" ? ["inicio", "fim"] : ["vencimento"]) {
         const date = filters[name];
         if (date != null && date !== "" && !isValidIsoDate(date)) invalid();
       }
-      if (view === "pedidos" && filters.inicio && filters.fim && filters.inicio > filters.fim) invalid();
+      if (view !== "financeiro" && filters.inicio && filters.fim && filters.inicio > filters.fim)
+        invalid();
       if (
         view === "financeiro" &&
         filters.valor != null &&
@@ -69,6 +70,11 @@ export function viewQuery(view) {
       )
         invalid();
     }
+    const logistics = view === "logistica";
+    if (logistics && filters && (!filters.inicio || !filters.fim)) invalid();
+    const startDay = logistics
+      ? (filters?.inicio ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format())
+      : null;
     const complete = mode === "complete";
     const compact = view === "clientes" && mode === "page";
     const pagedOrders = view === "pedidos" && !complete;
@@ -78,20 +84,33 @@ export function viewQuery(view) {
     if (complete && view === "clientes") keyList += " orders receivables";
 
     async function load(keys, start, size, filter) {
+      const period = logistics && keys.includes("orders");
       const result = await rpc("cimento_ler_modulo", {
         p_chaves: keys,
         p_inicio: start,
         p_tamanho: size,
-        p_busca: filter || null,
-        p_dia: view === "dashboard" ? day || null : null,
+        p_busca: period ? "logistica:" + (filters?.fim ?? startDay) : filter || null,
+        p_dia: period ? startDay : view === "dashboard" ? day || null : null,
       });
       allowed(result.profile, view);
+      if (
+        !Number.isSafeInteger(result.revision) ||
+        !result.state ||
+        !Array.isArray(result.more) ||
+        result.more.some(
+          (key) =>
+            !keys.includes(key) ||
+            !Array.isArray(result.state[key]) ||
+            result.state[key].length !== size,
+        )
+      )
+        throw new Error("Página incompleta recebida do banco.");
       return result;
     }
 
     const keys = keyList.split(" ");
     const first = await load(
-      pagedOrders ? ["orderPage"] : keys,
+      logistics ? ["orders"] : pagedOrders ? ["orderPage"] : keys,
       paged ? offset : 0,
       paged ? 50 : 500,
       compact ? search : paged ? JSON.stringify(filters || {}) : null,
@@ -99,23 +118,25 @@ export function viewQuery(view) {
     const revision = first.revision;
     // Na troca de página, catálogo e clientes já estão no navegador se a revisão for a mesma.
     const reuse = pagedOrders && knownRevision === revision;
-    let next = pagedOrders && !reuse ? keys : compact ? [] : first.more;
-    let start = pagedOrders ? 0 : 500;
-    while (next?.length) {
-      const rows = await load(next, start, 500, null);
-      if (rows.revision !== revision)
-        throw new InvalidInput({
-          status: 409,
-          code: "REVISION_CONFLICT",
-          message: "Os dados mudaram durante a leitura. Atualize a tela.",
-        });
-      for (const key of next) {
-        if (start && Array.isArray(first.state[key])) first.state[key].push(...rows.state[key]);
-        else first.state[key] = rows.state[key];
+    async function appendPages(next, start) {
+      while (next.length) {
+        const rows = await load(next, start, 500, null);
+        if (rows.revision !== revision)
+          throw new InvalidInput({
+            status: 409,
+            code: "REVISION_CONFLICT",
+            message: "Os dados mudaram durante a leitura. Atualize a tela.",
+          });
+        for (const key of next) {
+          if (start && Array.isArray(first.state[key])) first.state[key].push(...rows.state[key]);
+          else first.state[key] = rows.state[key];
+        }
+        next = rows.more;
+        start += 500;
       }
-      next = rows.more;
-      start += 500;
     }
+    if (!compact) await appendPages(first.more, 500);
+    if (logistics || (pagedOrders && !reuse)) await appendPages(keys, 0);
     return { ...first, more: compact ? first.more : [], compact, reuse };
   };
 }

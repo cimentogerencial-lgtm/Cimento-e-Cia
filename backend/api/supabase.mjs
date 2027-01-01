@@ -1,10 +1,12 @@
 // O PostgREST recebe o JWT do próprio usuário. As RPCs continuam sujeitas a RLS.
 export function createGateway(config, bearer, fetcher) {
-  async function send(path, method, body) {
+  async function send(path, method, body, signal) {
+    signal?.throwIfAborted();
+    const timeout = AbortSignal.timeout(30000);
     const response = await fetcher(config.url + path, {
       method,
       redirect: "error",
-      signal: AbortSignal.timeout(30000),
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: {
         apikey: config.publishableKey,
         Authorization: bearer.header,
@@ -32,6 +34,6 @@ export function createGateway(config, bearer, fetcher) {
   }
   return {
     user: () => send("/auth/v1/user", "GET"),
-    rpc: (name, body = {}) => send("/rest/v1/rpc/" + name, "POST", body),
+    rpc: (name, body = {}, signal) => send("/rest/v1/rpc/" + name, "POST", body, signal),
   };
 }

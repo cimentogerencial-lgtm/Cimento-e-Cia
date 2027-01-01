@@ -11,14 +11,14 @@ select public.cimento_register_member('00000000-0000-0000-0000-000000000812',
 insert into cimento_core.contas_financeiras(codigo_legado,nome,saldo) values ('C1','Caixa',0);
 insert into cimento_core.produtos(codigo_legado,nome,nome_normalizado) values ('P1','Cimento','cimento');
 insert into cimento_core.clientes(chave_legado,documento,nome,nome_normalizado)
-  values ('doc:123','123','Exemplo','exemplo');
+  values ('doc:12345678901','12345678901','Exemplo','exemplo');
 set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000811';
 do $teste$
 declare
   rev bigint := (public.cimento_load()->>'revision')::bigint;
   venda jsonb := '{"orders":{"upserts":[{"id":"PV-01","date":"2026-12-31","customer":"Exemplo",
-    "customerDoc":"123","payment":"Boleto","paymentTerm":"0/15/30","salesperson":"Vendas",
+    "customerDoc":"12345678901","payment":"Boleto","paymentTerm":"0/15/30","salesperson":"Vendas",
     "stockPosted":false,"deliveryStatus":"Pedido","stockLocation":"Divinopolis",
     "sellerName":"Outra pessoa","items":[{"productId":"P1","product":"Cimento","qty":2,"price":50}] }]}}';
   estado jsonb;
@@ -35,6 +35,8 @@ begin
   pedido := estado->'orders'->0;
   parcelas := estado->'receivables';
   assert (pedido->>'value')::numeric=100 and (pedido->>'qty')::numeric=2;
+  assert jsonb_array_length(public.cimento_ler_modulo(array['orders'],0,50,'2026-12-31','logistica:2026-12-31')->'state'->'orders')=1;
+  assert public.cimento_ler_modulo(array['orders'],0,50,'2027-01-01','logistica:2027-01-02')->'state'->'orders'='[]';
   assert pedido->>'sellerName'='Vendas';
   assert jsonb_array_length(parcelas)=3;
   assert parcelas @> '[{"id":"PV-01-P1","value":33.33,"due":"2026-12-31"},
@@ -77,7 +79,7 @@ begin
   exception when raise_exception then null;
   end;
   -- Contato não é uma reemissão da venda. O pagamento e as parcelas são preservados.
-  rev := public.cimento_save(rev,'{"customers":{"upserts":[{"document":"123","name":"Novo nome","address":"Rua A","phone":"12345"}]}}');
+  rev := public.cimento_save(rev,'{"customers":{"upserts":[{"document":"12345678901","name":"Novo nome","address":"Rua A","phone":"12345"}]}}');
   estado := public.cimento_load()->'state';
   assert estado->'orders' @> '[{"id":"PV-01","customer":"Novo nome","address":"Rua A"}]';
   assert estado->'receivables' @> '[{"id":"PV-01-P1","customer":"Novo nome","paidValue":10}]';

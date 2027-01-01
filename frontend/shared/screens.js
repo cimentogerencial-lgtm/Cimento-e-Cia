@@ -24,7 +24,7 @@ import { renderStock, renderStockLockSettings } from "../estoque/estoque.js";
 import { renderManualStockSettings, renderStockAdjustmentOptions } from "../estoque/movimentacoes.js";
 import { financeOptions, renderFinancialAccounts, renderReceivables } from "../financeiro/financeiro.js";
 import { renderFreights, renderFreightSettings } from "../fretes/fretes.js";
-import { renderLogistics } from "../logistica/logistica.js";
+import { renderLogistics, logisticsOptions } from "../logistica/logistica.js";
 import { renderNotes } from "../notas/notas.js";
 import { renderProducts } from "../produtos/produtos.js";
 import { renderSalesReport, renderWeightedAverageReport } from "../relatorios/relatorios.js";
@@ -108,7 +108,13 @@ export function initializeScreens() {
   });
   configureNavigation({
     options: (view) =>
-      view === "financeiro" ? financeOptions() : view === "pedidos" ? orderOptions() : {},
+      view === "logistica"
+        ? logisticsOptions()
+        : view === "financeiro"
+          ? financeOptions()
+          : view === "pedidos"
+            ? orderOptions()
+            : {},
     renderView: renderActiveView,
     renderCommon: renderCommonFastParts,
   });

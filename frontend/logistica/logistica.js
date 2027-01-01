@@ -4,7 +4,13 @@ import { cleanDriverOptions, driverFirstName } from "../configuracoes/regras.js"
 import { orderItemsHtml } from "../pedidos/pedidos.js";
 import { orderStockDate } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import {
+  refreshView,
+  saveAndConfirm,
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
@@ -119,24 +125,37 @@ async function updateOrderStage(orderId, nextStage, button = null) {
   }
 }
 
-function updateOrderLogisticsField(orderId, field, value) {
+async function updateOrderLogisticsField(orderId, field, value) {
   const allowed = ["driver", "deliveryForecast", "deliveryNote"];
   const order = state.orders.find((item) => item.id === orderId);
   if (!order || !allowed.includes(field)) return;
   order[field] = value.trim();
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
+}
+
+export function logisticsOptions() {
+  return {
+    filters: {
+      inicio: qs("#logistics-date-start-filter").value || today,
+      fim: qs("#logistics-date-end-filter").value || today,
+    },
+  };
+}
+function filterLogistics() {
+  const options = logisticsOptions();
+  if (options.filters.inicio > options.filters.fim) return showToast("Confira o período da logística.");
+  return refreshView("logistica", options);
 }
 
 export function bindLogisticsEvents() {
-  qs("#logistics-date-start-filter").addEventListener("input", renderLogistics);
-  qs("#logistics-date-end-filter").addEventListener("input", renderLogistics);
+  qs("#logistics-date-start-filter").addEventListener("change", filterLogistics);
+  qs("#logistics-date-end-filter").addEventListener("change", filterLogistics);
   qs("#logistics-stage-filter").addEventListener("change", renderLogistics);
   qs("#clear-logistics-filter").addEventListener("click", () => {
     qs("#logistics-date-start-filter").value = today;
     qs("#logistics-date-end-filter").value = today;
     qs("#logistics-stage-filter").value = "";
-    renderLogistics();
+    filterLogistics();
   });
   qs("#logistics-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-logistics-action]");
