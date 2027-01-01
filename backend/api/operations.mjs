@@ -113,7 +113,7 @@ export function saveRecords(domain) {
 const receiptFields = new Set(["expectedRevision", "id", "amount", "paymentDate", "accountId"]);
 const reversalFields = new Set(["expectedRevision", "id"]);
 
-function isIdentifier(value) {
+export function isIdentifier(value) {
   return (
     typeof value === "string" && value.length <= 150 && value.trim() !== "" && value === value.trim()
   );

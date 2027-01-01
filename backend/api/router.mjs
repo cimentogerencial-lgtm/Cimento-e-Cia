@@ -21,10 +21,12 @@ import {
   InvalidInput,
 } from "./operations.mjs";
 
+import { moveCard } from "./dashboard.mjs";
 import { viewRoutes, lastPrice } from "./queries.mjs";
 
 const routes = {
   ...viewRoutes,
+  "/v1/dashboard/mover": { POST: moveCard },
   "/v1/clientes/salvar": { POST: saveRecords("customers") },
   "/v1/estoque/salvar": { POST: saveRecords("stockEntries") },
   "/v1/financeiro/receber": { POST: settleReceivable("receber") },
@@ -63,6 +65,7 @@ function fail(res, status, code, message, details, sqlState) {
 export function createApiRouter(express, env, fetcher = fetch) {
   const router = express.Router({ caseSensitive: true });
   const allowedOrigin = env.ALLOWED_ORIGIN || "null";
+  const boardBody = express.json({ limit: "512kb", inflate: false });
   const smallBody = express.json({ limit: "8kb", inflate: false });
   const parse = express.json({
     limit: MAX_PAYLOAD_BYTES,
@@ -121,6 +124,7 @@ export function createApiRouter(express, env, fetcher = fetch) {
   function json(req, res, next) {
     if (!req.is("application/json"))
       return fail(res, 400, "INVALID_CONTENT_TYPE", "Envie um corpo application/json.");
+    if (/\/mover\/?$/.test(req.path)) return boardBody(req, res, next);
     const parser = /\/(consulta|ultimo-preco|receber|estornar)\/?$/.test(req.path) ? smallBody : parse;
     parser(req, res, next);
   }
@@ -146,12 +150,18 @@ export function createApiRouter(express, env, fetcher = fetch) {
             return fail(res, 401, "SESSION_EXPIRED", "Entre novamente para continuar.");
           if (res.locals.session && operation === save && !req.get("idempotency-key"))
             return fail(res, 400, "MISSING_IDEMPOTENCY_KEY", "Informe a chave da operação.");
+          const query = Object.hasOwn(viewRoutes, path) ? new AbortController() : null;
+          if (query) {
+            res.once("close", () => query.abort());
+            if (res.destroyed) return;
+          }
           const data = await operation({
             params: new URL(req.originalUrl, "http://localhost").searchParams,
             body: req.body,
             idempotencyKey: req.get("idempotency-key") || "",
-            rpc: res.locals.rpc,
+            rpc: query ? (name, values) => res.locals.rpc(name, values, query.signal) : res.locals.rpc,
           });
+          if (res.destroyed) return;
           res.json(buildSuccessEnvelope(data, { requestId: res.locals.requestId }));
         },
       );

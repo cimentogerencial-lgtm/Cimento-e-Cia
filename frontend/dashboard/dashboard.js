@@ -4,6 +4,7 @@ import {
   isWarehouseLoadOrder,
   warehouseOrderPanelDate,
   buildDailyLoadGroups,
+  buildWarehouseOrderLoad,
   hasDailyLoadSlot,
   dailyLoadGroupId,
 } from "./cargas.js";
@@ -13,9 +14,15 @@ import { stockLocations } from "../estoque/regras.js";
 import { receivableBalance } from "../financeiro/regras.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, dashboardSummary, refreshView, cloudReady } from "../shared/sync.js";
+import {
+  saveAndConfirm,
+  movimentarPainel,
+  dashboardSummary,
+  refreshView,
+  cloudReady,
+} from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, money, normalizeSearch, today } from "../shared/format.js";
-import { renderAll } from "../shared/navigation.js";
+
 import { state } from "../shared/store.js";
 
 export function renderDashboard() {
@@ -234,7 +241,7 @@ function businessDaysAfter(startDateValue, endDateValue) {
   if (!current || !Number.isFinite(endNumber)) return NaN;
   let count = 0;
   while (dashboardDateNumber(current) <= endNumber) {
-    if (isBusinessDay(current)) count += 1;
+    if (isBusinessDay(current) && ++count >= 2) break;
     current = addDaysIso(current, 1);
   }
   return count;
@@ -249,6 +256,8 @@ function dashboardDateLockInfo(dateValue) {
       source: override ? "manual" : "manual-unlock",
     };
   }
+  if (dashboardSummary?.day === date && typeof dashboardSummary.locked === "boolean")
+    return { locked: dashboardSummary.locked, source: dashboardSummary.locked ? "automatic" : "open" };
   const age = businessDaysAfter(date, today);
   const shouldLock = Number.isFinite(age) && age >= 2;
   return {
@@ -281,7 +290,7 @@ export function renderDashboardLockSettings() {
   button.setAttribute("aria-pressed", String(info.locked));
 }
 
-function toggleDashboardDateLock() {
+async function toggleDashboardDateLock() {
   const dateInput = qs("#dashboard-lock-date");
   const date = dateInput?.value || today;
   const nextLocked = !isDashboardDateLocked(date);
@@ -289,7 +298,7 @@ function toggleDashboardDateLock() {
     state.dashboardLockOverrides = {};
   }
   state.dashboardLockOverrides[date] = nextLocked;
-  saveState();
+  if (!(await saveAndConfirm())) return;
   renderDashboardLockSettings();
   renderDailyLoadBoard();
   showToast(nextLocked ? "Painel da data travado." : "Painel da data destravado.");
@@ -331,9 +340,17 @@ function renderDailyLoadBoard() {
   const entries = state.stockEntries.filter(
     (entry) => isInvoiceStockEntry(entry) && (entry.panelDate || entry.date) === dateInput.value,
   );
-  const groups = buildDailyLoadGroups(entries).slice(0, 24);
+  const groups = [
+    ...buildDailyLoadGroups(entries),
+    ...state.orders
+      .filter(
+        (order) => isWarehouseLoadOrder(order) && warehouseOrderPanelDate(order) === dateInput.value,
+      )
+      .map(buildWarehouseOrderLoad),
+  ];
 
-  qs("#daily-load-count").textContent = `${groups.length} cargas`;
+  qs("#daily-load-count").textContent =
+    groups.length > 24 ? "24 de " + groups.length + " cargas" : groups.length + " cargas";
   const slots = organizeDailyLoadSlots(groups);
   qs("#daily-load-grid").innerHTML = slots
     .map((load, index) => {
@@ -373,99 +390,44 @@ function renderDailyLoadBoard() {
     .join("");
 }
 
-function updateDailyLoadPanelDate(entryId, panelDate) {
-  const currentPanelDate = qs("#daily-load-date")?.value || today;
-  if (isDashboardDateLocked(currentPanelDate) || isDashboardDateLocked(panelDate)) {
-    showToast("Painel travado. Destrave para alterar.");
-    renderDailyLoadBoard();
-    return;
-  }
-  if (entryId.startsWith("order-")) {
-    const order = state.orders.find((item) => `order-${item.id}` === entryId);
-    if (!order || !panelDate) return;
-    order.panelDate = panelDate;
-    order.dailyLoadSlot = "";
-    saveState();
-    renderAll();
-    showToast("Data do painel alterada.");
-    return;
-  }
-  const entries = state.stockEntries.filter(
-    (item) => dailyLoadGroupId(item) === entryId || item.id === entryId,
-  );
-  if (!entries.length || !panelDate) return;
-  entries.forEach((entry) => {
-    entry.panelDate = panelDate;
-    entry.dailyLoadSlot = "";
-  });
-  saveState();
-  renderAll();
-  showToast("Data do painel alterada.");
-}
+let moving = false;
 
-function moveDailyLoadEntry(entryId, slotIndex) {
-  const selectedPanelDate = qs("#daily-load-date")?.value || today;
-  if (isDashboardDateLocked(selectedPanelDate)) {
+async function moveCard(entryId, day, slot) {
+  const selected = qs("#daily-load-date").value || today;
+  if (moving || !day || selected !== (dashboardSummary?.day || selected)) return renderDailyLoadBoard();
+  if (isDashboardDateLocked(selected) || isDashboardDateLocked(day)) {
     showToast("Painel travado. Destrave para alterar.");
-    return;
+    return renderDailyLoadBoard();
   }
-  const orderLoad = entryId.startsWith("order-")
-    ? state.orders.find((item) => `order-${item.id}` === entryId)
-    : null;
-  const entries = state.stockEntries.filter(
-    (item) => dailyLoadGroupId(item) === entryId || item.id === entryId,
-  );
-  if (!entries.length && !orderLoad) return;
-  const targetSlot = Number(slotIndex);
-  if (!Number.isInteger(targetSlot) || targetSlot < 0 || targetSlot > 23) return;
-  const currentPanelDate = selectedPanelDate;
-  const previousSlot =
-    orderLoad?.dailyLoadSlot || entries.find((entry) => hasDailyLoadSlot(entry))?.dailyLoadSlot || "";
-  const displacedGroupId = state.stockEntries.find((item) => {
-    return (
-      !entries.includes(item) &&
-      isInvoiceStockEntry(item) &&
-      (item.panelDate || item.date) === currentPanelDate &&
-      Number(item.dailyLoadSlot) === targetSlot
-    );
-  })
-    ? dailyLoadGroupId(
-        state.stockEntries.find((item) => {
-          return (
-            !entries.includes(item) &&
-            isInvoiceStockEntry(item) &&
-            (item.panelDate || item.date) === currentPanelDate &&
-            Number(item.dailyLoadSlot) === targetSlot
-          );
-        }),
-      )
-    : "";
-  if (displacedGroupId) {
-    state.stockEntries
-      .filter((item) => dailyLoadGroupId(item) === displacedGroupId)
-      .forEach((item) => {
-        item.dailyLoadSlot = previousSlot;
-      });
+  const moves = entryId.startsWith("order-")
+    ? state.orders
+        .filter(
+          (order) =>
+            "order-" + order.id === entryId &&
+            isWarehouseLoadOrder(order) &&
+            warehouseOrderPanelDate(order) === selected,
+        )
+        .map(({ id }) => ({ kind: "order", id, day, slot }))
+    : state.stockEntries
+        .filter(
+          (entry) =>
+            (entry.panelDate || entry.date) === selected &&
+            isInvoiceStockEntry(entry) &&
+            dailyLoadGroupId(entry) === entryId,
+        )
+        .map(({ id }) => ({ kind: "entry", id, day, slot }));
+  if (!moves.length) return renderDailyLoadBoard();
+  moving = true;
+  try {
+    await movimentarPainel(moves);
+    if (qs("#daily-load-date").value === selected && (await refreshView("dashboard", { day: selected })))
+      showToast(slot === null ? "Data do painel alterada." : "Posição atualizada.");
+  } catch (error) {
+    renderDailyLoadBoard();
+    showToast(error.message);
+  } finally {
+    moving = false;
   }
-  const displacedOrder = state.orders.find((order) => {
-    return (
-      order !== orderLoad &&
-      isWarehouseLoadOrder(order) &&
-      warehouseOrderPanelDate(order) === currentPanelDate &&
-      Number(order.dailyLoadSlot) === targetSlot
-    );
-  });
-  if (displacedOrder) displacedOrder.dailyLoadSlot = previousSlot;
-  if (orderLoad) {
-    orderLoad.panelDate = currentPanelDate;
-    orderLoad.dailyLoadSlot = targetSlot;
-  }
-  entries.forEach((entry) => {
-    entry.panelDate = currentPanelDate;
-    entry.dailyLoadSlot = targetSlot;
-  });
-  saveState();
-  renderAll();
 }
 
 export function bindDashboardEvents() {
@@ -481,7 +443,7 @@ export function bindDashboardEvents() {
   qs("#daily-load-grid").addEventListener("change", (event) => {
     const input = event.target.closest("[data-load-panel-date]");
     if (!input) return;
-    updateDailyLoadPanelDate(input.dataset.loadPanelDate, input.value);
+    moveCard(input.dataset.loadPanelDate, input.value, null);
   });
   qs("#daily-load-grid").addEventListener("dragstart", (event) => {
     if (isDashboardDateLocked(qs("#daily-load-date")?.value || today)) {
@@ -505,6 +467,6 @@ export function bindDashboardEvents() {
     if (!slot) return;
     event.preventDefault();
     const entryId = event.dataTransfer.getData("text/plain");
-    if (entryId) moveDailyLoadEntry(entryId, slot.dataset.loadSlot);
+    if (entryId) moveCard(entryId, qs("#daily-load-date").value || today, Number(slot.dataset.loadSlot));
   });
 }

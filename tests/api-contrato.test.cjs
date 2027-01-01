@@ -800,3 +800,75 @@ test("API recusa campos ambíguos e objetos profundos antes de gravar dados e pe
     invalid,
   );
 });
+
+test("painel aceita apenas uma carga por comando e encaminha a posição zero", async (t) => {
+  const calls = [];
+  const handler = await startApi(
+    t,
+    { SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic },
+    async (url, options) => {
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "u" });
+      assert.ok(url.endsWith("/rpc/cimento_mover_carga"));
+      calls.push(JSON.parse(options.body));
+      return Response.json({ revision: 5 });
+    },
+  );
+  const request = (moves, key = "move-1") =>
+    handler(
+      new Request("https://api.example.test/v1/dashboard/mover", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer tok",
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({ expectedRevision: 4, moves }),
+      }),
+    );
+  const row = { kind: "entry", id: "N1", slot: 0, day: "2027-01-05" };
+  for (const moves of [
+    [],
+    [row, row],
+    [row, { ...row, id: "N2", slot: 2 }],
+    [{ ...row, slot: 24 }],
+    [{ ...row, slot: "0" }],
+    [{ ...row, day: "2027-02-29" }],
+    [{ ...row, quantity: 1 }],
+    [null],
+  ]) {
+    assert.equal((await request(moves)).status, 400);
+  }
+  assert.equal((await request([row], "")).status, 400);
+  assert.equal((await request([row])).status, 200);
+  assert.deepEqual(calls, [
+    { p_expected_revision: 4, p_movimentos: [row], p_idempotency_key: "move-1" },
+  ]);
+});
+
+test("logística restringe o período, não lê entradas e recusa misturar revisões", async () => {
+  const { viewQuery } = require("../backend/api/queries.mjs");
+  const run = viewQuery("logistica");
+  const calls = [];
+  const rpc = async (name, p) => {
+    calls.push(p);
+    return {
+      profile: { permissions: { logistica: true } },
+      revision: calls.length,
+      state: { orders: [] },
+      more: [],
+    };
+  };
+  await assert.rejects(
+    run({ body: { filters: { inicio: "2027-01-03", fim: "2027-01-02" } }, rpc }),
+    (e) => e.problem.status === 400,
+  );
+  await assert.rejects(
+    run({ body: { filters: { inicio: "2027-01-01", fim: "2027-01-02" } }, rpc }),
+    (e) => e.problem.status === 409,
+  );
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls[0].p_chaves, ["orders"]);
+  assert.equal(calls[0].p_dia, "2027-01-01");
+  assert.equal(calls[0].p_busca, "logistica:2027-01-02");
+  assert.ok(!calls[1].p_chaves.includes("stockEntries"));
+});

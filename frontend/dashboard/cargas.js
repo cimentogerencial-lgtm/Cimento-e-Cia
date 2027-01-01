@@ -1,6 +1,7 @@
 import { cleanDriverName } from "../configuracoes/regras.js";
 import { stockLocations } from "../estoque/regras.js";
 import { cleanOvNumber } from "../notas/regras.js";
+import { orderItems } from "../pedidos/regras.js";
 import { formatQty, normalizeSearch } from "../shared/format.js";
 
 export function isInvoiceStockEntry(entry) {
@@ -43,6 +44,24 @@ export function isWarehouseLoadOrder(order) {
 
 export function warehouseOrderPanelDate(order) {
   return order.panelDate || order.deliveryForecast || order.date;
+}
+
+export function buildWarehouseOrderLoad(order) {
+  return {
+    id: `order-${order.id}`,
+    isWarehouseOrder: true,
+    orderId: order.id,
+    date: order.deliveryForecast || order.date,
+    panelDate: order.panelDate,
+    factoryOrder: order.id,
+    products: orderItems(order).map(
+      (item) => `${item.product || "-"} (${formatQty(Number(item.qty || 0))})`,
+    ),
+    quantity: Number(order.qty || 0),
+    loadedBy: order.driver,
+    location: order.stockLocation,
+    dailyLoadSlot: order.dailyLoadSlot,
+  };
 }
 
 export function buildDailyLoadGroups(entries) {
