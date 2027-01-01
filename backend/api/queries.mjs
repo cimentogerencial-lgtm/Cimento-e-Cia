@@ -1,3 +1,4 @@
+import { isValidIsoDate } from "../../supabase/functions/_shared/payload-validation.mjs";
 import { InvalidInput } from "./operations.mjs";
 
 const setup =
@@ -38,14 +39,7 @@ function options(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) invalid();
   const { offset = 0, day, search, filters, mode = "page", knownRevision } = input;
   if (!Number.isSafeInteger(offset) || offset < 0 || offset > 2147483647) invalid();
-  if (
-    day &&
-    (typeof day !== "string" ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(day) ||
-      !Number.isFinite(Date.parse(day)) ||
-      new Date(day).toISOString().slice(0, 10) !== day)
-  )
-    invalid();
+  if (day != null && day !== "" && !isValidIsoDate(day)) invalid();
   if (search != null && (typeof search !== "string" || search.length > 1024)) invalid();
   if (
     filters != null &&
@@ -53,7 +47,7 @@ function options(input) {
   )
     invalid();
   if (!["page", "complete", "directory"].includes(mode)) invalid();
-  if (knownRevision != null && !Number.isSafeInteger(knownRevision)) invalid();
+  if (knownRevision != null && (!Number.isSafeInteger(knownRevision) || knownRevision < 0)) invalid();
   return { offset, day, search, filters, mode, knownRevision };
 }
 
@@ -61,6 +55,20 @@ function options(input) {
 export function viewQuery(view) {
   return async ({ body, rpc }) => {
     const { offset, day, search, filters, mode, knownRevision } = options(body);
+    if (mode === "directory" && view !== "clientes") invalid();
+    if (filters && ["pedidos", "financeiro"].includes(view)) {
+      for (const name of view === "pedidos" ? ["inicio", "fim"] : ["vencimento"]) {
+        const date = filters[name];
+        if (date != null && date !== "" && !isValidIsoDate(date)) invalid();
+      }
+      if (view === "pedidos" && filters.inicio && filters.fim && filters.inicio > filters.fim) invalid();
+      if (
+        view === "financeiro" &&
+        filters.valor != null &&
+        (!Number.isFinite(filters.valor) || filters.valor < 0)
+      )
+        invalid();
+    }
     const complete = mode === "complete";
     const compact = view === "clientes" && mode === "page";
     const pagedOrders = view === "pedidos" && !complete;

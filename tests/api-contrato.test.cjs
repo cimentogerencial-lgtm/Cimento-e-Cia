@@ -725,3 +725,32 @@ test("financeiro aceita somente os campos da operação e envia a identidade aut
     { p_expected_revision: 1, p_idempotency_key: "req-2", p_acao: "estornar", p_id: "T1" },
   ]);
 });
+
+test("consulta de cadastro não carrega pedidos e financeiro e rejeita filtros inválidos antes da RPC", async () => {
+  const { viewQuery } = require("../backend/api/queries.mjs");
+  const calls = [];
+  const rpc = async (name, params) => {
+    calls.push(params);
+    return {
+      profile: { permissions: { clientes: true } },
+      state: { customers: [] },
+      more: [],
+      revision: 7,
+    };
+  };
+  await viewQuery("clientes")({ body: { search: "12345678901" }, rpc });
+  assert.equal(calls[0].p_busca, "12345678901");
+  assert.equal(calls[0].p_tamanho, 50);
+  assert.ok(!calls[0].p_chaves.some((key) => ["orders", "receivables"].includes(key)));
+  for (const [view, filters] of [
+    ["financeiro", { valor: -1 }],
+    ["financeiro", { vencimento: "2026-02-30" }],
+    ["pedidos", { inicio: "2026-01-02", fim: "2026-01-01" }],
+  ]) {
+    await assert.rejects(
+      viewQuery(view)({ body: { filters }, rpc }),
+      (err) => err.problem.status === 400,
+    );
+  }
+  assert.equal(calls.length, 1);
+});

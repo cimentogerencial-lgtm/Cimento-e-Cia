@@ -11,7 +11,7 @@ select public.cimento_register_member('00000000-0000-0000-0000-000000000812',
 insert into cimento_core.contas_financeiras(codigo_legado,nome,saldo) values ('C1','Caixa',0);
 insert into cimento_core.produtos(codigo_legado,nome,nome_normalizado) values ('P1','Cimento','cimento');
 insert into cimento_core.clientes(chave_legado,documento,nome,nome_normalizado)
-  values ('123','123','Exemplo','exemplo');
+  values ('doc:123','123','Exemplo','exemplo');
 set role authenticated;
 set request.jwt.claim.sub='00000000-0000-0000-0000-000000000811';
 do $teste$
@@ -76,6 +76,12 @@ begin
     assert false, 'Pedido com baixa parcial foi reemitido.';
   exception when raise_exception then null;
   end;
+  -- Contato não é uma reemissão da venda. O pagamento e as parcelas são preservados.
+  rev := public.cimento_save(rev,'{"customers":{"upserts":[{"document":"123","name":"Novo nome","address":"Rua A","phone":"12345"}]}}');
+  estado := public.cimento_load()->'state';
+  assert estado->'orders' @> '[{"id":"PV-01","customer":"Novo nome","address":"Rua A"}]';
+  assert estado->'receivables' @> '[{"id":"PV-01-P1","customer":"Novo nome","paidValue":10}]';
+  pedido := estado->'orders'->0;
   rev := (public.cimento_movimentar_recebivel(rev,'estornar-pedido','estornar',
     'PV-01-P1')->>'revision')::bigint;
   rev := public.cimento_save(rev,jsonb_build_object('orders',jsonb_build_object('upserts',

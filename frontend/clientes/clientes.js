@@ -299,7 +299,6 @@ async function handleCustomerForm(event) {
   if (submitButton) submitButton.disabled = true;
   try {
     const data = new FormData(form);
-    if (!(await loadCustomerDependencies())) return;
     const documentValue = cleanDocument(data.get("document"));
     const name = String(data.get("name")).trim();
     const fantasy = String(data.get("fantasy") || "").trim();
@@ -334,7 +333,11 @@ async function handleCustomerForm(event) {
       return;
     }
 
+    // A troca do documento exige conferir duplicidade e vínculos.
+    // No mesmo CPF/CNPJ o banco replica o contato sem enviar o histórico.
     if (editingCustomerDocument) {
+      const changedDocument = editingCustomerDocument !== documentValue;
+      if (changedDocument && !(await loadCustomerDependencies())) return;
       const customer = findCustomer(editingCustomerDocument);
       if (!customer) {
         resetCustomerForm();
@@ -372,22 +375,27 @@ async function handleCustomerForm(event) {
       customer.lastPrices = customer.lastPrices || {};
       customer.updatedAt = new Date().toISOString();
 
-      state.orders.forEach((order) => {
-        if (order.customerDoc === oldDocument) {
-          order.customerDoc = customer.document;
-          order.customer = customer.name;
-          order.address = customer.address;
-          order.phone = customer.phone;
-        }
-      });
+      if (changedDocument || !cloudReady) {
+        const linkedOrders = new Set();
+        state.orders.forEach((order) => {
+          if (order.customerDoc === oldDocument) {
+            linkedOrders.add(order.id);
+            order.customerDoc = customer.document;
+            order.customer = customer.name;
+            order.address = customer.address;
+            order.phone = customer.phone;
+          }
+        });
 
-      state.receivables.forEach((receivable) => {
-        const order = state.orders.find((item) => item.id === receivable.origin);
-        if (order?.customerDoc === customer.document || receivable.customer === oldName) {
-          receivable.customer = customer.name;
-        }
-      });
-
+        state.receivables.forEach((receivable) => {
+          if (
+            linkedOrders.has(receivable.origin) ||
+            (!receivable.origin && receivable.customer === oldName)
+          ) {
+            receivable.customer = customer.name;
+          }
+        });
+      }
       resetCustomerForm();
       saveState();
       const cloudSaved = await saveStateToCloudNow();
@@ -402,6 +410,7 @@ async function handleCustomerForm(event) {
       return;
     }
 
+    if (cloudReady && !(await refreshView("clientes", { search: documentValue }))) return;
     upsertCustomer({
       document: documentValue,
       name,
@@ -427,6 +436,7 @@ async function handleCustomerForm(event) {
       );
       return;
     }
+    if (cloudReady) await customerList();
     showToast("Cliente salvo.");
   } finally {
     savingCustomer = false;
