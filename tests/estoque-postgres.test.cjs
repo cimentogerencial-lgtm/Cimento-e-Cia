@@ -63,15 +63,19 @@ test("Estoque, notas e fretes íntegros na gravação da API", { timeout: 120000
     },
   );
 
-  await t.test("A trava considera a data anterior e também protege exclusões", async () => {
+  await t.test("A trava considera a data anterior e também protege exclusões", async (scenario) => {
     await save({ stockLockDate: entry.date });
+    scenario.after(() => save({ stockLockDate: "" }));
     await reject(upsert({ ...entry, date: "2026-12-02" }), /Estoque travado/);
     const { state } = await load();
     await reject(
       { stockEntries: state.stockEntries.filter((e) => e.id !== debit.id) },
       /período travado/,
     );
-    await save({ stockLockDate: "" });
+    await reject(
+      upsert({ ...entry, date: "2026-12-02" }, { ...debit, date: "2026-12-02" }),
+      /Estoque travado/,
+    );
   });
 
   await t.test("A tarifa é única por cidade e modalidade", async () => {
