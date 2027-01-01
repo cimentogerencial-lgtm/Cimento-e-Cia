@@ -17,10 +17,6 @@ function buildQueryString(params = {}) {
   return pairs.length ? `?${pairs.join("&")}` : "";
 }
 
-export async function checkApiHealth() {
-  return apiRequest("/v1/health", { method: "GET" });
-}
-
 // Perfis e revisão apenas. Dados de negócio são lidos sob demanda.
 export async function loadWorkspace({ background = false } = {}) {
   return apiRequest("/v1/modulo", {
@@ -71,20 +67,4 @@ export async function queryOrdersReport(filters = {}) {
   return apiRequest(`/v1/relatorios/pedidos${buildQueryString(filters)}`, {
     method: "GET",
   });
-}
-
-export async function querySalesWeightedAverage(filters = {}) {
-  return apiRequest(`/v1/relatorios/media-ponderada-vendas${buildQueryString(filters)}`, {
-    method: "GET",
-  });
-}
-
-export async function queryStockBalances(filters = {}) {
-  return apiRequest(`/v1/estoque/saldos${buildQueryString(filters)}`, {
-    method: "GET",
-  });
-}
-
-export async function queryReceivablesSummary(filters = {}) {
-  return apiRequest(`/v1/financeiro/recebiveis-resumo${buildQueryString(filters)}`, { method: "GET" });
 }

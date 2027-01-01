@@ -1,7 +1,7 @@
 {
   "moduleCount": 55,
   "applicationModuleCount": 54,
-  "importCount": 306,
+  "importCount": 304,
   "cyclicGroups": [],
   "modules": [
     {
@@ -49,8 +49,8 @@
     },
     {
       "file": "clientes/clientes.js",
-      "bytes": 25369,
-      "lines": 687,
+      "bytes": 25870,
+      "lines": 697,
       "imports": [
         "clientes/cadastro.js",
         "clientes/consulta.js",
@@ -263,8 +263,8 @@
     },
     {
       "file": "estoque/movimentacoes.js",
-      "bytes": 22514,
-      "lines": 588,
+      "bytes": 23134,
+      "lines": 607,
       "imports": [
         "estoque/razao.js",
         "estoque/view-state.js",
@@ -359,11 +359,10 @@
     },
     {
       "file": "financeiro/financeiro.js",
-      "bytes": 16476,
-      "lines": 402,
+      "bytes": 16150,
+      "lines": 396,
       "imports": [
         "financeiro/regras.js",
-        "shared/session.js",
         "pedidos/formulario.js",
         "shared/dom.js",
         "shared/sync.js",
@@ -380,15 +379,13 @@
     },
     {
       "file": "financeiro/regras.js",
-      "bytes": 5102,
-      "lines": 136,
+      "bytes": 3859,
+      "lines": 110,
       "imports": [
-        "shared/session.js",
         "shared/format.js",
         "shared/store.js"
       ],
       "stateKeys": [
-        "financialAccounts",
         "receivables"
       ]
     },
@@ -478,8 +475,8 @@
     },
     {
       "file": "notas/notas.js",
-      "bytes": 16621,
-      "lines": 483,
+      "bytes": 16668,
+      "lines": 484,
       "imports": [
         "notas/regras.js",
         "configuracoes/regras.js",
@@ -572,8 +569,8 @@
     },
     {
       "file": "pedidos/formulario.js",
-      "bytes": 47707,
-      "lines": 1227,
+      "bytes": 48026,
+      "lines": 1234,
       "imports": [
         "shared/module-data.js",
         "pedidos/edicao.js",
@@ -731,8 +728,8 @@
     },
     {
       "file": "shared/api-client.js",
-      "bytes": 2492,
-      "lines": 80,
+      "bytes": 2181,
+      "lines": 71,
       "imports": [
         "shared/http.js"
       ],
@@ -775,8 +772,8 @@
     },
     {
       "file": "shared/module-data.js",
-      "bytes": 1344,
-      "lines": 42,
+      "bytes": 1424,
+      "lines": 43,
       "imports": [
         "shared/http.js"
       ],
@@ -860,8 +857,8 @@
     },
     {
       "file": "shared/sync.js",
-      "bytes": 13253,
-      "lines": 419,
+      "bytes": 15683,
+      "lines": 476,
       "imports": [
         "shared/dom.js",
         "shared/store.js",

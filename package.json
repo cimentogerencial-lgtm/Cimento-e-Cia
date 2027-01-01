@@ -16,7 +16,7 @@
     "start": "node backend/server.mjs",
     "test": "node --experimental-vm-modules --test tests/*.test.cjs",
     "test:unit": "node --experimental-vm-modules --test tests/arquitetura.test.cjs tests/concorrencia.test.cjs tests/negocio.test.cjs tests/saldos.test.cjs tests/interface.test.cjs tests/segredos.test.cjs tests/auth-rbac.test.cjs tests/api-contrato.test.cjs",
-    "test:postgres": "node --experimental-vm-modules --test tests/postgres.test.cjs tests/relacional.test.cjs tests/paridade-relacional.test.cjs tests/preservacao-legado.test.cjs tests/rls.test.cjs tests/auth-rbac-postgres.test.cjs tests/api-postgres.test.cjs",
+    "test:postgres": "node --experimental-vm-modules --test tests/postgres.test.cjs tests/relacional.test.cjs tests/paridade-relacional.test.cjs tests/preservacao-legado.test.cjs tests/rls.test.cjs tests/auth-rbac-postgres.test.cjs tests/api-postgres.test.cjs tests/financeiro-postgres.test.cjs tests/pedidos.test.cjs tests/estoque-postgres.test.cjs",
     "migrate:relational": "node scripts/migrar-dados-relacional.cjs",
     "check:structure": "node --experimental-vm-modules scripts/diagnosticar-estrutura.cjs",
     "check:secrets": "node scripts/auditar-segredos.cjs",
