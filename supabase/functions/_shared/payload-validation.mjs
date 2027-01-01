@@ -147,7 +147,7 @@ const dateFields = new Map([
   ["receivables", ["due", "paymentDate"]],
 ]);
 
-function validateDomainRecord(domain, record, path, details) {
+function validateDomainRecord(domain, record, path, details, { fullList, documents }) {
   const pushError = (subField, code, message) => {
     details.push({
       field: subField ? `${path}.${subField}` : path,
@@ -157,8 +157,8 @@ function validateDomainRecord(domain, record, path, details) {
   };
 
   if (["drivers", "salespeople", "paymentMethods", "paymentTerms"].includes(domain)) {
-    if (typeof record !== "string") {
-      pushError("", "INVALID_TYPE", "O item do catálogo deve ser texto.");
+    if (typeof record !== "string" || !record.trim()) {
+      pushError("", "INVALID_TYPE", "O item do catálogo deve ser texto não vazio.");
     }
     return;
   }
@@ -237,22 +237,45 @@ function validateDomainRecord(domain, record, path, details) {
     }
 
     case "customers": {
-      if (
-        record.document !== undefined &&
-        typeof record.document !== "string" &&
-        typeof record.document !== "number"
-      ) {
-        pushError("document", "INVALID_TYPE", "Documento do cliente inválido.");
+      const validType = ["string", "number"].includes(typeof record.document);
+      const document = validType ? String(record.document) : "";
+      const digits = document.replace(/\D/g, "");
+      if (digits && documents.has(digits)) {
+        pushError("document", "DUPLICATE_DOCUMENT", "Cliente repetido no mesmo lote.");
       }
-      if (record.name !== undefined && typeof record.name !== "string") {
-        pushError("name", "INVALID_TYPE", "Nome do cliente deve ser texto.");
+      if (digits) documents.add(digits);
+      // Em uma substituição só o banco pode distinguir o histórico inalterado.
+      if (
+        (record.document !== undefined && !validType) ||
+        (!fullList &&
+          (!/^[0-9./\s-]+$/.test(document) ||
+            /^\s*-/.test(document) ||
+            ![11, 14].includes(digits.length)))
+      ) {
+        pushError("document", "INVALID_DOCUMENT", "Informe um CPF com 11 ou CNPJ com 14 dígitos.");
+      }
+      if (typeof record.name !== "string" || !record.name.trim()) {
+        pushError("name", "INVALID_NAME", "Informe o nome do cliente.");
+      }
+      if (
+        (record.payment != null && typeof record.payment !== "string") ||
+        (record.paymentTerm != null && typeof record.paymentTerm !== "string")
+      ) {
+        pushError("payment", "INVALID_TYPE", "Forma e prazo de pagamento devem ser texto.");
+      } else if (!fullList && record.paymentTerm?.trim() && !record.payment?.trim()) {
+        pushError(
+          "payment",
+          "REQUIRED_PAYMENT",
+          "Informe a forma de pagamento para o prazo do cliente.",
+        );
       }
       if (record.lastPrices !== undefined && record.lastPrices !== null) {
         if (!isPlainObject(record.lastPrices)) {
           pushError("lastPrices", "INVALID_TYPE", "Histórico lastPrices deve ser um objeto.");
         } else {
           for (const [prodKey, priceVal] of Object.entries(record.lastPrices)) {
-            if (!isOptionalNonNegativeNumber(priceVal)) {
+            const price = toFiniteNumber(priceVal);
+            if (!prodKey.trim() || price === null || price < 0) {
               pushError(
                 `lastPrices.${prodKey}`,
                 "INVALID_RANGE",
@@ -525,9 +548,10 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
       }
 
       if (COLLECTION_STATE_KEYS.has(key)) {
+        const batch = { fullList: Array.isArray(value), documents: new Set() };
         if (Array.isArray(value)) {
           value.forEach((record, index) => {
-            validateDomainRecord(key, record, `changes.${key}[${index}]`, details);
+            validateDomainRecord(key, record, `changes.${key}[${index}]`, details, batch);
           });
         } else if (isPlainObject(value)) {
           if ("upserts" in value) {
@@ -545,7 +569,13 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
               });
             } else {
               value.upserts.forEach((record, index) => {
-                validateDomainRecord(key, record, "changes." + key + ".upserts[" + index + "]", details);
+                validateDomainRecord(
+                  key,
+                  record,
+                  "changes." + key + ".upserts[" + index + "]",
+                  details,
+                  batch,
+                );
               });
             }
             continue;
@@ -586,7 +616,7 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
               return;
             }
             seenOrdinals.add(entry.ordinal);
-            validateDomainRecord(key, entry.payload, `${itemPath}.payload`, details);
+            validateDomainRecord(key, entry.payload, `${itemPath}.payload`, details, batch);
           });
         } else {
           details.push({

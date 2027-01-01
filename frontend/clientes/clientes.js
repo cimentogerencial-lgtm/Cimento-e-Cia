@@ -6,7 +6,6 @@ import {
   normalizeSalespersonName,
   resolveCustomerSalesperson,
 } from "../configuracoes/regras.js";
-import { renderCustomerOptions } from "../pedidos/formulario.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
 import {
   customerPage,
@@ -241,6 +240,12 @@ async function lookupCustomerRegister() {
   }
 
   let customer = findCustomer(doc);
+  // O cliente pode estar em outra página. Consulte o cadastro antes de recorrer à Receita.
+  if (!customer && cloudReady && customerPage) {
+    const token = ++registerLookupToken;
+    if (!(await refreshView("clientes", { search: doc })) || token !== registerLookupToken) return;
+    customer = findCustomer(doc);
+  }
 
   if (!customer && doc.length === 14) {
     if (registerLookupDocInFlight === doc) return;
@@ -259,7 +264,7 @@ async function lookupCustomerRegister() {
         signal: controller?.signal,
       });
       if (requestToken !== registerLookupToken) return;
-      customer = upsertCustomer(cnpjData);
+      customer = cnpjData;
     } catch (error) {
       if (error?.name === "AbortError" || requestToken !== registerLookupToken) return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
@@ -284,10 +289,19 @@ async function lookupCustomerRegister() {
   }
 
   fillCustomerRegisterForm(customer);
-  saveState();
-  renderCustomers();
-  renderCustomerOptions(customer.document);
   showToast("Dados do cliente preenchidos no cadastro.");
+}
+
+async function confirmCustomerChanges() {
+  saveState();
+  const saved = await saveStateToCloudNow();
+  renderAll();
+  if (!saved) {
+    showCloudError(
+      "A alteração dos clientes ainda não foi confirmada pelo servidor. Não feche esta página.",
+    );
+  }
+  return saved;
 }
 
 async function handleCustomerForm(event) {
@@ -300,7 +314,7 @@ async function handleCustomerForm(event) {
   try {
     const data = new FormData(form);
     const documentValue = cleanDocument(data.get("document"));
-    const name = String(data.get("name")).trim();
+    const name = String(data.get("name") || "").trim();
     const fantasy = String(data.get("fantasy") || "").trim();
     const street = String(data.get("street") || "").trim();
     const number = String(data.get("number") || "").trim();
@@ -325,6 +339,10 @@ async function handleCustomerForm(event) {
     const customerPaymentTerm = plainCustomerText(data.get("customerPaymentTerm") || "");
     if (![11, 14].includes(documentValue.length)) {
       showToast("Informe CPF ou CNPJ valido.");
+      return;
+    }
+    if (!name) {
+      showToast("Informe o nome do cliente.");
       return;
     }
 
@@ -359,6 +377,12 @@ async function handleCustomerForm(event) {
       const savedCustomerSalesperson = customer.salesperson || "";
       const savedCustomerPayment = customer.payment || "";
       const savedCustomerPaymentTerm = customer.paymentTerm || "";
+      if (changedDocument) {
+        state.deletedCustomerKeys = (state.deletedCustomerKeys || []).filter(
+          (key) => key !== documentValue,
+        );
+        editingCustomerDocument = documentValue;
+      }
       customer.document = documentValue;
       customer.name = name;
       customer.fantasy = plainCustomerText(fantasy);
@@ -396,16 +420,8 @@ async function handleCustomerForm(event) {
           }
         });
       }
+      if (!(await confirmCustomerChanges())) return;
       resetCustomerForm();
-      saveState();
-      const cloudSaved = await saveStateToCloudNow();
-      renderAll();
-      if (!cloudSaved) {
-        showCloudError(
-          "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
-        );
-        return;
-      }
       showToast("Cliente atualizado.");
       return;
     }
@@ -426,16 +442,8 @@ async function handleCustomerForm(event) {
       payment: customerPayment,
       paymentTerm: customerPaymentTerm,
     });
+    if (!(await confirmCustomerChanges())) return;
     resetCustomerForm();
-    saveState();
-    const cloudSaved = await saveStateToCloudNow();
-    renderAll();
-    if (!cloudSaved) {
-      showCloudError(
-        "Cadastro do cliente mantido neste computador, mas ainda não foi confirmado pelo Supabase. Não feche esta página.",
-      );
-      return;
-    }
     if (cloudReady) await customerList();
     showToast("Cliente salvo.");
   } finally {
@@ -444,7 +452,7 @@ async function handleCustomerForm(event) {
   }
 }
 
-function deleteCustomer(documentValue) {
+async function deleteCustomer(documentValue) {
   const customer = findCustomer(documentValue);
   if (!customer) return;
   const hasOrders = state.orders.some((order) => order.customerDoc === customer.document);
@@ -458,8 +466,7 @@ function deleteCustomer(documentValue) {
     state.deletedCustomerKeys.push(customerKey);
   state.customers = state.customers.filter((item) => item.document !== customer.document);
   if (editingCustomerDocument === customer.document) resetCustomerForm();
-  saveState();
-  renderAll();
+  if (!(await confirmCustomerChanges())) return;
   showToast("Cliente excluído.");
 }
 
@@ -479,7 +486,7 @@ function normalizeCustomerFormInput(event) {
   input.setSelectionRange(nextCursor, nextCursor);
 }
 
-function clearCustomers() {
+async function clearCustomers() {
   if (!state.customers.length) {
     showToast("Nao ha clientes cadastrados para apagar.");
     return false;
@@ -503,9 +510,7 @@ function clearCustomers() {
   qs("#customers-city-filter").value = "";
   qs("#customers-seller-filter").value = "";
   resetCustomerForm();
-  saveState();
-  saveStateToCloudNow();
-  renderAll();
+  if (!(await confirmCustomerChanges())) return false;
   showToast("Clientes apagados.");
   return true;
 }
@@ -574,8 +579,27 @@ async function importCustomersFile(event) {
   importingCustomers = true;
   input.disabled = true;
   try {
-    if (!(await loadCustomerDependencies())) return;
     const customers = parseCustomersImport(await file.text(), file.name);
+    const records = new Map();
+    for (const customer of customers) {
+      const document = cleanDocument(customer?.document || customer?.cpf || customer?.cnpj || "");
+      const name = String(customer?.name || customer?.nome || customer?.razaoSocial || "").trim();
+      if (![11, 14].includes(document.length) || !name || records.has(document)) {
+        showToast("Importação cancelada. Confira nomes e documentos inválidos ou repetidos.");
+        return;
+      }
+      records.set(document, {
+        document,
+        name,
+        address: customer.address || customer.endereco || "",
+        phone: customer.phone || customer.telefone || customer.whatsapp || "",
+      });
+    }
+    if (!records.size) {
+      showToast("O arquivo não contém clientes. Nenhum cadastro foi alterado.");
+      return;
+    }
+    if (!(await loadCustomerDependencies())) return;
     const replaceCustomers = customerImportMode === "replace";
     if (replaceCustomers && state.customers.length) {
       const confirmed = window.confirm(
@@ -587,22 +611,9 @@ async function importCustomersFile(event) {
       qs("#customers-search").value = "";
       resetCustomerForm();
     }
-    let imported = 0;
-    customers.forEach((customer) => {
-      const documentValue = cleanDocument(customer.document || customer.cpf || customer.cnpj || "");
-      const name = String(customer.name || customer.nome || customer.razaoSocial || "").trim();
-      if (![11, 14].includes(documentValue.length) || !name) return;
-      upsertCustomer({
-        document: documentValue,
-        name,
-        address: customer.address || customer.endereco || "",
-        phone: customer.phone || customer.telefone || customer.whatsapp || "",
-      });
-      imported += 1;
-    });
-    saveState();
-    saveStateToCloudNow();
-    renderAll();
+    const imported = records.size;
+    for (const record of records.values()) upsertCustomer(record);
+    if (!(await confirmCustomerChanges())) return;
     showToast(
       replaceCustomers
         ? `${imported} clientes cadastrados no novo CSV.`
@@ -674,7 +685,7 @@ export function bindCustomerEvents() {
   });
   qs("#customers-import-file").addEventListener("change", importCustomersFile);
   qs("#clear-customers-btn").addEventListener("click", async () => {
-    if (await loadCustomerDependencies()) clearCustomers();
+    if (await loadCustomerDependencies()) await clearCustomers();
   });
   qs("#cancel-edit-customer").addEventListener("click", () => {
     resetCustomerForm();
@@ -688,7 +699,7 @@ export function bindCustomerEvents() {
     }
     const deleteButton = event.target.closest("[data-delete-customer]");
     if (deleteButton && (await loadCustomerDependencies()))
-      deleteCustomer(deleteButton.dataset.deleteCustomer);
+      await deleteCustomer(deleteButton.dataset.deleteCustomer);
   });
   qsa("[data-client-tab-button]").forEach((button) => {
     button.addEventListener("click", () => showClientTab(button.dataset.clientTabButton));
