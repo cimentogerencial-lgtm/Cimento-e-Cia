@@ -9,8 +9,7 @@ import {
   stockLocations,
 } from "./regras.js";
 
-// Mesmo critério do razão: ID ou nome normalizado. Um registro só conta uma vez
-// por produto, mesmo quando atende aos dois critérios.
+// Um código identifica uma única marca. O nome atende às linhas antigas sem código.
 export function calculateStockBalances(products = state.stock) {
   const byId = new Map(),
     byName = new Map(),
@@ -25,14 +24,11 @@ export function calculateStockBalances(products = state.stock) {
     }
     balances.set(product, makeEmptyLocations());
   }
-  function matching(id, name, useId = true) {
-    return new Set([
-      ...(useId ? byId.get(id) || [] : []),
-      ...(byName.get(normalizeProductKey(name)) || []),
-    ]);
+  function matching(id, name) {
+    return (id ? byId.get(id) : byName.get(normalizeProductKey(name))) || [];
   }
   for (const entry of state.stockEntries) {
-    const targets = matching(entry.productId, entry.product, Boolean(entry.productId));
+    const targets = matching(entry.productId, entry.product);
     if (entry.distributionStarted) {
       for (const allocation of entryAllocations(entry)) {
         if (allocation.type !== "stock") continue;

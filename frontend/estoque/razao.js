@@ -16,9 +16,9 @@ export function buildStockLedger(productId, selectedLocation = "") {
   if (!product) return { product: null, rows: [], entries: 0, exits: 0, balance: 0 };
   const entries = state.stockEntries
     .filter((entry) => {
-      const sameProductId = entry.productId && entry.productId === product.id;
-      const sameProductNameMatch = sameProductName(entry.product, product.product);
-      return sameProductId || sameProductNameMatch;
+      return entry.productId
+        ? entry.productId === product.id
+        : sameProductName(entry.product, product.product);
     })
     .flatMap((entry) => {
       if (entry.distributionStarted) {
@@ -93,7 +93,9 @@ export function buildStockLedger(productId, selectedLocation = "") {
     .filter((order) => order.deliveryStatus === "Entregue" && order.stockPosted && !order.directLoad)
     .flatMap((order) =>
       orderItems(order)
-        .filter((item) => item.productId === productId || sameProductName(item.product, product.product))
+        .filter((item) =>
+          item.productId ? item.productId === productId : sameProductName(item.product, product.product),
+        )
         .filter(
           (item) =>
             !selectedLocation ||

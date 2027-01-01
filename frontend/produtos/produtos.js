@@ -1,9 +1,10 @@
 import { makeProductId, forgetDeletedProduct, rememberDeletedProduct } from "./regras.js";
 import {
   changeProductLocationQty,
+  isStockDateLocked,
   makeEmptyLocations,
   sameProductName,
-  syncProductTotal,
+  stockLocations,
 } from "../estoque/regras.js";
 import { orderItems } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
@@ -63,31 +64,63 @@ function startEditProduct(productId) {
   qs("#product-form").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function deleteProduct(productId) {
+function matchesProduct(item, product) {
+  return item.productId ? item.productId === product.id : sameProductName(item.product, product.product);
+}
+
+async function confirmProductChange(message) {
+  saveState();
+  const confirmed = await saveStateToCloudNow();
+  renderAll();
+  if (confirmed) showToast(message);
+  else showCloudError("Alteração do produto ainda não confirmada pelo Supabase.");
+}
+
+async function deleteProduct(productId) {
+  if (savingProduct) return;
   const product = state.stock.find((item) => item.id === productId);
   if (!product) return;
   const usedInOrder = state.orders.some((order) =>
-    orderItems(order).some(
-      (item) => item.productId === productId || sameProductName(item.product, product.product),
-    ),
+    orderItems(order).some((item) => matchesProduct(item, product)),
   );
   if (usedInOrder) {
-    showToast("Nao e possivel excluir: produto ja usado em pedido.");
+    showToast("Não é possível excluir um produto usado em pedido.");
     return;
   }
-  rememberDeletedProduct(product);
-  state.stock = state.stock.filter((item) => item.id !== productId);
-  state.stockEntries = state.stockEntries.filter(
-    (entry) => !sameProductName(entry.product, product.product),
-  );
-  state.movements = state.movements.filter(
-    (movement) => !sameProductName(movement.product, product.product),
-  );
-  if (editingProductId === productId) resetProductForm();
-  saveState();
-  saveStateToCloudNow();
-  renderAll();
-  showToast("Produto excluído.");
+  if (state.stockEntries.some((entry) => matchesProduct(entry, product))) {
+    showToast("O produto possui entradas de estoque. Confira os lançamentos antes de excluir.");
+    return;
+  }
+  savingProduct = true;
+  try {
+    rememberDeletedProduct(product);
+    state.stock = state.stock.filter((item) => item.id !== productId);
+    if (editingProductId === productId) resetProductForm();
+    await confirmProductChange("Produto excluído.");
+  } finally {
+    savingProduct = false;
+  }
+}
+
+// O saldo no banco é calculado pelas entradas, inclusive no cadastro de produtos.
+function recordProductAdjustment(product, location, quantity, reason) {
+  const delta = Number(quantity.toFixed(4));
+  if (!delta) return;
+  state.stockEntries.unshift({
+    id: `CAD-${crypto.randomUUID()}`,
+    date: today,
+    invoice: "CADASTRO",
+    factoryOrder: reason,
+    movementType: "ajuste",
+    productId: product.id,
+    product: product.product,
+    quantity: delta,
+    brand: product.factory,
+    loadedBy: "Cadastro de produto",
+    supplier: product.factory,
+    location,
+  });
+  changeProductLocationQty(product, location, delta);
 }
 
 async function handleProductForm(event) {
@@ -104,6 +137,17 @@ async function handleProductForm(event) {
     const batch = String(data.get("batch")).trim() || `CAD-${Date.now().toString().slice(-4)}`;
     const qty = Number(data.get("qty"));
     const min = Number(data.get("min"));
+    const changesQty = editingProductId
+      ? qty !== Number(form.elements.qty.dataset.editInitialQty)
+      : qty > 0;
+    if (!productName || !factory || ![qty, min].every((n) => Number.isFinite(n) && n >= 0)) {
+      showToast("Confira o nome, a marca, o saldo e o estoque mínimo do produto.");
+      return;
+    }
+    if (changesQty && isStockDateLocked(today)) {
+      showToast("Estoque travado para esta movimentação.");
+      return;
+    }
 
     if (editingProductId) {
       const product = state.stock.find((item) => item.id === editingProductId);
@@ -126,50 +170,31 @@ async function handleProductForm(event) {
         return;
       }
 
-      const oldProductName = product.product;
-      const oldFactory = product.factory;
-      const updatedAt = new Date().toISOString();
+      if (changesQty && qty < Number(product.locations?.Arcos || 0)) {
+        showToast("Saldo inferior ao de Arcos. Faça o ajuste por unidade no estoque.");
+        return;
+      }
+      // Pedidos e notas mantêm o nome original e o vínculo pelo ID do produto.
       product.product = productName;
       product.factory = factory;
       product.batch = batch;
-      if (qty !== Number(form.elements.qty.dataset.editInitialQty)) {
-        product.locations = { ...makeEmptyLocations(), Divinopolis: qty };
-        syncProductTotal(product);
-      }
       product.min = min;
-      product.updatedAt = updatedAt;
-
-      state.orders.forEach((order) => {
-        if (order.productId === product.id) {
-          order.product = productName;
-          order.updatedAt = updatedAt;
-        }
-      });
-
-      state.stockEntries.forEach((entry) => {
-        if (entry.product === oldProductName) {
-          entry.product = productName;
-          if (entry.brand === oldFactory) entry.brand = factory;
-          if (entry.supplier === oldFactory) entry.supplier = factory;
-          entry.updatedAt = updatedAt;
-        }
-      });
-
-      state.movements.forEach((movement) => {
-        if (movement.product === oldProductName) {
-          movement.product = productName;
-        }
-      });
+      product.updatedAt = new Date().toISOString();
+      if (changesQty) {
+        // Alterar o total não deve transferir o saldo de outra unidade.
+        const otherUnits = stockLocations
+          .filter((location) => location !== "Divinopolis")
+          .reduce((total, location) => total + Number(product.locations?.[location] || 0), 0);
+        recordProductAdjustment(
+          product,
+          "Divinopolis",
+          qty - otherUnits - Number(product.locations?.Divinopolis || 0),
+          "Ajuste de saldo",
+        );
+      }
 
       resetProductForm();
-      saveState();
-      const cloudSaved = await saveStateToCloudNow();
-      renderAll();
-      if (!cloudSaved) {
-        showCloudError("Alteração do produto ainda não confirmada pelo Supabase.");
-        return;
-      }
-      showToast("Produto atualizado.");
+      await confirmProductChange("Produto atualizado.");
       return;
     }
 
@@ -180,44 +205,21 @@ async function handleProductForm(event) {
       );
     });
 
-    if (existing) {
-      forgetDeletedProduct(existing);
-      existing.batch = batch;
-      changeProductLocationQty(existing, "Divinopolis", qty);
-      existing.min = min;
-    } else {
-      forgetDeletedProduct({ product: productName, factory });
-      const locations = makeEmptyLocations();
-      locations["Divinopolis"] = qty;
-      state.stock.push({
-        id: makeProductId(productName, factory),
-        product: productName,
-        factory,
-        batch,
-        qty,
-        locations,
-        min,
-      });
-    }
-
-    if (qty > 0) {
-      state.stockEntries.unshift({
-        date: today,
-        invoice: "CADASTRO",
-        factoryOrder: "Saldo inicial",
-        product: productName,
-        quantity: qty,
-        brand: factory,
-        loadedBy: "Cadastro de produto",
-        supplier: factory,
-        location: "Divinopolis",
-      });
-    }
+    const product = existing || {
+      id: makeProductId(productName, factory),
+      product: productName,
+      factory,
+      qty: 0,
+      locations: makeEmptyLocations(),
+    };
+    forgetDeletedProduct(product);
+    product.batch = batch;
+    product.min = min;
+    if (!existing) state.stock.push(product);
+    recordProductAdjustment(product, "Divinopolis", qty, "Saldo inicial");
 
     form.reset();
-    saveState();
-    renderAll();
-    showToast("Produto salvo.");
+    await confirmProductChange("Produto salvo.");
   } finally {
     savingProduct = false;
     if (submitButton) submitButton.disabled = false;
