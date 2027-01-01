@@ -43,7 +43,7 @@ A tabela anterior descreve os grupos de acesso. As funções e os gatilhos aplic
 - Emitir, editar ou excluir uma venda exige permissão de pedidos ou administração. A exclusão exige motivo e usa a identidade autenticada.
 - Receber e estornar exigem financeiro ou administração. A mudança do valor pago ocorre na transação da baixa.
 - A edição de contato com o mesmo documento dispara uma rotina privada limitada ao cliente vinculado. O operador não recebe permissão geral para alterar pedidos ou títulos.
-- A migração 20261231130000 separa as políticas sobrepostas. O teste de RLS verifica a sobreposição por tabela, comando e papel. Depois de aplicar a migração, confira também os avisos do Supabase.
+- A migração 20270101125555 separa as políticas sobrepostas. O teste de RLS verifica a sobreposição por tabela, comando e papel. Em 01/01/2027, a auditoria do projeto de testes confirmou a remoção das 12 sobreposições.
 
 ## Preparação do modelo relacional
 

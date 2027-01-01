@@ -22,4 +22,4 @@ A interface consulta o vínculo do usuário e as permissões ao iniciar. Um perf
 
 ## Conferência
 
-Rode `npm run test:unit` para verificar o fluxo HTTP com Auth simulado e `npm run test:postgres` para verificar permissões no PostgreSQL local. Em homologação, teste o login por HTTPS, a troca de conta entre abas e a revogação de acesso durante uma sessão. A proteção contra senhas vazadas é uma configuração separada do Supabase Auth e estava desativada no projeto de testes em 31/12/2026.
+Rode `npm run test:unit` para verificar o fluxo HTTP com Auth simulado e `npm run test:postgres` para verificar permissões no PostgreSQL local. Em homologação, teste o login por HTTPS, a troca de conta entre abas e a revogação de acesso durante uma sessão. A proteção contra senhas vazadas é uma configuração separada do Supabase Auth e continuava desativada no projeto de testes em 01/01/2027. O plano Free da organização não inclui a [proteção nativa](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection).

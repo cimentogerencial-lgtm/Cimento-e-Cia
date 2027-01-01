@@ -2,7 +2,7 @@
 
 A aplicação usa Node.js 24 e Express 5 para servir a interface e a API no mesmo endereço. O Supabase continua responsável por autenticação, permissões e persistência relacional.
 
-Antes de atualizar um ambiente existente, consulte o [roteiro das cinco etapas](docs/entrega-escopo-base.md). A versão exige seis novas migrações em relação à base de 26/12 antes da troca da aplicação.
+Antes de atualizar um ambiente existente, consulte o [roteiro das cinco etapas](docs/entrega-escopo-base.md). O Supabase de testes já recebeu as seis migrações posteriores a 26/12. Confira o histórico de cada ambiente antes de aplicar o SQL.
 
 ## Executar localmente
 
@@ -59,7 +59,7 @@ Use `npm run format` para aplicar a formatação do projeto. O diagnóstico atua
 
 ## GitHub Actions e hospedagem
 
-O [workflow](.github/workflows/cimento.yml) valida pull requests e pushes em `dev` e `main`. Fora dos pull requests, também constrói a imagem e testa a página, o bloqueio de arquivos internos e a autenticação sem credenciais reais.
+O [workflow](.github/workflows/cimento.yml) valida pull requests e pushes em `dev` e `main`. Fora dos pull requests, também constrói a imagem e aguarda o servidor em `/healthz`. Depois verifica a página, o carregamento do JavaScript, o bloqueio de arquivos internos e a autenticação sem credenciais reais. Se o teste falhar, consulte o código HTTP e os logs do contêiner no job `imagem`.
 
 1. Disponibilize o workflow na branch padrão do repositório para habilitar a execução manual. Em **Actions → Cimento e Cia → Run workflow**, selecione `dev` ou `main` e marque `publicar` para enviar a imagem ao GitHub Container Registry. O job precisa de permissão de escrita em Packages.
 2. Use a imagem indicada no resumo do job, identificada pelo SHA do commit. Verifique a visibilidade do pacote. Em um servidor com acesso ao registro, configure as variáveis públicas do projeto e HTTPS. A imagem usa `NODE_ENV=production` e escuta em `PORT` (8780 por padrão). Para um serviço Node sem Docker, use `npm ci --omit=dev` e `npm start` com o mesmo ambiente.
