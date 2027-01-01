@@ -29,12 +29,7 @@ A importação não cria credenciais nem envia convites. Vincule somente usuári
 - Produtos fora do catálogo podem estar inativos para preservar referências de estoque. As consultas operacionais consideram apenas os ativos. Não associe descrições antigas a um SKU de outro peso por semelhança.
 - Mantenha o backup original até a homologação. Para trocar a origem ou recuperar uma importação, use outra base limpa, valide e só depois direcione a aplicação para ela.
 
-```sql
-select codigo_legado, pedido_codigo, valor, valor_pago, valor_pago_original,
-       valor_pago_original - valor_pago as diferenca
-from cimento_core.recebiveis
-where valor_pago_original is not null;
-```
+Execute [conferir-recebimentos.sql](conferir-recebimentos.sql) com acesso administrativo para listar títulos sem conta e valores ajustados na importação. A consulta retorna uma linha por título. As colunas `sem_conta` e `revisar_importacao` podem estar marcadas juntas. Confronte o pedido, a parcela, a data, a forma de pagamento e o valor com o comprovante e o extrato. Registre a conta confirmada e o destino da diferença em controle privado. Não some os dois grupos nem lance outra baixa para preencher uma conta ausente.
 
 ## Login, telas e salvamentos
 

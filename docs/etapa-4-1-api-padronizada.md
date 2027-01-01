@@ -28,7 +28,9 @@ Clientes, pedidos e financeiro usam páginas de 50 registros nas listagens padr�
 
 ## Salvamento
 
-As rotas de registros recebem `expectedRevision` e `records` com 1 a 500 itens. O cabeçalho `Idempotency-Key` é obrigatório nessas rotas. Uma venda que afeta estoque e financeiro usa `workspace/mutations` com `expectedRevision`, `changes` e a chave de idempotência. As alterações relacionadas são enviadas juntas a `cimento_api_save`. Algumas exclusões e cadastros auxiliares ainda usam coleções.
+As rotas de registros recebem `expectedRevision` e `records` com 1 a 500 itens. Essas rotas aceitam somente `expectedRevision` e `records` no corpo. O cabeçalho `Idempotency-Key` é obrigatório nelas e também nas gravações compostas com cookie, inclusive `PATCH /workspace`. A API aceita chamadas antigas com token em operações compostas sem essa chave. Uma venda que afeta estoque e financeiro usa `workspace/mutations` com `expectedRevision`, `changes` e a chave de idempotência. As alterações relacionadas são enviadas juntas a `cimento_api_save`. Algumas exclusões e cadastros auxiliares ainda usam coleções.
+
+Datas informadas para pedidos, previsão de entrega, entradas, vencimentos e pagamentos precisam existir no calendário. A API recusa mudanças vazias, nomes de campo reservados ou com caracteres de controle e objetos com mais de 32 níveis.
 
 A revisão é compartilhada. Em falha de transporte, repita a mesma operação com a mesma chave. Em HTTP 409, atualize os dados antes de conciliar o rascunho. Use outra chave se a operação mudar.
 
