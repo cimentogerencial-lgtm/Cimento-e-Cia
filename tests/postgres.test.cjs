@@ -46,9 +46,8 @@ test(
       }
     }
     async function seed(overrides) {
-      const base = await rpc("cimento_load");
-      await rpc("cimento_save", [
-        base.revision,
+      // A troca completa da massa entre cenários não é uma exclusão operacional.
+      await db.admin.query("select cimento_core.aplicar_estado_relacional($1::jsonb)", [
         { ...structuredClone(initial), ...overrides, usersConfig: undefined },
       ]);
     }
@@ -207,14 +206,36 @@ test(
             },
           ],
         });
-        const browsers = await Promise.all([prepared(), prepared(otherMember)]);
-        for (const browser of browsers) {
-          const finance = await browser.load("financeiro/regras.js");
-          assert.equal(finance.receiveReceivableValue(browser.state.receivables[0], 100), true);
-        }
-        const result = await compete(...browsers);
+        const loaded = await rpc("cimento_load");
+        const results = await Promise.allSettled(
+          [member, otherMember].map((identity) =>
+            rpc(
+              "cimento_movimentar_recebivel",
+              [
+                loaded.revision,
+                "baixa-" + identity,
+                "receber",
+                "R-1",
+                100,
+                "2026-12-12",
+                loaded.state.financialAccounts[0].id,
+              ],
+              identity,
+            ),
+          ),
+        );
+        assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+        assert.equal(results.find((r) => r.status === "rejected").reason.code, "40001");
+        const result = await rpc("cimento_load");
         assert.equal(result.state.receivables[0].paidValue, 100);
         assert.equal(result.state.financialAccounts[0].balance, 100);
+        const undone = await rpc("cimento_movimentar_recebivel", [
+          result.revision,
+          "estorno-concorrencia",
+          "estornar",
+          "R-1",
+        ]);
+        assert.equal(undone.account.balance, 0);
       },
     );
     await t.test(

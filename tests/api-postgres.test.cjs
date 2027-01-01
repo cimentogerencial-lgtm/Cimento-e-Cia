@@ -17,6 +17,18 @@ async function createRealPostgresApiHarness(t, db, tokenDirectory) {
       sql: "select public.cimento_api_load($1) as result",
       values: [body?.p_known_revision ?? null],
     }),
+    cimento_movimentar_recebivel: (body) => ({
+      sql: "select public.cimento_movimentar_recebivel($1,$2,$3,$4,$5,$6,$7) as result",
+      values: [
+        body.p_expected_revision,
+        body.p_idempotency_key,
+        body.p_acao,
+        body.p_id,
+        body.p_valor,
+        body.p_data,
+        body.p_conta,
+      ],
+    }),
     cimento_api_save: (body) => ({
       sql: "select public.cimento_api_save($1, $2::jsonb, $3) as result",
       values: [
@@ -405,7 +417,6 @@ test(
         const { upsertCustomer } = await browser.load("clientes/cadastro.js");
         const { buildStandardOrderItems, nextOrderId } = await browser.load("pedidos/regras.js");
         const { postPreparedOrder } = await browser.load("pedidos/emissao.js");
-        const { receiveReceivableValue } = await browser.load("financeiro/regras.js");
         const { calculateStockBalances } = await browser.load("estoque/saldos.js");
         const reports = await browser.load("relatorios/consultas.js");
 
@@ -548,12 +559,39 @@ test(
           (r) => r.origin === order1Id && r.installment === "1/2",
         );
         assert.ok(firstInstallment);
-        assert.equal(
-          receiveReceivableValue(firstInstallment, firstInstallment.value, "2026-12-15"),
-          true,
-        );
         const revBeforeFinance = revision;
-        await flushThroughApi("tok-financeiro");
+        const payment = {
+          method: "POST",
+          token: "tok-financeiro",
+          headers: { "Idempotency-Key": "test-receber-" + revision },
+          body: {
+            expectedRevision: revision,
+            id: firstInstallment.id,
+            amount: firstInstallment.value,
+            accountId: browser.state.financialAccounts[0].id,
+            paymentDate: "2026-12-15",
+          },
+        };
+        const deniedPayment = await api.callApi("/v1/financeiro/receber", {
+          ...payment,
+          token: "tok-pedidos",
+        });
+        assert.equal(deniedPayment.status, 403);
+
+        const paid = await api.callApi("/v1/financeiro/receber", payment);
+        assert.equal(paid.status, 200, JSON.stringify(paid.body));
+        const updated = paid.body.data;
+        assert.equal(updated.receivable.paidValue, 600);
+        assert.equal(updated.receivable.status, "Recebido");
+        assert.equal(updated.account.balance, 600);
+        assert.equal(updated.orderStatus, "Aberto");
+        assert.equal(updated.revision, revision + 1);
+        revision = updated.revision;
+        const replay = await api.callApi("/v1/financeiro/receber", payment);
+        assert.equal(replay.status, 200);
+        assert.equal(replay.body.data.idempotentReplay, true);
+        assert.equal(replay.body.data.account.balance, 600);
+        Object.assign(firstInstallment, updated.receivable);
 
         // 4. Consulta incremental (?knownRevision=) traz apenas as chaves alteradas na última revisão
         const unchangedCheck = await api.callApi(`/v1/workspace?knownRevision=${revision}`, {
@@ -569,7 +607,7 @@ test(
         assert.equal(deltaLoad.body.data.partial, true);
         assert.ok(Array.isArray(deltaLoad.body.data.state.receivables));
         assert.ok(Array.isArray(deltaLoad.body.data.state.financialAccounts));
-        assert.equal(deltaLoad.body.data.state.orders, undefined);
+        assert.ok(Array.isArray(deltaLoad.body.data.state.orders));
 
         // 5. Carga completa a partir de cimento_core reconstrói 100% do estado sem perda de paridade
         const fullReload = await api.callApi("/v1/workspace", { token: "tok-admin" });
@@ -887,7 +925,7 @@ test(
           )
         ).rows[0];
         assert.equal(deletedHistory.motivo, "Cancelamento solicitado pelo cliente");
-        assert.equal(deletedHistory.excluido_por, "Gestora");
+        assert.equal(deletedHistory.excluido_por, "Usuário tok-pedidos");
 
         // Integridade relacional pós-operações permanece 100% aprovada
         const finalIntegrity = (

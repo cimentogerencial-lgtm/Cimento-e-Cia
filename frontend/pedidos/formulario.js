@@ -931,14 +931,21 @@ async function handleSale(event) {
           .map((item) => `${item.product} ${formatQty(item.qty)} ${money.format(item.price)}`)
           .join(" / ")
       : "";
-    const groupedOrderItems = groupedDirectItems.map((item) => ({
-      productId: item.productId || "",
-      product: item.product || "",
-      qty: Number(item.qty || 0),
-      price: Number(item.price || 0),
-      value: Number(item.value || 0),
-      stockLocation,
-    }));
+    const entriesById = new Map(sourceEntryGroup.map((entry) => [entry.id, entry]));
+    const groupedOrderItems = groupedDirectItems.map((item) => {
+      const entry = entriesById.get(item.sourceEntryId);
+      return {
+        sourceEntryId: item.sourceEntryId,
+        sourceInvoice: entry?.invoice || "",
+        sourceFactoryOrder: entry?.factoryOrder || "",
+        productId: item.productId || "",
+        product: item.product || "",
+        qty: Number(item.qty || 0),
+        price: Number(item.price || 0),
+        value: Number(item.value || 0),
+        stockLocation,
+      };
+    });
     const standardProductsLabel =
       standardOrderItems.length > 1
         ? standardOrderItems.map((item) => `${item.product} ${formatQty(item.qty)}`).join(" / ")
