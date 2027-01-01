@@ -132,6 +132,10 @@ test("Etapa 3.2: RLS e privilégios em PostgreSQL isolado", { timeout: 180000 },
       assert.equal(row.relrowsecurity, true, `${row.schema}.${row.table}`);
       assert.deepEqual([...new Set(row.commands)], ["a", "d", "r", "w"], `${row.schema}.${row.table}`);
     }
+    const duplicates = await db.admin.query(`select tablename,cmd,unnest(roles) as papel
+      from pg_policies where schemaname='cimento_core' and permissive='PERMISSIVE'
+      group by 1,2,3 having count(*)>1`);
+    assert.deepEqual(duplicates.rows, []);
     const role = (
       await db.admin.query(
         "select rolsuper,rolbypassrls,rolcanlogin,rolinherit from pg_roles where rolname='cimento_api'",

@@ -130,6 +130,7 @@ export function renderReceivables() {
   );
   qs("#finance-open").textContent = money.format(summary ? summary.value - summary.paid : balanceTotal);
   qs("#finance-overdue").textContent = money.format(summary?.overdue ?? overdueTotal);
+  const activeAccounts = new Set(state.financialAccounts.map((account) => account.id));
   const pageInfo = qs("#finance-page-info");
   if (pageInfo)
     pageInfo.textContent = count
@@ -146,6 +147,7 @@ export function renderReceivables() {
       .map((item) => {
         const paidValue = Number(item.paidValue || 0);
         const balance = receivableBalance(item);
+        const missingAccount = paidValue > 0 && !activeAccounts.has(item.accountId);
         const isSettled = item.status === "Recebido" || item.status === "Cancelado";
 
         return `
@@ -173,7 +175,7 @@ export function renderReceivables() {
       <td class="right">
         <div class="finance-pay-control">
           ${
-            !isSettled
+            !isSettled && !missingAccount
               ? `
               <input type="text" inputmode="decimal" placeholder="${balance.toFixed(2)}" data-partial-pay="${escapeAttr(item.id)}" />
               <input type="date" value="${escapeAttr(item.paymentDate || today)}" data-payment-date="${escapeAttr(item.id)}" />
@@ -181,7 +183,7 @@ export function renderReceivables() {
             `
               : ""
           }
-          ${paidValue > 0 ? `<button class="danger-btn" type="button" data-receivable-cancel="${escapeAttr(item.id)}">Cancelar</button>` : ""}
+          ${missingAccount ? `<small title="Confira a conta original antes de estornar.">Conta a conciliar</small>` : paidValue > 0 ? `<button class="danger-btn" type="button" data-receivable-cancel="${escapeAttr(item.id)}">Cancelar</button>` : ""}
         </div>
       </td>
     </tr>
