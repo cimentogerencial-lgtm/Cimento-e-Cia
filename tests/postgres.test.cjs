@@ -47,9 +47,16 @@ test(
     }
     async function seed(overrides) {
       // A troca completa da massa entre cenários não é uma exclusão operacional.
-      await db.admin.query("select cimento_core.aplicar_estado_relacional($1::jsonb)", [
-        { ...structuredClone(initial), ...overrides, usersConfig: undefined },
-      ]);
+      await db.admin.query("begin; set local cimento.importacao = 'on'");
+      try {
+        await db.admin.query("select cimento_core.aplicar_estado_relacional($1::jsonb)", [
+          { ...structuredClone(initial), ...overrides, usersConfig: undefined },
+        ]);
+        await db.admin.query("commit");
+      } catch (error) {
+        await db.admin.query("rollback");
+        throw error;
+      }
     }
     async function prepared(identity = member) {
       const loaded = await rpc("cimento_load", [], identity);

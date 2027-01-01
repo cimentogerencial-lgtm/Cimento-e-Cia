@@ -599,7 +599,13 @@ test("Etapa 3.2: RLS e privilégios em PostgreSQL isolado", { timeout: 180000 },
       ]) {
         const operation = actor(identity, async (client) => {
           const loaded = await rpc(client, "cimento_load");
-          const revision = await rpc(client, "cimento_save", [loaded.revision, { [key]: [] }]);
+          const changes = { [key]: [] };
+          if (key === "orders")
+            changes.deletedOrders = ["PV-RLS", "PV-CORE-RLS"].map((orderId) => ({
+              orderId,
+              reason: "Cancelamento de teste",
+            }));
+          const revision = await rpc(client, "cimento_save", [loaded.revision, changes]);
           assert.equal(Number(revision), Number(loaded.revision) + 1);
           if (key === "customers" && permitted) {
             // Inspeciona a gravação na mesma transação após a RPC do usuário.
