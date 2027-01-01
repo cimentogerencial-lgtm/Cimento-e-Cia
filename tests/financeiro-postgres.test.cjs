@@ -1,3 +1,5 @@
+const { readFile } = require("node:fs/promises");
+const path = require("node:path");
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
 const { startPostgres } = require("./helpers/postgres.cjs");
@@ -85,4 +87,46 @@ test("recebimento atômico, saldo da conta, estorno e bloqueio de gravação avu
   assert.equal(after.revision, initial.revision + 3);
   assert.equal(after.state.financialAccounts.find((account) => account.id === "principal").balance, 10);
   assert.equal(after.state.receivables[0].paidValue, 0);
+});
+
+test("conferência lista cada pendência uma vez e o estorno sem conta preserva a revisão", async (t) => {
+  const db = await startPostgres();
+  t.after(() => db.stop());
+  const { admin } = db;
+  await admin.query(`
+    insert into auth.users values ('00000000-0000-0000-0000-000000000112','caixa@example.test');
+    select public.cimento_register_member('00000000-0000-0000-0000-000000000112',
+      'caixa@example.test','Caixa','Financeiro','{"financeiro":true}');
+    insert into cimento_core.contas_financeiras (codigo_legado,nome,saldo) values ('C','Banco',100);
+    insert into cimento_core.recebiveis (codigo_legado, valor, valor_pago, valor_pago_original, status, conta_financeira_id)
+    select codigo, 100, pago, original, case when pago=0 then 'Aberto' else 'Recebido' end,
+           case when tem_conta then c.id end
+    from cimento_core.contas_financeiras c
+    cross join (values ('A',100,110,false), ('B',100,null,false), ('C',100,120,true),
+                       ('D',100,null,true), ('E',0,null,false)) as x(codigo,pago,original,tem_conta)
+    where c.codigo_legado='C';
+  `);
+  const report = await readFile(path.join(__dirname, "../supabase/conferir-recebimentos.sql"), "utf8");
+  const result = await admin.query(report);
+  assert.deepEqual(
+    result.rows.map((row) => [row.titulo, row.sem_conta, row.revisar_importacao]),
+    [
+      ["A", true, true],
+      ["B", true, false],
+      ["C", false, true],
+    ],
+  );
+  await admin.query(
+    "set role authenticated; set request.jwt.claim.sub = '00000000-0000-0000-0000-000000000112'",
+  );
+  await assert.rejects(admin.query(report), { code: "42501" });
+  const load = async () => (await admin.query("select public.cimento_load() as data")).rows[0].data;
+  const before = await load();
+  await assert.rejects(
+    admin.query("select public.cimento_movimentar_recebivel($1,'estorno-legado','estornar','A')", [
+      before.revision,
+    ]),
+    /Conta financeira/,
+  );
+  assert.deepEqual(await load(), before);
 });
