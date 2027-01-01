@@ -2,6 +2,8 @@
 
 A aplicação usa Node.js 24 e Express 5 para servir a interface e a API no mesmo endereço. O Supabase continua responsável por autenticação, permissões e persistência relacional.
 
+Antes de atualizar um ambiente existente, consulte o [roteiro das cinco etapas](docs/entrega-escopo-base.md). A versão exige cinco novas migrações antes da troca da aplicação.
+
 ## Executar localmente
 
 Na raiz do repositório, instale as dependências depois de clonar ou atualizar o arquivo de versões.

@@ -12,6 +12,8 @@ O Express serve a interface e a API na mesma origem. Os caminhos da tabela são 
 | `POST /<tela>/consulta` | Consulta os dados permitidos da tela |
 | `POST /pedidos/ultimo-preco` | Localiza o último preço por documento e produto |
 | `POST /<dominio>/salvar` | Insere ou atualiza registros de clientes, pedidos, estoque ou financeiro |
+| `POST /financeiro/receber` | Registra a baixa parcial ou total em conta ativa |
+| `POST /financeiro/estornar` | Estorna o total recebido na conta original |
 | `POST /workspace/mutations` | Grava alterações relacionadas na mesma transação |
 | `PUT /profiles` | Atualiza perfis com revisão |
 | `POST /usuarios` | Solicita cadastro administrativo à função `manage-users` |
@@ -29,6 +31,22 @@ Clientes, pedidos e financeiro usam páginas de 50 registros nas listagens padr�
 As rotas de registros recebem `expectedRevision` e `records` com 1 a 500 itens. O cabeçalho `Idempotency-Key` é obrigatório nessas rotas. Uma venda que afeta estoque e financeiro usa `workspace/mutations` com `expectedRevision`, `changes` e a chave de idempotência. As alterações relacionadas são enviadas juntas a `cimento_api_save`. Algumas exclusões e cadastros auxiliares ainda usam coleções.
 
 A revisão é compartilhada. Em falha de transporte, repita a mesma operação com a mesma chave. Em HTTP 409, atualize os dados antes de conciliar o rascunho. Use outra chave se a operação mudar.
+
+## Recebimentos
+
+As duas rotas exigem permissão de financeiro ou administração, sessão válida e o cabeçalho `Idempotency-Key`. A baixa recebe o seguinte corpo.
+
+```json
+{
+  "expectedRevision": 42,
+  "id": "titulo-1",
+  "amount": 19.90,
+  "paymentDate": "2026-12-30",
+  "accountId": "conta-1"
+}
+```
+
+O estorno recebe apenas `expectedRevision` e `id`. A quantia da baixa deve ser positiva, com até duas casas decimais e dentro do saldo do título. Baixas parciais sucessivas usam a mesma conta. A função `cimento_movimentar_recebivel` bloqueia a revisão, o título e a conta e confirma saldo, pagamento e situação do pedido em uma única transação. Se outro operador já avançou a revisão depois de uma operação repetida, consulte novamente a tela antes de atualizar os saldos exibidos.
 
 ## Autenticação e diagnóstico
 

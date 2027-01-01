@@ -36,6 +36,15 @@ Na policy interna de `members`, o administrador também pode localizar um alvo i
 
 `workspace` só permite `SELECT/UPDATE` ao executor admitido: esse registro contém a revisão comum dos dados operacionais. A autorização das chaves JSON continua na RPC. Os clientes não recebem acesso direto para contornar essa checagem.
 
+## Restrições por operação
+
+A tabela anterior descreve os grupos de acesso. As funções e os gatilhos aplicam restrições adicionais, mesmo quando a política de linha permite a escrita.
+
+- Emitir, editar ou excluir uma venda exige permissão de pedidos ou administração. A exclusão exige motivo e usa a identidade autenticada.
+- Receber e estornar exigem financeiro ou administração. A mudança do valor pago ocorre na transação da baixa.
+- A edição de contato com o mesmo documento dispara uma rotina privada limitada ao cliente vinculado. O operador não recebe permissão geral para alterar pedidos ou títulos.
+- A migração 20261231130000 separa as políticas sobrepostas. O teste de RLS verifica a sobreposição por tabela, comando e papel. Depois de aplicar a migração, confira também os avisos do Supabase.
+
 ## Preparação do modelo relacional
 
 As tabelas operacionais normalizadas recebem políticas compatíveis com seus grupos de origem. `chaves_excluidas` verifica também a categoria da linha: `customer` usa clientes; `seller_city` e `payment_rule` usam configurações; as demais categorias usam o grupo operacional. `UPDATE` verifica tanto a linha anterior quanto a nova categoria.
