@@ -1,6 +1,14 @@
 # Cimento & Cia — entrega das cinco etapas
 
-Atualização de 01/01/2027. O projeto de testes recebeu as seis migrações e as funções `manage-users` v5 e `cimento-api` v3. O histórico local foi alinhado às 20 versões remotas. Não reaplique os arquivos de 31/12 com a numeração antiga. A produção e os lançamentos financeiros ficaram fora desta atualização.
+Na rodada anterior, o Supabase de testes recebeu as primeiras 20 migrações, `manage-users` v5 e `cimento-api` v3. As quatro migrações seguintes estão preparadas na `dev` e devem ser aplicadas em ordem antes da atualização da aplicação. A produção e os recebimentos históricos ficam fora desta rodada.
+
+## Revisão de 01/01/2027
+
+- A confirmação de gravação exige uma nova revisão do servidor. Se a resposta se perder, use **Tentar salvar** para repetir a mesma operação. **Arquivar e recarregar** pede confirmação, guarda uma cópia no armazenamento da aba e volta aos dados do servidor. O arquivo de revisão fica em `sessionStorage` até o encerramento da aba. Ainda não existe uma tela para comparar essas cópias.
+- Consultar um CNPJ preenche o formulário. A gravação ocorre na confirmação. O banco verifica nomes, duplicidades e documentos com 11 ou 14 dígitos, preservando cadastros antigos inalterados. A regra de tamanho não verifica dígitos de controle. Forma e prazo são comparados aos catálogos disponíveis na transação. Não foi criada uma restrição comercial específica por modalidade, como proibir um prazo para Pix.
+- A logística consulta os pedidos do intervalo, sem ler as entradas históricas. As movimentações auxiliares ainda são carregadas para a entrega. O painel calcula a trava no servidor, recebe um único cartão por operação e confirma a revisão. Valide o calendário com o responsável, inclusive feriados municipais que não constam no calendário nacional.
+- O saldo de um lançamento com código pertence ao produto identificado. O nome permanece como alternativa nas linhas sem código. Confira produtos homônimos e saldos por unidade antes e depois do primeiro recálculo. Ajustar o total no cadastro altera Divinópolis e conserva Arcos. Alterações de Arcos devem ser feitas pelo estoque.
+- A [execução do Actions](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53142631636) passou para a versão anterior. Ainda é preciso validar os novos commits no GitHub e configurar a hospedagem de homologação.
 
 ## Situação por etapa
 
@@ -10,7 +18,7 @@ Atualização de 01/01/2027. O projeto de testes recebeu as seis migrações e a
 | 2. Banco e consultas | Índices para consultas de carga e transferência, busca por documento e atualização do contato sem recarregar o histórico inteiro | Validar o tempo das telas em uso normal com perfis distintos |
 | 3. Segurança | Expiração por inatividade, validação da origem administrativa, restrições por operação e revisão das políticas de linha | Validar os perfis por HTTPS e registrar a decisão sobre a proteção contra senhas vazadas |
 | 4. API e regras | Transações de baixa e estorno, cálculo de pedidos e parcelas no banco, validação da data anterior do estoque em edições individuais e em lote, entrega, notas e frete | Conciliar recebimentos antigos sem conta e conferir o fechamento de uma venda completa |
-| 5. Testes e aceite | Regressões de API, sessão, interface, estoque, pedidos e financeiro incluídas nos comandos de teste | Confirmar a verificação da imagem no GitHub Actions e registrar o aceite do responsável |
+| 5. Testes e aceite | Regressões de API, sessão, interface, estoque, pedidos e financeiro incluídas nos comandos de teste | Validar a nova revisão da imagem no GitHub Actions e registrar o aceite do responsável |
 
 ## Conferência do ambiente de testes
 
@@ -43,7 +51,7 @@ O Express recebe a sessão e valida a requisição. O PostgreSQL confere o usuá
 ## Atualização de um ambiente
 
 1. Confirme o projeto, interrompa as gravações e guarde a versão anterior da aplicação e das funções. Gere uma cópia restaurável do banco em local privado e teste a restauração em ambiente isolado. Registre quantidades de clientes, pedidos e títulos, saldos por conta e estoque por produto.
-2. Confira o [histórico de migração](../supabase/README.md). Se o banco ainda tem somente as 14 migrações anteriores, aplique as seis abaixo em ordem. Caso já existam com outras versões, confira o histórico antes de prosseguir. Em um banco vazio, siga todo o histórico de arquivos SQL. Pare se houver divergência no histórico ou erro de aplicação.
+2. Confira o [histórico de migração](../supabase/README.md). Se o banco ainda tem somente as 14 migrações anteriores, aplique as dez abaixo em ordem. Se já recebeu as 20 migrações, confira e aplique somente as linhas 7 a 10. Caso já existam com outras versões, confira o histórico antes de prosseguir. Em um banco vazio, siga todo o histórico de arquivos SQL. Pare se houver divergência no histórico ou erro de aplicação.
 3. Valide os totais antes de reabrir a escrita. Revise títulos quitados sem conta e avisos de pagamentos limitados ao valor da parcela no relatório de importação. Preserve os comprovantes fora do Git.
 4. Atualize as funções afetadas, incluindo `manage-users`, e configure `ALLOWED_ORIGIN` com a origem da interface. Se houver clientes que usam `cimento-api`, atualize também esse adaptador. Use Node.js 24, `npm ci` e `npm start`. Configure `SUPABASE_URL` e `SUPABASE_PUBLISHABLE_KEY` do ambiente correto. Sem configuração, o desenvolvimento usa o projeto de testes. Use HTTPS e uma única instância enquanto sessões e limites de login estiverem em memória.
 5. Verifique `GET /healthz`, autenticação e `GET /api/v1/health`. Execute o roteiro de aceite antes de liberar usuários. Em caso de divergência, mantenha as gravações suspensas e avalie o impacto. Voltar a imagem não desfaz SQL. Restaure o conjunto compatível em ambiente isolado e reconcilie eventuais gravações posteriores antes de uma reversão autorizada.
@@ -56,6 +64,12 @@ O Express recebe a sessão e valida a requisição. O PostgreSQL confere o usuá
 | 4 | [20270101125555_politicas_e_consultas.sql](../supabase/migrations/20270101125555_politicas_e_consultas.sql) | Políticas de acesso e índices |
 | 5 | [20270101125601_contato_cliente.sql](../supabase/migrations/20270101125601_contato_cliente.sql) | Propagação privada de alterações de contato |
 | 6 | [20270101125606_trava_movimentacoes.sql](../supabase/migrations/20270101125606_trava_movimentacoes.sql) | Verificação da data original das entradas alteradas |
+| 7 | [20270101150000_cadastros.sql](../supabase/migrations/20270101150000_cadastros.sql) | Clientes e catálogos |
+| 8 | [20270101160000_painel.sql](../supabase/migrations/20270101160000_painel.sql) | Movimentação atômica, dias úteis e posições do painel |
+| 9 | [20270101170000_permissoes_operacionais.sql](../supabase/migrations/20270101170000_permissoes_operacionais.sql) | Permissões de escrita, pagamento e estoque por produto |
+| 10 | [20270101180000_logistica_periodo.sql](../supabase/migrations/20270101180000_logistica_periodo.sql) | Filtro de pedidos da logística antes dos itens |
+
+Atualize o Express e a interface juntos. Também atualize o adaptador `cimento-api` se for usado. A versão anterior não conhece a RPC de movimentação do painel. Antes de liberar o acesso, confira com perfis restritos a alteração de uma carga, uma entrega, o ajuste de saldo e uma condição de pagamento, incluindo tentativas fora das permissões.
 
 ## Verificação e aceite
 
@@ -69,9 +83,7 @@ npm run test:unit
 npm run test:postgres
 ```
 
-Em 01/01/2027, após alinhar as 20 versões locais com o Supabase, os 138 testes passaram, sem falhas ou testes ignorados. Formatação e estrutura passaram, com 55 módulos e nenhum ciclo. A auditoria de segredos não encontrou ocorrências nos 168 arquivos analisados da árvore atual.
-
-A verificação local usa HTTP em portas temporárias e PostgreSQL 17 descartável com 20 migrações. O Auth é simulado. O comando `npm test` executa as duas suítes em conjunto. O GitHub Actions também aprovou os 67 testes unitários e os 71 de integração no commit `fe5eeb9`. A verificação da imagem perdeu a conexão na inicialização. A correção de espera passou no ensaio local com interrupção simulada e ainda precisa rodar no GitHub. A conferência cobre a edição de uma entrada já travada, a emissão e a entrega concorrentes, o reenvio de baixas e o bloqueio de estorno sem conta. Não use o modo em memória como evidência de concorrência entre conexões.
+A validação local usa HTTP em portas temporárias, autenticação simulada e PostgreSQL 17 descartável com 24 migrações. A suíte de unidade contém 72 testes e a de integração, 83. O diagnóstico identificou 55 módulos e nenhum ciclo. O comando `npm test` executa as duas suítes em conjunto. A conferência cobre a edição de uma entrada já travada, a emissão e a entrega concorrentes, o reenvio de baixas e o bloqueio de estorno sem conta. Não use o modo em memória como evidência de concorrência entre conexões.
 
 ### Evidências locais
 

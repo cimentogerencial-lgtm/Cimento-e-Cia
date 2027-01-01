@@ -59,6 +59,15 @@ Use `npm run format` para aplicar a formatação do projeto. O diagnóstico atua
 
 ## GitHub Actions e hospedagem
 
+A execução [53142631636](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53142631636) validou o commit `4a23902` da `dev`. O contêiner usado no teste foi removido. O push não cria URL e a etapa de publicação da imagem depende de execução manual.
+
+| Ambiente | Aplicação | Dados e acesso |
+| --- | --- | --- |
+| Homologação | Serviço Node ou Docker ligado à branch `dev`, com URL HTTPS própria | Supabase de testes e contas de homologação |
+| Produção | Preservar a aplicação atual da `main` até o aceite da substituição | O código dessa branch ainda usa Firebase. Ao migrar, separar projeto, credenciais e origem de produção |
+
+Publique a versão de homologação com as migrações correspondentes e configure as variáveis no serviço. O servidor Express deve servir a interface e os caminhos `/api` na mesma origem. Antes de habilitar a gravação, confira se o projeto de dados é o de testes. O [roteiro de entrega](docs/entrega-escopo-base.md) reúne as verificações.
+
 O [workflow](.github/workflows/cimento.yml) valida pull requests e pushes em `dev` e `main`. Fora dos pull requests, também constrói a imagem e aguarda o servidor em `/healthz`. Depois verifica a página, o carregamento do JavaScript, o bloqueio de arquivos internos e a autenticação sem credenciais reais. Se o teste falhar, consulte o código HTTP e os logs do contêiner no job `imagem`.
 
 1. Disponibilize o workflow na branch padrão do repositório para habilitar a execução manual. Em **Actions → Cimento e Cia → Run workflow**, selecione `dev` ou `main` e marque `publicar` para enviar a imagem ao GitHub Container Registry. O job precisa de permissão de escrita em Packages.

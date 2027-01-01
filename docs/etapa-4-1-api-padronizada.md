@@ -12,6 +12,7 @@ O Express serve a interface e a API na mesma origem. Os caminhos da tabela são 
 | `POST /<tela>/consulta` | Consulta os dados permitidos da tela |
 | `POST /pedidos/ultimo-preco` | Localiza o último preço por documento e produto |
 | `POST /<dominio>/salvar` | Insere ou atualiza registros de clientes, pedidos, estoque ou financeiro |
+| `POST /dashboard/mover` | Move um cartão inteiro ou muda sua data, respeitando as travas |
 | `POST /financeiro/receber` | Registra a baixa parcial ou total em conta ativa |
 | `POST /financeiro/estornar` | Estorna o total recebido na conta original |
 | `POST /workspace/mutations` | Grava alterações relacionadas na mesma transação |
@@ -25,6 +26,21 @@ O Express serve a interface e a API na mesma origem. Os caminhos da tabela são 
 O cliente envia JSON com os campos opcionais `mode`, `offset`, `day`, `filters`, `search` e `knownRevision`. A rota define a tela. O servidor escolhe as chaves de dados e o tamanho dos lotes em `backend/api/queries.mjs`. As RPCs verificam as chaves autorizadas e o Express confirma a permissão da tela.
 
 Clientes, pedidos e financeiro usam páginas de 50 registros nas listagens padrão. Uma consulta de pedidos pode reaproveitar o catálogo da mesma revisão. A busca ampliada de clientes e algumas edições precisam de coleções completas. O servidor consulta esses dados em lotes de até 500 e interrompe a leitura com HTTP 409 se a revisão mudar entre lotes.
+
+A logística aceita `filters.inicio` e `filters.fim` no formato ISO e inclui os dois dias. Sem filtros, o servidor consulta o dia corrente em São Paulo. A consulta separa os pedidos do período dos dados auxiliares de estoque. Ao trocar o filtro, a interface cancela a consulta anterior. As gravações continuam até a confirmação.
+
+## Movimentação do painel
+
+Envie `POST /api/v1/dashboard/mover` com a sessão ativa, permissão de painel e `Idempotency-Key`. O exemplo representa um pedido movido para a primeira posição do dia.
+
+```json
+{
+  "expectedRevision": 18,
+  "moves": [{ "kind": "order", "id": "PV-01", "day": "2027-01-04", "slot": 0 }]
+}
+```
+
+Para uma nota, use `kind: "entry"` e envie todas as entradas do mesmo cartão, até 500, com a mesma data e posição. A troca de dia exige `slot: null`. A posição vai de 0 a 23. A RPC verifica origem e destino, considera a trava manual e bloqueia a data após dois dias úteis pelo calendário do painel. Uma mudança de posição em um cartão já ocupado troca as posições persistidas na mesma transação. A resposta traz `revision` e `idempotentReplay`. A interface consulta o painel de novo antes de indicar sucesso. Pedidos e entradas não aceitam uma alteração direta desses campos pelas rotas genéricas.
 
 ## Salvamento
 
