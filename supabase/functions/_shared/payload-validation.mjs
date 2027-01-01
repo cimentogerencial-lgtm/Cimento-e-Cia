@@ -103,25 +103,49 @@ function isOptionalFiniteNumber(value) {
   return toFiniteNumber(value) !== null;
 }
 
-export function sanitizePayload(value) {
+const INVALID_JSON = {
+  ok: false,
+  status: 400,
+  code: "INVALID_JSON",
+  message: "Estrutura JSON inválida ou muito profunda.",
+  details: [],
+};
+
+function sanitizePayload(value, depth = 0) {
+  if (depth > 32) throw new RangeError("JSON muito profundo.");
   if (typeof value === "string") {
     // Remove bytes nulos e caracteres de controle não imprimíveis preservando quebras e tabulação.
     return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
   }
   if (Array.isArray(value)) {
-    return value.map((entry) => sanitizePayload(entry));
+    return value.map((entry) => sanitizePayload(entry, depth + 1));
   }
   if (isPlainObject(value)) {
     const clean = {};
     for (const [key, entry] of Object.entries(value)) {
-      if (FORBIDDEN_OBJECT_KEYS.has(key)) continue;
-      const safeKey = key.replace(/[\u0000-\u001F\u007F]/g, "");
-      clean[safeKey] = sanitizePayload(entry);
+      if (FORBIDDEN_OBJECT_KEYS.has(key) || /[\u0000-\u001F\u007F]/.test(key))
+        throw new RangeError("Nome de campo inválido.");
+      clean[key] = sanitizePayload(entry, depth + 1);
     }
     return clean;
   }
   return value;
 }
+
+function cleanObject(rawPayload) {
+  try {
+    return sanitizePayload(rawPayload);
+  } catch (error) {
+    if (error instanceof RangeError) return null;
+    throw error;
+  }
+}
+
+const dateFields = new Map([
+  ["orders", ["date", "deliveryForecast"]],
+  ["stockEntries", ["date"]],
+  ["receivables", ["due", "paymentDate"]],
+]);
 
 function validateDomainRecord(domain, record, path, details) {
   const pushError = (subField, code, message) => {
@@ -142,6 +166,12 @@ function validateDomainRecord(domain, record, path, details) {
   if (!isPlainObject(record)) {
     pushError("", "INVALID_TYPE", "O registro deve ser um objeto JSON.");
     return;
+  }
+
+  for (const field of dateFields.get(domain) ?? []) {
+    const value = record[field];
+    if (value != null && value !== "" && !isValidIsoDate(value))
+      pushError(field, "INVALID_DATE", "Informe uma data válida no formato YYYY-MM-DD.");
   }
 
   switch (domain) {
@@ -430,7 +460,8 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
     };
   }
 
-  const sanitized = sanitizePayload(rawPayload);
+  const sanitized = cleanObject(rawPayload);
+  if (!sanitized) return INVALID_JSON;
   const details = [];
 
   const expectedRevision = sanitized.expectedRevision;
@@ -467,11 +498,11 @@ export function validateWorkspaceMutationPayload(rawPayload, headerIdempotencyKe
   }
 
   const changes = sanitized.changes;
-  if (!isPlainObject(changes)) {
+  if (!isPlainObject(changes) || Object.keys(changes).length === 0) {
     details.push({
       field: "changes",
       code: "REQUIRED_OBJECT",
-      message: "Informe 'changes' como objeto JSON de alterações.",
+      message: "Informe 'changes' como objeto JSON com pelo menos uma alteração.",
     });
   } else {
     for (const [key, value] of Object.entries(changes)) {
@@ -676,7 +707,8 @@ export function validateProfilesUpdatePayload(rawPayload) {
     };
   }
 
-  const sanitized = sanitizePayload(rawPayload);
+  const sanitized = cleanObject(rawPayload);
+  if (!sanitized) return INVALID_JSON;
   const details = [];
 
   if (

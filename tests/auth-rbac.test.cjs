@@ -109,8 +109,8 @@ async function loginHarness(t, { failRefresh = false, failLogout = false } = {})
   const info = await auth.json();
   assert.deepEqual(Object.keys(info).sort(), ["id", "tag"]);
   const headers = { Cookie: cookie.split(";")[0], "X-Session-Tag": info.tag, "X-Cimento": "1" };
-  const request = (path = "health", extra = {}, method = "GET") =>
-    fetch(base + path, { method, headers: { ...headers, ...extra } });
+  const request = (path = "health", extra = {}, method = "GET", body) =>
+    fetch(base + path, { method, headers: { ...headers, ...extra }, body });
   return { request, renewals: () => renewals };
 }
 
@@ -448,5 +448,18 @@ test("consultas automáticas não prorrogam o tempo de inatividade e a sessão t
   for (let minute = 30; minute <= 480; minute += 30) {
     now.mock.mockImplementation(() => start + (60 + minute) * 60000);
     assert.equal((await active.request()).status, minute === 480 ? 401 : 200);
+  }
+});
+
+test("gravações compostas da sessão exigem chave de reenvio nas duas rotas", async (t) => {
+  const h = await loginHarness(t);
+  const body = JSON.stringify({ expectedRevision: 1, changes: { drivers: ["Teste"] } });
+  for (const [path, method] of [
+    ["workspace/mutations", "POST"],
+    ["workspace", "PATCH"],
+  ]) {
+    const result = await h.request(path, { "Content-Type": "application/json" }, method, body);
+    assert.equal(result.status, 400);
+    assert.equal((await result.json()).error.code, "MISSING_IDEMPOTENCY_KEY");
   }
 });

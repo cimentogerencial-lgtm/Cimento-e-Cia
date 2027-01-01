@@ -144,6 +144,8 @@ export function createApiRouter(express, env, fetcher = fetch) {
             return fail(res, 403, "FORBIDDEN", "Use a consulta da tela.");
           if (res.locals.session && !res.locals.isActive())
             return fail(res, 401, "SESSION_EXPIRED", "Entre novamente para continuar.");
+          if (res.locals.session && operation === save && !req.get("idempotency-key"))
+            return fail(res, 400, "MISSING_IDEMPOTENCY_KEY", "Informe a chave da operação.");
           const data = await operation({
             params: new URL(req.originalUrl, "http://localhost").searchParams,
             body: req.body,

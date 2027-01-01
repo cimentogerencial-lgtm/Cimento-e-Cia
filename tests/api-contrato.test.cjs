@@ -323,6 +323,25 @@ test("Etapa 4.1: validação de payload (400, 413 e 422 com details estruturados
 
   // Validações semânticas de domínio -> 422 VALIDATION_ERROR sem tocar o banco
   const invalidPayloads = [
+    { name: "changes", body: { expectedRevision: 1, changes: {} }, expectedField: "changes" },
+    {
+      name: "changes.orders.upserts[0].deliveryForecast",
+      body: {
+        expectedRevision: 1,
+        changes: { orders: { upserts: [{ id: "PV-1", deliveryForecast: "2026-02-29" }] } },
+      },
+      expectedField: "changes.orders.upserts[0].deliveryForecast",
+    },
+    {
+      name: "changes.stockEntries[0].date",
+      body: { expectedRevision: 1, changes: { stockEntries: [{ id: "ENT-1", date: "2026-04-31" }] } },
+      expectedField: "changes.stockEntries[0].date",
+    },
+    {
+      name: "changes.receivables[0].due",
+      body: { expectedRevision: 1, changes: { receivables: [{ id: "REC-1", due: "2026-00-00" }] } },
+      expectedField: "changes.receivables[0].due",
+    },
     {
       name: "sem expectedRevision",
       body: { changes: { drivers: ["Carlos"] } },
@@ -753,4 +772,31 @@ test("consulta de cadastro não carrega pedidos e financeiro e rejeita filtros i
     );
   }
   assert.equal(calls.length, 1);
+});
+
+test("API recusa campos ambíguos e objetos profundos antes de gravar dados e perfis", async () => {
+  const { save, profiles, modulePage, saveRecords } = require("../backend/api/operations.mjs");
+  const rpc = () => assert.fail("Não deve gravar");
+  const invalid = (e) => e.problem?.status === 400;
+  for (const field of [
+    { "na\u0000me": "Teste" },
+    { constructor: "Teste" },
+    Array.from({ length: 40 }).reduce((value) => [value], 0),
+  ]) {
+    assert.throws(
+      () => save({ body: { expectedRevision: 1, changes: { customers: [field] } }, rpc }),
+      invalid,
+    );
+    await assert.rejects(profiles({ body: { expectedRevision: 1, profiles: [field] }, rpc }), invalid);
+  }
+  await assert.rejects(modulePage({ params: new URLSearchParams("day=2026-02-30"), rpc }), invalid);
+  assert.throws(
+    () =>
+      saveRecords("orders")({
+        body: { expectedRevision: 1, records: [{ id: "PV-1" }], extra: true },
+        idempotencyKey: "abc",
+        rpc,
+      }),
+    invalid,
+  );
 });

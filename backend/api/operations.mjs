@@ -34,7 +34,7 @@ export async function modulePage({ params, rpc }) {
     size > 500 ||
     keys.length > 30 ||
     keys.some((key) => !/^[a-zA-Z]{1,64}$/.test(key)) ||
-    (day && !/^\d{4}-\d{2}-\d{2}$/.test(day)) ||
+    (day && !isValidIsoDate(day)) ||
     (search && search.length > 1024)
   )
     throw new InvalidInput({
@@ -88,7 +88,12 @@ export function report(resource) {
 
 export function saveRecords(domain) {
   return ({ body, idempotencyKey, rpc }) => {
-    if (!idempotencyKey || !Array.isArray(body?.records) || body.changes !== undefined)
+    if (
+      !idempotencyKey ||
+      !isPlainObject(body) ||
+      !Array.isArray(body.records) ||
+      Object.keys(body).some((key) => key !== "records" && key !== "expectedRevision")
+    )
       throw new InvalidInput({
         status: 400,
         code: "INVALID_OPERATION",
