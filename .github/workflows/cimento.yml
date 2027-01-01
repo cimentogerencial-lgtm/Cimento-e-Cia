@@ -56,12 +56,32 @@ jobs:
           docker run -d --name cimento -p 127.0.0.1:8780:8780 \
             -e SUPABASE_URL=https://example.invalid \
             -e SUPABASE_PUBLISHABLE_KEY=sb_publishable_ci_local "$IMAGE"
-          trap 'docker rm -f cimento' EXIT
+          cleanup() {
+            status=$?
+            if [ "$status" -ne 0 ]; then
+              docker logs --tail 80 cimento || true
+            fi
+            docker rm -f cimento >/dev/null || true
+            exit "$status"
+          }
+          trap cleanup EXIT
           url=http://127.0.0.1:8780
-          curl -fsS --retry 8 --retry-connrefused "$url/healthz"
-          curl -fsS "$url/" -o /dev/null
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/api/v1/modulo")" = 401
-          test "$(curl -sS -o /dev/null -w '%{http_code}' "$url/backend/server.mjs")" = 404
+          # A porta publicada pelo Docker pode aceitar e encerrar conexões antes do listen do Node.
+          curl -fsS --max-time 3 --retry 12 --retry-all-errors --retry-delay 1 \
+            --retry-max-time 25 "$url/healthz" -o /dev/null
+          check_status() {
+            actual=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "$url$1")
+            if [ "$actual" != "$2" ]; then
+              echo "::error::$1 retornou HTTP $actual. Esperado $2."
+              return 1
+            fi
+          }
+          check_status /healthz 200
+          check_status / 200
+          check_status /startup.js 200
+          check_status /api/v1/modulo 401
+          check_status /backend/server.mjs 404
+          check_status /.env 404
       - name: Publicar a imagem validada
         if: github.event_name == 'workflow_dispatch' && inputs.publicar && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')
         env:
