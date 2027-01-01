@@ -71,6 +71,7 @@ async function harness(file, dependencies = {}, globals = {}) {
 }
 
 async function syncHarness() {
+  let uuidSequence = 0;
   const initial = {
     orders: [],
     stock: [],
@@ -158,7 +159,7 @@ async function syncHarness() {
     },
     {
       sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-      crypto: { randomUUID: () => "test-page" },
+      crypto: { randomUUID: () => (uuidSequence++ === 0 ? "test-page" : "key-" + uuidSequence) },
     },
   );
   h.api.configureSync({ render() {} });
@@ -462,4 +463,24 @@ test("estorno ignora resposta da sessão anterior", async () => {
   response.resolve({ revision: 2, receivable: { id: "T", paidValue: 200 } });
   await assert.rejects(request, /sessão/);
   assert.equal(h.state.receivables[0].paidValue, 0);
+});
+
+test("consulta atrasada não substitui a baixa e o reenvio conserva a chave", async () => {
+  const h = await syncHarness();
+  const read = deferred();
+  h.api.configureSync({ render() {}, reader: { clear() {}, read: () => read.promise } });
+  const stale = h.api.loadView("financeiro");
+  const keys = [];
+  h.setHandler(async (_, params) => {
+    keys.push(params.key);
+    if (keys.length === 1) throw new Error("Sem resposta");
+    return { revision: 2, receivable: { id: "T", paidValue: 9 }, account: { id: "C", balance: 9 } };
+  });
+  const data = { id: "T", accountId: "C", amount: 9, paymentDate: "2026-12-20" };
+  await assert.rejects(h.api.movimentarRecebivel("receber", data), /Sem resposta/);
+  await h.api.movimentarRecebivel("receber", data);
+  read.resolve(h.remote(1));
+  assert.equal(await stale, false);
+  assert.equal(h.state.receivables[0].paidValue, 9);
+  assert.equal(keys[0], keys[1]);
 });

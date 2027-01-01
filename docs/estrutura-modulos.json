@@ -857,8 +857,8 @@
     },
     {
       "file": "shared/sync.js",
-      "bytes": 15683,
-      "lines": 476,
+      "bytes": 15786,
+      "lines": 478,
       "imports": [
         "shared/dom.js",
         "shared/store.js",

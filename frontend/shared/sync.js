@@ -389,6 +389,8 @@ export async function movimentarRecebivel(action, data) {
   const signature = JSON.stringify([action, body]);
   if (settlementRetry?.signature !== signature)
     settlementRetry = { signature, key: crypto.randomUUID() };
+  // Uma consulta iniciada antes da baixa pode chegar depois da confirmação.
+  mutationVersion += 1;
   const operation = postSettlement(action, body, settlementRetry.key);
   // Sincronização, navegação e logout aguardam a mesma gravação.
   const lock = operation.then(
