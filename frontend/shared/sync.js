@@ -2,6 +2,7 @@ import { qs, showToast } from "./dom.js";
 import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
 import {
+  postBoardMoves,
   postSettlement,
   loadWorkspace,
   saveWorkspaceMutations,
@@ -33,12 +34,6 @@ export async function loadView(view, options = {}, background = false) {
     const result = await moduleReader.read(view, options, current, background);
     if (!current() || !result || startVersion !== mutationVersion || pending || saving || profileSaving)
       return false;
-    dashboardSummary = result.dashboard;
-    financePage = result.finance;
-    orderPage = result.orderPage;
-    customerPage = result.compact
-      ? { offset: options.offset || 0, more: result.more.includes("customers") }
-      : null;
     if (view === "configuracoes" && result.profile?.administrator) {
       const access = await loadWorkspace({ background });
       if (
@@ -52,6 +47,12 @@ export async function loadView(view, options = {}, background = false) {
         return false;
       result.state.usersConfig = access.state.usersConfig;
     }
+    dashboardSummary = result.dashboard;
+    financePage = result.finance;
+    orderPage = result.orderPage;
+    customerPage = result.compact
+      ? { offset: options.offset || 0, more: result.more.includes("customers") }
+      : null;
     activeModule = { view, options };
     applyRemote(result);
     return true;
@@ -96,7 +97,7 @@ let sessionGeneration = 0;
 let profile = null;
 let refreshing = false;
 let profileSaving = false;
-let settlementRetry;
+let commandRetry;
 
 export function sellerCityKey(rule) {
   return `${normalizeSearch(rule?.city || "")}|${normalizeSearch(rule?.uf || "MG")}`;
@@ -122,6 +123,11 @@ export function saveState() {
   timer = setTimeout(saveStateToCloudNow, 1500);
 }
 
+export async function saveAndConfirm() {
+  saveState();
+  return saveStateToCloudNow();
+}
+
 export function showCloudError(message) {
   const text = message || "Não foi possível sincronizar com o Supabase.";
   showToast(text);
@@ -135,6 +141,47 @@ export function showCloudError(message) {
     document.body.append(banner);
   }
   banner.textContent = text;
+  if (!pending || !banner.append) return;
+  const retryButton = document.createElement("button");
+  retryButton.type = "button";
+  retryButton.textContent = "Tentar salvar";
+  retryButton.onclick = async () => {
+    retryButton.disabled = true;
+    try {
+      if (await saveStateToCloudNow()) {
+        clearError();
+        renderAll();
+        showToast("Salvamento confirmado.");
+      }
+    } finally {
+      retryButton.disabled = false;
+    }
+  };
+  const reloadButton = document.createElement("button");
+  reloadButton.type = "button";
+  reloadButton.textContent = "Arquivar e recarregar";
+  reloadButton.onclick = archiveAndReload;
+  banner.append(" ", retryButton, " ", reloadButton);
+}
+
+function archiveAndReload() {
+  if (!pending || saving || profileSaving || !cloudReady) return;
+  if (
+    !window.confirm(
+      "Recarregar os dados do servidor? As alterações não enviadas sairão da tela. Uma cópia ficará no armazenamento desta aba até que ela seja fechada.",
+    )
+  )
+    return;
+  try {
+    const { changes } = captureChanges(state, baseline);
+    drafts.archive(userId, { revision, changes, module: activeModule });
+  } catch {
+    showCloudError("Não foi possível arquivar o rascunho. Mantenha a aba aberta.");
+    return;
+  }
+  clearTimeout(timer);
+  pending = false;
+  window.location.reload();
 }
 
 function clearError() {
@@ -278,6 +325,8 @@ export async function saveStateToCloudNow() {
   const { changes, serialized } = captureChanges(state, baseline);
   if (!Object.keys(changes).length) {
     pending = false;
+    retry = null;
+    clearError();
     try {
       drafts.clear(userId);
     } catch {
@@ -293,9 +342,12 @@ export async function saveStateToCloudNow() {
     payload = structuredClone(
       buildWritePayload(changes, baseline, {
         keyed: Boolean(moduleReader),
-        partial: orderPage
-          ? ["orders", "receivables"]
-          : Boolean(dashboardSummary || customerPage || financePage),
+        partial:
+          activeModule?.view === "logistica"
+            ? ["orders"]
+            : orderPage
+              ? ["orders", "receivables"]
+              : Boolean(dashboardSummary || customerPage || financePage),
       }),
     );
   } catch (error) {
@@ -318,10 +370,7 @@ export async function saveStateToCloudNow() {
         idempotencyKey,
       });
       if (generation !== sessionGeneration) return false;
-      const next =
-        response && typeof response === "object" && "revision" in response
-          ? response.revision
-          : response;
+      const next = confirmedRevision(response);
       retry = null;
       revision = next;
       moduleReader?.clear();
@@ -379,7 +428,32 @@ function mergeConfirmedRow(domain, id, changes) {
   baseline[domain] = JSON.stringify(confirmed);
 }
 
-export async function movimentarRecebivel(action, data) {
+export function movimentarPainel(moves) {
+  return commitOperation("mover", { moves }, postBoardMoves);
+}
+
+export function movimentarRecebivel(action, data) {
+  return commitOperation(
+    action,
+    data,
+    (body, key) => postSettlement(action, body, key),
+    (result) => {
+      if (!result.receivable) throw new Error("Atualize o financeiro para conferir a operação.");
+      mergeConfirmedRow("receivables", data.id, result.receivable);
+      mergeConfirmedRow("financialAccounts", result.account?.id, result.account);
+      if (result.orderStatus) mergeConfirmedRow("orders", result.origin, { status: result.orderStatus });
+    },
+  );
+}
+
+function confirmedRevision(response) {
+  const next = typeof response === "number" ? response : response?.revision;
+  if (!Number.isSafeInteger(next) || next <= revision)
+    throw new Error("O servidor não confirmou a nova revisão. Atualize a tela para conferir.");
+  return next;
+}
+
+async function commitOperation(action, data, send, apply) {
   const generation = sessionGeneration;
   if (pending && !(await saveStateToCloudNow()))
     throw new Error("Confirme as alterações pendentes antes de continuar.");
@@ -387,31 +461,28 @@ export async function movimentarRecebivel(action, data) {
     throw new Error("Aguarde a conclusão do salvamento.");
   const body = { ...data, expectedRevision: revision };
   const signature = JSON.stringify([action, body]);
-  if (settlementRetry?.signature !== signature)
-    settlementRetry = { signature, key: crypto.randomUUID() };
-  // Uma consulta iniciada antes da baixa pode chegar depois da confirmação.
-  mutationVersion += 1;
-  const operation = postSettlement(action, body, settlementRetry.key);
-  // Sincronização, navegação e logout aguardam a mesma gravação.
+  if (commandRetry?.signature !== signature) commandRetry = { signature, key: crypto.randomUUID() };
+  mutationVersion++;
+  const operation = (async () => {
+    const result = await send(body, commandRetry.key);
+    if (generation !== sessionGeneration) throw new Error("A sessão foi alterada.");
+    const next = confirmedRevision(result);
+    apply?.(result);
+    moduleReader?.clear();
+    revision = next;
+    commandRetry = null;
+    if (pending) persistStateLocally();
+    clearError();
+    return result;
+  })();
+  // Navegação e logout só prosseguem depois de validar a confirmação.
   const lock = operation.then(
     () => true,
     () => false,
   );
   saving = lock;
   try {
-    const result = await operation;
-    if (generation !== sessionGeneration) throw new Error("A sessão foi alterada.");
-    moduleReader?.clear();
-    if (!result?.receivable || !Number.isSafeInteger(result.revision) || result.revision <= revision)
-      throw new Error("Atualize o financeiro para conferir a operação antes de continuar.");
-    revision = result.revision;
-    settlementRetry = null;
-    mergeConfirmedRow("receivables", data.id, result.receivable);
-    mergeConfirmedRow("financialAccounts", result.account?.id, result.account);
-    if (result.orderStatus) mergeConfirmedRow("orders", result.origin, { status: result.orderStatus });
-    if (pending) persistStateLocally();
-    clearError();
-    return result;
+    return await operation;
   } finally {
     if (saving === lock) saving = null;
   }
@@ -430,8 +501,7 @@ export async function saveProfiles(profiles) {
       profiles: snapshot,
     });
     if (generation !== sessionGeneration) return false;
-    const next =
-      response && typeof response === "object" && "revision" in response ? response.revision : response;
+    const next = confirmedRevision(response);
     revision = next;
     if (pending) persistStateLocally();
     await refreshProfiles();
@@ -445,6 +515,7 @@ export async function saveProfiles(profiles) {
 }
 
 export function stopSync() {
+  clearError();
   clearTimeout(timer);
   clearInterval(pollTimer);
   sessionGeneration += 1;
@@ -462,7 +533,7 @@ export function stopSync() {
   refreshing = false;
   profileSaving = false;
   retry = null;
-  settlementRetry = null;
+  commandRetry = null;
   saving = null;
   cloudReady = false;
   pending = false;

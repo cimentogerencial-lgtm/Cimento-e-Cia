@@ -14,7 +14,7 @@ import { entryAllocations } from "../estoque/quantidades.js";
 import { stockLocations } from "../estoque/regras.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, qsa, showToast } from "../shared/dom.js";
-import { saveState } from "../shared/sync.js";
+import { saveAndConfirm } from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -242,7 +242,7 @@ export function renderFreightSettings() {
     : `<tr><td colspan="4" class="center muted">Nenhum valor cadastrado para ${freightTypeLabel(activeFreightRateType)}.</td></tr>`;
 }
 
-function addFreightRate(city, value) {
+async function addFreightRate(city, value) {
   const cleanCity = freightCityKey(city);
   const amount = parseMoneyInput(value);
   if (!cleanCity || amount < 0) {
@@ -261,14 +261,14 @@ function addFreightRate(city, value) {
       city: cleanCity,
       value: amount,
     });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showConfigTab("fretes-config");
   showToast(existing ? "Valor do frete atualizado." : "Valor do frete cadastrado.");
   return true;
 }
 
-function saveFreightRate(rateId) {
+async function saveFreightRate(rateId) {
   const rate = state.freightRates.find((item) => item.id === rateId);
   if (!rate) return;
   rate.city = freightCityKey(qs(`[data-freight-rate-city="${CSS.escape(rateId)}"]`)?.value || rate.city);
@@ -276,15 +276,15 @@ function saveFreightRate(rateId) {
     qs(`[data-freight-rate-value="${CSS.escape(rateId)}"]`)?.value || rate.value,
   );
   state.freightRates = normalizeFreightRatesList(state.freightRates);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showConfigTab("fretes-config");
   showToast("Frete alterado.");
 }
 
-function deleteFreightRate(rateId) {
+async function deleteFreightRate(rateId) {
   state.freightRates = state.freightRates.filter((rate) => rate.id !== rateId);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showConfigTab("fretes-config");
   showToast("Frete excluído.");
@@ -316,10 +316,11 @@ export function bindFreightEvents() {
       renderFreightSettings();
     });
   });
-  qs("#freight-rate-form").addEventListener("submit", (event) => {
+  qs("#freight-rate-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    if (addFreightRate(qs("#freight-rate-city").value, qs("#freight-rate-value").value))
-      event.currentTarget.reset();
+    const form = event.currentTarget;
+    if (!(await addFreightRate(qs("#freight-rate-city").value, qs("#freight-rate-value").value))) return;
+    form.reset();
   });
   qs("#freight-rate-city-filter").addEventListener("input", renderFreightSettings);
   qs("#clear-freight-rate-filter").addEventListener("click", () => {

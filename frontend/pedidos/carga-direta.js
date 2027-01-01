@@ -16,7 +16,7 @@ import {
   stockLocations,
 } from "../estoque/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState } from "../shared/sync.js";
+import { saveAndConfirm } from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -222,7 +222,7 @@ export function updateDirectLoadDestinationMode() {
   }
 }
 
-export function sendDirectLoadQuantityToStock(stockLocation, qty) {
+export async function sendDirectLoadQuantityToStock(stockLocation, qty) {
   const sourceEntry = saleForm.distributionDraft.entryId
     ? state.stockEntries.find((entry) => entry.id === saleForm.distributionDraft.entryId)
     : null;
@@ -328,7 +328,7 @@ export function sendDirectLoadQuantityToStock(stockLocation, qty) {
     .filter((entry) => entryRemainingQuantity(entry) > 0.009)
     .map((entry) => entry.id);
   saleForm.resetSaleForm();
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (remainingIds.length > 1) {
     createDirectOrderFromEntryGroup(remainingIds.join(","));

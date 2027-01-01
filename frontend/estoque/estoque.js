@@ -8,7 +8,7 @@ import {
 import { renderStockLedger, reverseStockTransfer } from "./movimentacoes.js";
 import { applyLastPrice, renderSaleProductOptions } from "../pedidos/formulario.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow } from "../shared/sync.js";
+import { saveAndConfirm } from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatDateBR, formatQty, today } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
@@ -24,7 +24,7 @@ export function renderStockLockSettings() {
   if (clearButton) clearButton.disabled = !state.stockLockDate;
 }
 
-function saveStockLockDate() {
+async function saveStockLockDate() {
   const input = qs("#stock-lock-date");
   const date = input?.value || "";
   if (!date) {
@@ -32,18 +32,16 @@ function saveStockLockDate() {
     return;
   }
   state.stockLockDate = date;
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderStockLockSettings();
   showToast(`Estoque travado ate ${formatDateBR(date)}.`);
 }
 
-function clearStockLockDate() {
+async function clearStockLockDate() {
   state.stockLockDate = "";
   const input = qs("#stock-lock-date");
   if (input) input.value = today;
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderStockLockSettings();
   showToast("Trava de estoque removida.");
 }

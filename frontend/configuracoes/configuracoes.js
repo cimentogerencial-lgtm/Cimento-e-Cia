@@ -9,7 +9,7 @@ import { getLoggedUser } from "../shared/session.js";
 import { createAccount } from "../shared/http.js";
 import {
   refreshProfiles,
-  saveState,
+  saveAndConfirm,
   saveStateToCloudNow,
   sellerCityKey,
   showCloudError,
@@ -338,7 +338,7 @@ export function renderConfigOrders() {
   }
 }
 
-function addSalesperson(name) {
+async function addSalesperson(name) {
   const cleanName = name.trim();
   if (!cleanName) return;
   if (state.salespeople.some((seller) => normalizeSearch(seller) === normalizeSearch(cleanName))) {
@@ -346,12 +346,13 @@ function addSalesperson(name) {
     return;
   }
   state.salespeople.push(cleanName);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Vendedor adicionado.");
+  return true;
 }
 
-function saveSalesperson(oldName, newName) {
+async function saveSalesperson(oldName, newName) {
   const cleanName = newName.trim();
   const index = state.salespeople.indexOf(oldName);
   if (index < 0 || !cleanName) return;
@@ -379,12 +380,12 @@ function saveSalesperson(oldName, newName) {
     if (rule.type === "seller" && normalizeSearch(rule.reference) === normalizeSearch(oldName))
       rule.reference = cleanName;
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Vendedor salvo.");
 }
 
-function deleteSalesperson(name) {
+async function deleteSalesperson(name) {
   if (state.salespeople.length <= 1) {
     showToast("Mantenha pelo menos um vendedor.");
     return;
@@ -402,12 +403,12 @@ function deleteSalesperson(name) {
     return;
   }
   state.salespeople = state.salespeople.filter((seller) => seller !== name);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Vendedor excluído.");
 }
 
-function addDriver(name) {
+async function addDriver(name) {
   const cleanName = cleanDriverName(name);
   if (!cleanName) return;
   if (!isUsefulDriverName(cleanName)) {
@@ -420,13 +421,13 @@ function addDriver(name) {
   }
   state.drivers.push(cleanName);
   state.drivers = cleanDriverOptions(state.drivers);
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Motorista adicionado.");
+  return true;
 }
 
-function saveDriver(oldName, newName) {
+async function saveDriver(oldName, newName) {
   const cleanName = cleanDriverName(newName);
   const index = state.drivers.indexOf(oldName);
   if (index < 0 || !cleanName) return;
@@ -452,21 +453,19 @@ function saveDriver(oldName, newName) {
   state.notes.forEach((note) => {
     if (normalizeSearch(note.loadedBy) === normalizeSearch(oldName)) note.loadedBy = cleanName;
   });
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Motorista salvo.");
 }
 
-function deleteDriver(name) {
+async function deleteDriver(name) {
   state.drivers = state.drivers.filter((driver) => driver !== name);
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Motorista excluido do cadastro.");
 }
 
-function addSellerCity(city, uf, salesperson) {
+async function addSellerCity(city, uf, salesperson) {
   const cleanCity = city.trim();
   const cleanUf = uf.trim().toUpperCase();
   if (!cleanCity || !state.salespeople.includes(salesperson)) {
@@ -492,12 +491,13 @@ function addSellerCity(city, uf, salesperson) {
     uf: cleanUf,
     salesperson,
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Cidade vinculada ao vendedor.");
+  return true;
 }
 
-function saveSellerCity(ruleId) {
+async function saveSellerCity(ruleId) {
   const rule = state.sellerCities.find((item) => item.id === ruleId);
   if (!rule) return;
   const city = qs(`[data-seller-city-name="${CSS.escape(ruleId)}"]`)?.value.trim();
@@ -526,12 +526,12 @@ function saveSellerCity(ruleId) {
       paymentRule.reference = city;
     }
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Cidade salva.");
 }
 
-function deleteSellerCity(ruleId) {
+async function deleteSellerCity(ruleId) {
   const rule = state.sellerCities.find((item) => item.id === ruleId);
   if (rule) {
     const key = sellerCityKey(rule);
@@ -539,12 +539,12 @@ function deleteSellerCity(ruleId) {
     if (!state.deletedSellerCityKeys.includes(key)) state.deletedSellerCityKeys.push(key);
   }
   state.sellerCities = state.sellerCities.filter((item) => item.id !== ruleId);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Cidade removida.");
 }
 
-function clearSellerCities() {
+async function clearSellerCities() {
   if (!state.sellerCities.length) {
     showToast("Nao ha cidades cadastradas para excluir.");
     return;
@@ -556,8 +556,7 @@ function clearSellerCities() {
     if (!state.deletedSellerCityKeys.includes(key)) state.deletedSellerCityKeys.push(key);
   });
   state.sellerCities = [];
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Todas as cidades foram excluidas.");
 }
@@ -693,10 +692,11 @@ export function bindSettingsEvents() {
       savingAccess = false;
     }
   });
-  qs("#salesperson-form").addEventListener("submit", (event) => {
+  qs("#salesperson-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    addSalesperson(qs("#salesperson-name").value);
-    event.currentTarget.reset();
+    const form = event.currentTarget;
+    if (!(await addSalesperson(qs("#salesperson-name").value))) return;
+    form.reset();
   });
   qs("#salespeople-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-salesperson]");
@@ -708,10 +708,11 @@ export function bindSettingsEvents() {
     const deleteButton = event.target.closest("[data-delete-salesperson]");
     if (deleteButton) deleteSalesperson(deleteButton.dataset.deleteSalesperson);
   });
-  qs("#driver-form").addEventListener("submit", (event) => {
+  qs("#driver-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    addDriver(qs("#driver-name").value);
-    event.currentTarget.reset();
+    const form = event.currentTarget;
+    if (!(await addDriver(qs("#driver-name").value))) return;
+    form.reset();
   });
   qs("#drivers-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-driver]");
@@ -723,14 +724,18 @@ export function bindSettingsEvents() {
     const deleteButton = event.target.closest("[data-delete-driver]");
     if (deleteButton) deleteDriver(deleteButton.dataset.deleteDriver);
   });
-  qs("#seller-city-form").addEventListener("submit", (event) => {
+  qs("#seller-city-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    addSellerCity(
-      qs("#seller-city-name").value,
-      qs("#seller-city-uf").value,
-      qs("#seller-city-salesperson").value,
-    );
-    event.currentTarget.reset();
+    const form = event.currentTarget;
+    if (
+      !(await addSellerCity(
+        qs("#seller-city-name").value,
+        qs("#seller-city-uf").value,
+        qs("#seller-city-salesperson").value,
+      ))
+    )
+      return;
+    form.reset();
     renderSellerCitiesSettings();
   });
   qs("#seller-city-filter").addEventListener("change", renderSellerCitiesSettings);

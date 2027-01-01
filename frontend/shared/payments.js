@@ -1,7 +1,6 @@
-import { findCustomer, findCustomerByTerm } from "../clientes/consulta.js";
 import { canonicalPaymentMethod } from "../configuracoes/regras.js";
 import { qs, qsa, showToast } from "./dom.js";
-import { saveState } from "./sync.js";
+import { saveAndConfirm } from "./sync.js";
 import { cleanDocument, escapeAttr, escapeHtml, normalizeSearch, plainCustomerText } from "./format.js";
 import { renderAll } from "./navigation.js";
 import { state } from "./store.js";
@@ -340,7 +339,7 @@ function upsertPaymentRule(type, reference, payment, term, document = "", option
   });
 }
 
-function addPaymentMethod(name) {
+async function addPaymentMethod(name) {
   const cleanName = name.trim();
   if (!cleanName) return;
   if (state.paymentMethods.some((method) => normalizeSearch(method) === normalizeSearch(cleanName))) {
@@ -348,12 +347,13 @@ function addPaymentMethod(name) {
     return;
   }
   state.paymentMethods.push(cleanName);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Forma de pagamento adicionada.");
+  return true;
 }
 
-function savePaymentMethod(oldName, newName) {
+async function savePaymentMethod(oldName, newName) {
   const cleanName = newName.trim();
   const index = state.paymentMethods.indexOf(oldName);
   if (index < 0 || !cleanName) return;
@@ -370,12 +370,12 @@ function savePaymentMethod(oldName, newName) {
   state.customers.forEach((customer) => {
     if (customer.payment === oldName) customer.payment = cleanName;
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Forma de pagamento salva.");
 }
 
-function deletePaymentMethod(name) {
+async function deletePaymentMethod(name) {
   if (state.paymentMethods.length <= 1) {
     showToast("Mantenha pelo menos uma forma de pagamento.");
     return;
@@ -394,12 +394,12 @@ function deletePaymentMethod(name) {
   state.customers.forEach((customer) => {
     if (customer.payment === name) customer.payment = fallback;
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Forma de pagamento excluida.");
 }
 
-function addPaymentTerm(term) {
+async function addPaymentTerm(term) {
   const cleanTerm = plainCustomerText(term);
   if (!cleanTerm) return;
   if (state.paymentTerms.some((item) => normalizeSearch(item) === normalizeSearch(cleanTerm))) {
@@ -407,12 +407,13 @@ function addPaymentTerm(term) {
     return;
   }
   state.paymentTerms.push(cleanTerm);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Prazo adicionado.");
+  return true;
 }
 
-function savePaymentTerm(oldTerm, newTerm) {
+async function savePaymentTerm(oldTerm, newTerm) {
   const cleanTerm = plainCustomerText(newTerm);
   const index = state.paymentTerms.indexOf(oldTerm);
   if (index < 0 || !cleanTerm) return;
@@ -436,12 +437,12 @@ function savePaymentTerm(oldTerm, newTerm) {
   state.receivables.forEach((receivable) => {
     if (receivable.paymentTerm === oldTerm) receivable.paymentTerm = cleanTerm;
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Prazo salvo.");
 }
 
-function deletePaymentTerm(term) {
+async function deletePaymentTerm(term) {
   if (state.paymentTerms.length <= 1) {
     showToast("Mantenha pelo menos um prazo cadastrado.");
     return;
@@ -455,12 +456,12 @@ function deletePaymentTerm(term) {
     return;
   }
   state.paymentTerms = state.paymentTerms.filter((item) => item !== term);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Prazo excluído.");
 }
 
-function addPaymentRule(type, referenceValue, payment, term, customerDocument = "") {
+async function addPaymentRule(type, referenceValue, payment, term) {
   if (type === "customer") {
     showToast("Regra por cliente deve ser alterada no cadastro do cliente.");
     return;
@@ -470,26 +471,15 @@ function addPaymentRule(type, referenceValue, payment, term, customerDocument = 
     showToast("Informe referencia, forma e prazo.");
     return;
   }
-  let reference = referenceText;
-  let documentValue = "";
-  if (type === "customer") {
-    const customer = findCustomer(customerDocument) || findCustomerByTerm(referenceText);
-    if (!customer) {
-      showToast("Cliente nao encontrado para criar regra.");
-      return;
-    }
-    reference = customer.name;
-    documentValue = customer.document;
-  }
-  upsertPaymentRule(type, reference, payment, term, documentValue, {
+  upsertPaymentRule(type, referenceText, payment, term, "", {
     restoreDeleted: true,
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Regra de prazo salva.");
 }
 
-function deletePaymentRule(ruleId) {
+async function deletePaymentRule(ruleId) {
   const target = state.paymentRules.find((rule) => rule.id === ruleId);
   if (target) {
     const key = paymentRuleKey(target);
@@ -505,7 +495,7 @@ function deletePaymentRule(ruleId) {
   } else {
     state.paymentRules = state.paymentRules.filter((rule) => rule.id !== ruleId);
   }
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Regra de prazo excluida.");
 }
@@ -515,10 +505,11 @@ export function bindPaymentEvents() {
     const form = qs(formSelector);
     const input = qs(inputSelector);
     if (!form || !input) return;
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      addPaymentMethod(input.value);
-      event.currentTarget.reset();
+      const form = event.currentTarget;
+      if (!(await addPaymentMethod(input.value))) return;
+      form.reset();
     });
   };
   const bindPaymentMethodTable = (selector) => {
@@ -545,10 +536,11 @@ export function bindPaymentEvents() {
     const form = qs(formSelector);
     const input = qs(inputSelector);
     if (!form || !input) return;
-    form.addEventListener("submit", (event) => {
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      addPaymentTerm(input.value);
-      event.currentTarget.reset();
+      const form = event.currentTarget;
+      if (!(await addPaymentTerm(input.value))) return;
+      form.reset();
     });
   };
   const bindPaymentTermTable = (selector) => {

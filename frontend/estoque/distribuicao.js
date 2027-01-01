@@ -24,7 +24,7 @@ import {
 import { renderStockLedger } from "./movimentacoes.js";
 import { cleanOvNumber } from "../notas/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import { saveAndConfirm, saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
@@ -319,7 +319,7 @@ export function renderInvoiceDestinationsSummary() {
     : "";
 }
 
-function updateInvoiceUnitDestination(entryId, allocationId, nextLocation) {
+async function updateInvoiceUnitDestination(entryId, allocationId, nextLocation) {
   const entry = state.stockEntries.find((item) => item.id === entryId);
   if (!entry || !stockLocations.includes(nextLocation)) return;
 
@@ -358,7 +358,7 @@ function updateInvoiceUnitDestination(entryId, allocationId, nextLocation) {
   changeProductLocationQty(product, nextLocation, quantity);
   if (isLegacy) entry.location = nextLocation;
   else allocation.location = nextLocation;
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast(`Entrada transferida de ${oldLocation} para ${nextLocation}.`);
 }
@@ -527,7 +527,7 @@ async function updateStockEntryDestination(entryId, nextLocationValue, select = 
   }
 }
 
-export function reverseStockEntryToAvailable(entryId) {
+export async function reverseStockEntryToAvailable(entryId) {
   const entry = state.stockEntries.find((item) => item.id === entryId);
   if (!entry) {
     showToast("Nota fiscal nao encontrada para estorno.");
@@ -575,14 +575,13 @@ export function reverseStockEntryToAvailable(entryId) {
   const entryLinkFilter = qs("#stock-entry-link-filter");
   if (entryLinkFilter) entryLinkFilter.value = "";
 
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
   showToast(`Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`);
 }
 
-export function reverseStockEntryAllocation(entryId, allocationId) {
+export async function reverseStockEntryAllocation(entryId, allocationId) {
   const entry = state.stockEntries.find((item) => item.id === entryId);
   if (!entry) {
     showToast("Nota fiscal nao encontrada para estorno.");
@@ -636,14 +635,13 @@ export function reverseStockEntryAllocation(entryId, allocationId) {
   const entryLinkFilter = qs("#stock-entry-link-filter");
   if (entryLinkFilter) entryLinkFilter.value = "";
 
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
   showToast(`Estorno realizado. Saldo da NF ${entry.invoice} voltou a ficar disponivel.`);
 }
 
-function reverseStockEntryWarehouseDestination(entryId) {
+async function reverseStockEntryWarehouseDestination(entryId) {
   const entry = state.stockEntries.find((item) => item.id === entryId);
   if (!entry) {
     showToast("Nota fiscal nao encontrada para estorno.");
@@ -706,8 +704,7 @@ function reverseStockEntryWarehouseDestination(entryId) {
   const entryLinkFilter = qs("#stock-entry-link-filter");
   if (entryLinkFilter) entryLinkFilter.value = "";
 
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (stockView.selectedProductId) renderStockLedger(stockView.selectedProductId);
   showToast(`Estorno realizado. NF ${entry.invoice} voltou para entradas disponiveis.`);

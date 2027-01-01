@@ -13,7 +13,7 @@ import {
 } from "../estoque/regras.js";
 import { detectBrand } from "../produtos/produtos.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import { saveAndConfirm, saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
 import {
   cleanDocument,
   daysBetweenDates,
@@ -263,12 +263,10 @@ function parseNfeXml(xmlText) {
 function importNote(xmlText, details = {}) {
   const note = parseNfeXml(xmlText);
   if (note.recipientDocument !== acceptedRecipientDocument) {
-    if (!details.silent) showToast("XML recusado: destinatario diferente do CNPJ 04.152.053/0001-89.");
     return { ok: false, reason: "destinatario" };
   }
   note.items = uniqueImportedNoteItems(note.items);
   if (!note.items.length) {
-    if (!details.silent) showToast("Nenhum item de cimento encontrado no XML.");
     return { ok: false, reason: "sem_itens" };
   }
 
@@ -285,7 +283,6 @@ function importNote(xmlText, details = {}) {
       );
     });
   if (alreadyImported) {
-    if (!details.silent) showToast(`NF-e ${note.number} ja foi importada.`);
     return { ok: false, reason: "duplicada", number: note.number };
   }
 
@@ -341,16 +338,11 @@ function importNote(xmlText, details = {}) {
     location,
     updatedAt: new Date().toISOString(),
   });
-  if (!details.silent) {
-    saveState();
-    saveStateToCloudNow();
-    renderAll();
-    showToast(`NF-e ${note.number} importada. Crie pedido ou defina o destino.`);
-  }
+
   return { ok: true, note };
 }
 
-function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") {
+async function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") {
   let realNoteIndex = Number(noteIndex);
   let note = state.notes[realNoteIndex];
   if (!note && noteNumber) {
@@ -413,8 +405,7 @@ function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") 
     return !(entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier);
   });
   if (realNoteIndex >= 0) state.notes.splice(realNoteIndex, 1);
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast(`NF-e ${note.number} excluida.`);
 }
@@ -435,7 +426,6 @@ async function importXmlFiles(files, input = null) {
         const result = importNote(await file.text(), {
           loadedBy: qs("#note-loader").value,
           factoryOrder: qs("#factory-order").value,
-          silent: true,
         });
         if (result?.ok) imported += 1;
         else if (result?.reason === "duplicada") duplicated += 1;

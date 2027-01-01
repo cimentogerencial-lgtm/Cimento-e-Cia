@@ -8,7 +8,7 @@ import { orderFinancialStatus, orderHasFinancialPayment } from "../financeiro/re
 import { getLoggedUser } from "../shared/session.js";
 import { startEditOrder } from "./formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, refreshView, orderPage } from "../shared/sync.js";
+import { saveStateToCloudNow, saveAndConfirm, refreshView, orderPage } from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -123,7 +123,7 @@ function formatOrderPrintDateTime(order) {
   return time ? `${date} ${time}` : date;
 }
 
-export function deleteOrder(orderId, reasonValue = "") {
+export async function deleteOrder(orderId, reasonValue = "") {
   const reason = String(reasonValue || "").trim();
   if (!reason) {
     showToast("Informe a observacao da exclusão.");
@@ -156,8 +156,7 @@ export function deleteOrder(orderId, reasonValue = "") {
     );
     return;
   }
-  saveState();
-  saveStateToCloudNow();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   showToast("Pedido excluído e registrado no historico.");
 }
@@ -246,18 +245,25 @@ function orderPrintHtml(order) {
   `;
 }
 
-function printOrder(orderId) {
+async function printOrder(orderId) {
   const order = state.orders.find((item) => item.id === orderId);
   if (!order) return;
-  if (!order.issuedAt) {
-    order.issuedAt = new Date().toISOString();
-    saveState();
-  }
   const printWindow = window.open("", "_blank", "width=900,height=700");
   if (!printWindow) {
     showToast("Libere pop-ups para imprimir o pedido.");
     return;
   }
+  if (!order.issuedAt) {
+    order.issuedAt = new Date().toISOString();
+    if (!(await saveAndConfirm())) {
+      printWindow.close();
+      return;
+    }
+  } else if (!(await saveStateToCloudNow())) {
+    printWindow.close();
+    return;
+  }
+  if (printWindow.closed) return;
   printWindow.document.open();
   printWindow.document.write(orderPrintHtml(order));
   printWindow.document.getElementById("print-now")?.addEventListener("click", () => printWindow.print());

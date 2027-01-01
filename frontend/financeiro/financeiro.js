@@ -1,7 +1,7 @@
 import { receivableBalance } from "./regras.js";
 import { startEditOrder } from "../pedidos/formulario.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveState, financePage, refreshView, movimentarRecebivel } from "../shared/sync.js";
+import { saveAndConfirm, financePage, refreshView, movimentarRecebivel } from "../shared/sync.js";
 import {
   escapeAttr,
   escapeHtml,
@@ -232,14 +232,14 @@ async function submitPayment(action, data) {
   }
 }
 
-function updateReceivableField(receivableId, field, value) {
+async function updateReceivableField(receivableId, field, value) {
   const receivable = state.receivables.find((item) => item.id === receivableId);
   if (!receivable || (receivable.status === "Recebido" && field !== "billingStatus")) return;
   receivable[field] = value;
   receivable.updatedAt = new Date().toISOString();
   const order = state.orders.find((item) => item.id === receivable.origin);
   if (order && field === "payment") order.payment = value;
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (financePage) fetchFinancePage(150);
 }
@@ -258,7 +258,7 @@ function payReceivable(id, rawValue, paymentDate) {
   return submitPayment("receber", { id, amount, paymentDate, accountId });
 }
 
-function addFinancialAccount(name) {
+async function addFinancialAccount(name) {
   const cleanName = name.trim();
   if (!cleanName) return;
   state.financialAccounts.push({
@@ -267,31 +267,32 @@ function addFinancialAccount(name) {
     balance: 0,
     updatedAt: new Date().toISOString(),
   });
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (financePage) fetchFinancePage(150);
   showToast("Conta financeira adicionada.");
+  return true;
 }
 
-function saveFinancialAccount(accountId, name) {
+async function saveFinancialAccount(accountId, name) {
   const account = state.financialAccounts.find((item) => item.id === accountId);
   if (!account) return;
   account.name = name.trim() || account.name;
   account.updatedAt = new Date().toISOString();
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (financePage) fetchFinancePage(150);
   showToast("Conta financeira salva.");
 }
 
-function deleteFinancialAccount(accountId) {
+async function deleteFinancialAccount(accountId) {
   const used = state.receivables.some((item) => item.accountId === accountId);
   if (used) {
     showToast("Esta conta ja foi usada em baixa financeira.");
     return;
   }
   state.financialAccounts = state.financialAccounts.filter((item) => item.id !== accountId);
-  saveState();
+  if (!(await saveAndConfirm())) return false;
   renderAll();
   if (financePage) fetchFinancePage(150);
   showToast("Conta financeira excluida.");
@@ -377,10 +378,11 @@ export function bindFinanceEvents() {
     financeCurrentPage = 1;
     fetchFinancePage();
   });
-  qs("#financial-account-form").addEventListener("submit", (event) => {
+  qs("#financial-account-form").addEventListener("submit", async (event) => {
     event.preventDefault();
-    addFinancialAccount(qs("#financial-account-name").value);
-    event.currentTarget.reset();
+    const form = event.currentTarget;
+    if (!(await addFinancialAccount(qs("#financial-account-name").value))) return;
+    form.reset();
   });
   qs("#accounts-settings-table").addEventListener("click", (event) => {
     const saveButton = event.target.closest("[data-save-account]");

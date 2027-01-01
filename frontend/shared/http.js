@@ -35,10 +35,11 @@ window.addEventListener?.("storage", (event) => {
   if (event.key === marker && tag && event.newValue !== tag) clearSession(true);
 });
 
-async function request(path, { method = "GET", body, headers = {} } = {}) {
+async function request(path, { method = "GET", body, signal, headers = {} } = {}) {
   const current = generation;
   const response = await fetch("/api" + path, {
     method,
+    signal,
     credentials: "same-origin",
     redirect: "error",
     cache: "no-store",

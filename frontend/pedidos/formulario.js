@@ -53,12 +53,7 @@ import {
   today,
 } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
-import {
-  paymentRuleLabel,
-  renderPaymentMethods,
-  renderPaymentTerms,
-  resolvePaymentRule,
-} from "../shared/payments.js";
+import { paymentRuleLabel, resolvePaymentRule } from "../shared/payments.js";
 import { state } from "../shared/store.js";
 
 export let editingOrderId = "";
@@ -124,17 +119,20 @@ function applyPaymentRuleForCustomer(customer) {
   const paymentSelect = qs('[name="payment"]');
   const paymentTermInput = qs("#sale-payment-term");
   if (!paymentSelect) return null;
+  for (const select of [paymentSelect, paymentTermInput]) {
+    select?.querySelectorAll("option[data-customer-only]").forEach((option) => option.remove());
+  }
   if (rule) {
-    if (rule.payment && !state.paymentMethods.includes(rule.payment)) {
-      state.paymentMethods.push(rule.payment);
-      renderPaymentMethods();
-    }
-    if (
-      rule.term &&
-      !state.paymentTerms.some((term) => normalizeSearch(term) === normalizeSearch(rule.term))
-    ) {
-      state.paymentTerms.push(rule.term);
-      renderPaymentTerms();
+    for (const [select, value] of [
+      [paymentSelect, rule.payment],
+      [paymentTermInput, rule.term],
+    ]) {
+      if (!select || !value || Array.from(select.options).some((option) => option.value === value))
+        continue;
+      const option = document.createElement("option");
+      option.value = option.textContent = value;
+      option.dataset.customerOnly = "true";
+      select.append(option);
     }
     const selectedCustomerTerm =
       state.paymentTerms.find((term) => normalizeSearch(term) === normalizeSearch(rule.term)) ||
@@ -387,7 +385,7 @@ async function lookupCustomer() {
         signal: controller?.signal,
       });
       if (requestToken !== customerLookupToken) return;
-      customer = upsertCustomer(cnpjData);
+      customer = cnpjData;
     } catch (error) {
       if (error?.name === "AbortError" || requestToken !== customerLookupToken) return;
       showToast("CNPJ nao encontrado na consulta. Confira o numero.");
@@ -420,7 +418,6 @@ async function lookupCustomer() {
   }
 
   fillCustomer(customer);
-  saveState();
   showToast("Dados do cliente preenchidos.");
 }
 
@@ -821,7 +818,7 @@ async function handleSale(event) {
       return;
     }
     if (isDirectLoad && directStockLocation && !editingOrderId) {
-      sendDirectLoadQuantityToStock(directStockLocation, qty);
+      await sendDirectLoadQuantityToStock(directStockLocation, qty);
       return;
     }
     if (
@@ -1152,7 +1149,6 @@ export function bindOrderFormEvents() {
     const customer = findCustomerByTerm(button.dataset.selectCustomer);
     if (customer) {
       fillCustomer(customer);
-      saveState();
       showToast("Cliente selecionado.");
     }
   });

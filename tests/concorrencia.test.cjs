@@ -115,6 +115,7 @@ async function syncHarness() {
       },
       "./navigation.js": { renderAll() {} },
       "./api-client.js": {
+        postBoardMoves: (body, key) => handler("mover", { body, key }),
         postSettlement: (action, body, key) => handler(action, { body, key }),
         loadWorkspace: ({ knownRevision } = {}) => {
           const params =
@@ -483,4 +484,59 @@ test("consulta atrasada não substitui a baixa e o reenvio conserva a chave", as
   assert.equal(await stale, false);
   assert.equal(h.state.receivables[0].paidValue, 9);
   assert.equal(keys[0], keys[1]);
+});
+
+test("movimento de carga bloqueia segundo envio, preserva a chave e exige confirmação", async () => {
+  const h = await syncHarness();
+  const requests = [];
+  const first = deferred();
+  h.setHandler((action, params) => {
+    assert.equal(action, "mover");
+    requests.push(params);
+    return requests.length === 1 ? first.promise : { revision: 2 };
+  });
+  const moves = [{ kind: "order", id: "P", day: "2027-01-01", slot: 0 }];
+  const command = h.api.movimentarPainel(moves);
+  await assert.rejects(h.api.movimentarPainel(moves), /Aguarde/);
+  const navigation = h.api.saveStateToCloudNow();
+  first.resolve({ revision: 1 });
+  await assert.rejects(command, /revisão/);
+  assert.equal(await navigation, false);
+  await h.api.movimentarPainel(moves);
+  assert.deepEqual(requests[1], requests[0]);
+});
+test("resposta sem revisão não limpa o rascunho e mantém a chave do reenvio", async () => {
+  const h = await syncHarness();
+  h.state.stock.push({ id: "A" });
+  h.api.saveState();
+  h.setHandler(async () => ({}));
+  assert.equal(await h.api.saveStateToCloudNow(), false);
+  const request = h.calls.at(-1).params;
+  h.setHandler(async () => ({ revision: 2 }));
+  assert.equal(await h.api.saveStateToCloudNow(), true);
+  assert.deepEqual(request, h.calls.at(-1).params);
+});
+
+test("troca de consulta cancela a anterior e limpar a sessão cancela a leitura ativa", async () => {
+  const signals = [];
+  const h = await harness(
+    "shared/module-data.js",
+    {
+      "./http.js": {
+        apiRequest: (_, options) =>
+          new Promise((resolve, reject) => {
+            signals.push(options.signal);
+            options.signal.addEventListener("abort", () => reject(options.signal.reason));
+          }),
+      },
+    },
+    { AbortController },
+  );
+  const reader = h.api.createModuleReader();
+  const old = reader.read("clientes");
+  const latest = reader.read("financeiro");
+  await assert.rejects(old, { name: "AbortError" });
+  assert.equal(signals[1].aborted, false);
+  reader.clear();
+  await assert.rejects(latest, { name: "AbortError" });
 });
