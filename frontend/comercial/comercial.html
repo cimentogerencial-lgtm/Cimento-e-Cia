@@ -1,0 +1,149 @@
+<section class="view" id="comercial">
+  <div class="config-tabs commercial-tabs">
+    <button class="config-tab active" type="button" data-commercial-tab-button="visitas">
+      Visitas &amp; Histórico
+    </button>
+    <button class="config-tab" type="button" data-commercial-tab-button="territorios">
+      Territórios &amp; Regiões
+    </button>
+  </div>
+
+  <div class="commercial-stack" data-commercial-tab-panel="visitas">
+    <form class="panel form-panel commercial-visit-form" id="commercial-visit-form">
+      <div class="panel-head">
+        <div>
+          <h2>Registrar visita comercial</h2>
+          <p class="panel-subtitle">
+            Registre visitas de relacionamento (sem cotação) ou anotações de campo vinculadas ao cliente.
+          </p>
+        </div>
+        <span class="tag" id="commercial-visit-status">Pronto para lançar</span>
+      </div>
+      <label
+        >Cliente
+        <select id="commercial-visit-customer" required></select>
+      </label>
+      <label
+        >Cidade / Praça
+        <select id="commercial-visit-city" required></select>
+      </label>
+      <label
+        >Vendedor responsável
+        <select id="commercial-visit-seller" required></select>
+      </label>
+      <label
+        >Data da visita
+        <input id="commercial-visit-date" type="date" required />
+      </label>
+      <label
+        >Tipo de contato
+        <select id="commercial-visit-type" required>
+          <option value="presencial">Presencial</option>
+          <option value="telefone">Telefone</option>
+          <option value="whatsapp">WhatsApp</option>
+          <option value="outro">Outro</option>
+        </select>
+      </label>
+      <label class="commercial-span-2"
+        >Observações da visita
+        <textarea
+          id="commercial-visit-obs"
+          rows="2"
+          placeholder="Resumo do atendimento, estoque do cliente, demanda prevista"
+        ></textarea>
+      </label>
+      <div class="form-actions commercial-span-all">
+        <button class="primary-btn" id="commercial-visit-submit" type="submit">Salvar visita</button>
+        <button class="secondary-btn" id="commercial-visit-reset" type="button">Limpar</button>
+      </div>
+    </form>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Histórico cronológico por cliente</h2>
+          <p class="panel-subtitle">
+            Consolida visitas desacopladas, cotações registradas, vendedor e cidade/região.
+          </p>
+        </div>
+        <span class="tag" id="commercial-history-count">0 registros</span>
+      </div>
+      <div class="toolbar">
+        <label
+          >Filtrar por cliente
+          <select id="commercial-history-customer"></select>
+        </label>
+        <button class="secondary-btn" id="commercial-history-clear" type="button">
+          Todos os clientes
+        </button>
+      </div>
+      <div class="table-scroll">
+        <table class="nowrap-table">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Evento</th>
+              <th>Cliente</th>
+              <th>Vendedor</th>
+              <th>Cidade / Região</th>
+              <th>Resumo</th>
+              <th class="right">Preço</th>
+              <th>Observações</th>
+            </tr>
+          </thead>
+          <tbody id="commercial-history-table"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel config-tab-panel" data-commercial-tab-panel="territorios" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Territórios, cidades e regiões de preço</h2>
+        <p class="panel-subtitle">
+          Agrupe cidades em regiões de preço e vincule carteiras de vendedores.
+        </p>
+      </div>
+      <span class="tag" id="commercial-territories-count">0 cidades</span>
+    </div>
+    <form class="inline-form commercial-territory-form" id="commercial-territory-form">
+      <label
+        >Cidade
+        <select id="commercial-territory-city" required></select>
+      </label>
+      <label
+        >Região de preço
+        <input
+          id="commercial-territory-region"
+          list="commercial-region-options"
+          placeholder="Ex.: Lavras, Divinopolis, Formiga"
+          required
+        />
+        <datalist id="commercial-region-options"></datalist>
+      </label>
+      <label
+        >Vendedor da carteira (opcional)
+        <select id="commercial-territory-seller"></select>
+      </label>
+      <div class="form-actions">
+        <button class="primary-btn" id="commercial-territory-submit" type="submit">
+          Salvar território
+        </button>
+      </div>
+    </form>
+    <div class="table-scroll">
+      <table class="nowrap-table">
+        <thead>
+          <tr>
+            <th>Cidade / UF</th>
+            <th>Região de preço</th>
+            <th>Vendedores vinculados</th>
+            <th class="right">Ações</th>
+          </tr>
+        </thead>
+        <tbody id="commercial-territories-table"></tbody>
+      </table>
+    </div>
+  </section>
+</section>

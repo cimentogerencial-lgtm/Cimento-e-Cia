@@ -1,0 +1,211 @@
+const assert = require("node:assert/strict");
+const { test } = require("node:test");
+const { startPostgres } = require("./helpers/postgres.cjs");
+const { loadApplication } = require("./helpers/modules.cjs");
+
+test(
+  "E.1: visitas desacopladas, histórico unificado, territórios e isolamento comercial em PostgreSQL 17",
+  { timeout: 180000 },
+  async (t) => {
+    const app = await loadApplication();
+    const initial = {
+      ...structuredClone(app.state),
+      salespeople: ["Vendedor Sul", "Vendedor Norte"],
+      sellerCities: [{ id: "sc-1", city: "Lavras", uf: "MG", salesperson: "Vendedor Sul" }],
+      customers: [
+        {
+          document: "11222333000181",
+          name: "Deposito Lavras Ltda",
+          city: "Lavras",
+          uf: "MG",
+          salesperson: "Vendedor Sul",
+        },
+      ],
+      stock: [
+        {
+          id: "cp2-50",
+          product: "Cimento CP II 50kg",
+          factory: "Votorantim",
+          qty: 50,
+          min: 10,
+          locations: { Divinopolis: 50, Arcos: 0 },
+        },
+      ],
+    };
+
+    const db = await startPostgres(initial);
+    t.after(() => db.stop());
+
+    const ids = {
+      admin: "00000000-0000-0000-0000-000000000e10",
+      comercial: "00000000-0000-0000-0000-000000000e11",
+      pedidos: "00000000-0000-0000-0000-000000000e12",
+    };
+
+    await db.admin.query("insert into auth.users values ($1, $2), ($3, $4), ($5, $6)", [
+      ids.admin,
+      "admin-e1@example.test",
+      ids.comercial,
+      "comercial-e1@example.test",
+      ids.pedidos,
+      "pedidos-e1@example.test",
+    ]);
+    await db.admin.query("select public.cimento_register_member($1, $2, $3, $4, $5)", [
+      ids.admin,
+      "admin-e1@example.test",
+      "Admin Comercial",
+      "Administrador",
+      {},
+    ]);
+    await db.admin.query("select public.cimento_register_member($1, $2, $3, $4, $5)", [
+      ids.comercial,
+      "comercial-e1@example.test",
+      "Consultor Campo",
+      "Usuario",
+      { comercial: true },
+    ]);
+    await db.admin.query("select public.cimento_register_member($1, $2, $3, $4, $5)", [
+      ids.pedidos,
+      "pedidos-e1@example.test",
+      "Operador Pedidos",
+      "Usuario",
+      { pedidos: true },
+    ]);
+
+    async function asUser(userId, fn) {
+      const client = await db.connect("cimento-e1-pg");
+      try {
+        await client.query("begin");
+        await client.query("set local role authenticated");
+        await client.query("select set_config('request.jwt.claim.sub', $1, true)", [userId]);
+        const result = await fn(client);
+        await client.query("commit");
+        return result;
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      } finally {
+        await client.end();
+      }
+    }
+
+    // Inicializa workspace como admin e verifica que usuário somente comercial acessa
+    // cimento_api_load (sem dados operacionais) e catalogo, sendo bloqueado em orders.
+    await asUser(ids.admin, (client) => client.query("select public.cimento_load()"));
+
+    const catalog = await asUser(ids.comercial, async (client) => {
+      const apiLoad = (await client.query("select public.cimento_api_load() as res")).rows[0].res;
+      assert.equal(apiLoad.revision, 0);
+      assert.equal(apiLoad.state.orders, undefined);
+      return (await client.query("select public.cimento_comercial('catalogo', '{}'::jsonb) as res"))
+        .rows[0].res;
+    });
+    await assert.rejects(
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_ler_modulo($1,$2,$3,$4,$5)", [
+          ["orders"],
+          0,
+          50,
+          null,
+          null,
+        ]),
+      ),
+      (error) => error.code === "42501" || error.code === "P0002",
+    );
+    await assert.rejects(
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_api_query('pedidos_relatorio', '{}'::jsonb)"),
+      ),
+      { code: "42501" },
+    );
+
+    assert.equal(catalog.clientes.length, 1);
+    assert.equal(catalog.cidades.length, 1);
+    assert.equal(catalog.vendedores.length, 2);
+
+    const clienteId = catalog.clientes[0].id;
+    const cidadeId = catalog.cidades[0].id;
+    const vendedorId = catalog.vendedores[0].id;
+
+    // 2) Usuário de pedidos sem permissão comercial é bloqueado em cimento_comercial
+    await assert.rejects(
+      asUser(ids.pedidos, (client) =>
+        client.query("select public.cimento_comercial('catalogo', '{}'::jsonb)"),
+      ),
+      { code: "42501" },
+    );
+
+    // 3) Admin vincula cidade à região de preço e vendedor à carteira; comercial não pode alterar território
+    await assert.rejects(
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_comercial('territorios', $1::jsonb)", [
+          JSON.stringify({ cidade: cidadeId, nome: "Regiao Lavras", vendedor: vendedorId }),
+        ]),
+      ),
+      { code: "42501" },
+    );
+
+    const territory = await asUser(
+      ids.admin,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('territorios', $1::jsonb) as res", [
+            JSON.stringify({ cidade: cidadeId, nome: "Regiao Lavras", vendedor: vendedorId }),
+          ])
+        ).rows[0].res,
+    );
+    assert.ok(territory.id);
+
+    // 4) Visita desacoplada (0 pesquisas) + repetição idêntica pelo protocolo UUID
+    const visitId = "550e8400-e29b-41d4-a716-446655440001";
+    const payload = {
+      id: visitId,
+      cliente: clienteId,
+      vendedor: vendedorId,
+      cidade: cidadeId,
+      data: "2027-01-02",
+      tipo: "presencial",
+      obs: "Visita de acompanhamento sem cotacao",
+      itens: [],
+    };
+    const firstVisit = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('visitas', $1::jsonb) as res", [
+            JSON.stringify(payload),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(firstVisit.id, visitId);
+    assert.equal(firstVisit.repetida, false);
+
+    const replayVisit = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('visitas', $1::jsonb) as res", [
+            JSON.stringify(payload),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(replayVisit.id, visitId);
+    assert.equal(replayVisit.repetida, true);
+
+    // 5) Consulta comercial consolida a visita sem cotação com a região e vendedor vinculados
+    const consulta = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('consulta', $1::jsonb) as res", [
+            JSON.stringify({ cliente: clienteId }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(consulta.historico.length, 1);
+    assert.equal(consulta.historico[0].id, visitId);
+    assert.equal(consulta.historico[0].pesquisa, null);
+    assert.equal(consulta.historico[0].regiao, "Regiao Lavras");
+    assert.equal(consulta.historico[0].nota, "Visita de acompanhamento sem cotacao");
+  },
+);

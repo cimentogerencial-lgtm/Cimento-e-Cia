@@ -2,6 +2,7 @@ import { apiMiddleware, apiErrors, allow, handle } from "./http.js";
 import { workspaceRoutes } from "../routes/workspace.js";
 import { operationsRoutes } from "../routes/operations.js";
 import { financeRoutes } from "../routes/finance.js";
+import { commercialRoutes } from "../routes/commercial.js";
 import { viewQuery } from "./queries.js";
 
 export function createApiRouter(express, env, fetcher = fetch) {
@@ -23,6 +24,7 @@ export function createApiRouter(express, env, fetcher = fetch) {
   workspaceRoutes(api);
   operationsRoutes(api);
   financeRoutes(api);
+  commercialRoutes(api);
   apiErrors(router);
   return router;
 }

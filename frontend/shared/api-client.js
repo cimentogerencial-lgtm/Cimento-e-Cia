@@ -84,3 +84,25 @@ export async function queryOrdersReport(filters = {}) {
     method: "GET",
   });
 }
+
+export function queryCommercial(filters = {}) {
+  return apiRequest("/v1/comercial/consulta", {
+    method: "POST",
+    body: { filters },
+  });
+}
+
+export function postCommercialVisit(body, idempotencyKey) {
+  return apiRequest("/v1/comercial/visitas", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
+  });
+}
+
+export function postCommercialTerritory(body) {
+  return apiRequest("/v1/comercial/territorios", {
+    method: "POST",
+    body,
+  });
+}

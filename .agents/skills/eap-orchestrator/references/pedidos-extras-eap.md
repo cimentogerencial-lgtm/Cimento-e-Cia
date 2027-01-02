@@ -9,7 +9,7 @@ flowchart TD
     classDef done fill:#1e4620,stroke:#4caf50,color:#ffffff;
     classDef pending fill:#1e293b,stroke:#64748b,color:#e2e8f0;
 
-    E1["E.1 Gestão de Visitas, Histórico Unificado & Territórios"]:::pending --> E2["E.2 Múltiplas Pesquisas 1:N & Cadastro Dinâmico de Concorrentes"]:::pending
+    E1["E.1 Gestão de Visitas, Histórico Unificado & Territórios"]:::done --> E2["E.2 Múltiplas Pesquisas 1:N & Cadastro Dinâmico de Concorrentes"]:::pending
     E2 --> E3["E.3 Trava Antiduplicidade & Saneamento de Métricas"]:::pending
     E3 --> E4["E.4 Inteligência Territorial & Médias Ponderadas"]:::pending
     E4 --> E5["E.5 Motor de Exportação Dual (Interna vs. Fábrica Anonimizada)"]:::pending
@@ -23,7 +23,7 @@ flowchart TD
 
 | Etapa | Status | Módulo / Alvo | Critérios de Aceite Técnicos |
 | :--- | :---: | :--- | :--- |
-| **E.1** | `[ ]` | Visitas & Territórios | • Permitir registro de visita comercial **desacoplado** de pesquisa de preço (atendimento/contato sem cotação vinculada).<br>• Exibir histórico cronológico unificado por cliente (visitas, vendedor responsável, anotações de campo e pesquisas).<br>• Vincular vendedores a cidades e regiões de atendimento (carteira/território). |
+| **E.1** | `[x]` | Visitas & Territórios | • Permitir registro de visita comercial **desacoplado** de pesquisa de preço (atendimento/contato sem cotação vinculada).<br>• Exibir histórico cronológico unificado por cliente (visitas, vendedor responsável, anotações de campo e pesquisas).<br>• Vincular vendedores a cidades e regiões de atendimento (carteira/território).<br>• **Concluído:** Rotas `backend/routes/commercial.js` + `backend/api/commercial.js`, tela `frontend/comercial/*` (permissão `comercial` + abas Visitas/Histórico e Territórios), regras puras em `frontend/comercial/regras.js` e testes em `tests/comercial.test.cjs` + `tests/comercial-postgres.test.cjs`. |
 | **E.2** | `[ ]` | Pesquisas 1:N & Concorrentes | • Permitir lançar **1 para N** pesquisas de preço (múltiplos produtos, marcas e concorrentes) dentro de uma mesma visita.<br>• Estruturar metadados obrigatórios/facultativos: produto, marca, fornecedor/concorrente, preço coletado, modalidade de compra (CIF/FOB/retira/etc.), tipo de frete/transporte, praça e observações.<br>• Permitir cadastro rápido/dinâmico de novos concorrentes/fornecedores direto na tela da pesquisa sem perder o preenchimento atual. |
 | **E.3** | `[ ]` | Antiduplicidade Backend | • Implementar trava impeditiva no backend e constraint/índice no banco barrando registros idênticos pela chave composta: **`Cliente + Data + Marca + Preço + Fornecedor/Concorrente`**.<br>• Garantir que registros bloqueados ou invalidados não distorçam contagens amostrais nem médias. |
 | **E.4** | `[ ]` | Inteligência & Médias | • Agrupar cidades em **Regiões de Preço** configuráveis (ex.: Lavras, Divinópolis, Formiga).<br>• Calcular automaticamente preço médio simples e volume amostral por **cidade**.<br>• Calcular **preço médio ponderado regional** considerando o peso amostral das coletas de cada praça.<br>• Disponibilizar tela analítica com filtros por período/data, vendedor, praça/região, marca e produto antes da exportação. |

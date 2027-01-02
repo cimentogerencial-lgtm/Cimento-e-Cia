@@ -129,6 +129,25 @@ async function bootInterface(
         const data = await viewQuery(view)({
           body: JSON.parse(options.body),
           rpc: async (name, params) => {
+            if (name === "cimento_api_load") {
+              return { revision, profile, state: { usersConfig: [profile] } };
+            }
+            if (name === "cimento_comercial") {
+              if (params.p_acao === "catalogo") {
+                return {
+                  clientes: [],
+                  cidades: [],
+                  vendedores: [],
+                  produtos: [],
+                  marcas: [],
+                  concorrentes: [],
+                  regioes: [],
+                  carteiras: [],
+                  pracas: [],
+                };
+              }
+              return { historico: [], medias: [] };
+            }
             if (name === "cimento_listar_entregas") {
               const { p_inicio: inicio, p_fim: fim, p_status: status, p_offset: offset } = params;
               const rows = remote.orders.filter(

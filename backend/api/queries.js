@@ -1,4 +1,5 @@
 import { isValidIsoDate } from "../../supabase/functions/_shared/payload-validation.mjs";
+import { commercialPage } from "./commercial.js";
 import { deliveryPage } from "./logistics.js";
 import { InvalidInput } from "./operations.js";
 
@@ -22,7 +23,7 @@ const dependencies = {
     common + " financialAccounts deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides",
 };
 
-export const viewNames = Object.freeze([...Object.keys(dependencies), "logistica"]);
+export const viewNames = Object.freeze([...Object.keys(dependencies), "logistica", "comercial"]);
 
 function invalid() {
   throw new InvalidInput({
@@ -56,6 +57,7 @@ function options(input) {
 // O navegador escolhe uma tela. Só o servidor escolhe os domínios e o tamanho da página.
 export function viewQuery(view) {
   if (view === "logistica") return deliveryPage;
+  if (view === "comercial") return commercialPage;
   return async ({ body, rpc }) => {
     const { offset, day, search, filters, mode, knownRevision } = options(body);
     if (mode === "directory" && view !== "clientes") invalid();

@@ -28,6 +28,7 @@ import { renderLogistics, logisticsOptions } from "../logistica/logistica.js";
 import { renderNotes } from "../notas/notas.js";
 import { renderProducts } from "../produtos/produtos.js";
 import { renderSalesReport, renderWeightedAverageReport } from "../relatorios/relatorios.js";
+import { renderCommercial } from "../comercial/comercial.js";
 import { renderPaymentMethods, renderPaymentRulesSettings } from "./payments.js";
 import { configureNavigation } from "./navigation.js";
 
@@ -64,6 +65,9 @@ function renderActiveView(viewId) {
       break;
     case "notas":
       renderNotes();
+      break;
+    case "comercial":
+      renderCommercial();
       break;
     case "configuracoes":
       renderDashboardLockSettings();

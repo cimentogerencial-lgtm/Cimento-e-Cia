@@ -22,6 +22,7 @@ export let customerPage = null;
 export let financePage = null;
 export let orderPage = null;
 export let logisticsPage = null;
+export let commercialData = null;
 
 export async function loadView(view, options = {}, background = false) {
   if (!moduleReader || !cloudReady) return !moduleReader;
@@ -53,6 +54,7 @@ export async function loadView(view, options = {}, background = false) {
     financePage = result.finance;
     orderPage = result.orderPage;
     logisticsPage = result.logisticsPage;
+    commercialData = result.commercial ?? null;
     customerPage = result.compact
       ? { offset: options.offset || 0, more: result.more.includes("customers") }
       : null;
@@ -527,7 +529,14 @@ export function stopSync() {
   clearInterval(pollTimer);
   sessionGeneration += 1;
   moduleReader?.clear();
-  activeModule = dashboardSummary = customerPage = financePage = orderPage = logisticsPage = null;
+  activeModule =
+    dashboardSummary =
+    customerPage =
+    financePage =
+    orderPage =
+    logisticsPage =
+    commercialData =
+      null;
   reading = false;
   requestNumber++;
   if (moduleReader) {

@@ -332,7 +332,7 @@ test("cada item de menu possui rota direta e consulta autenticada no Express", a
   );
   const html = await (await fetch(base + "/")).text();
   const views = [...html.matchAll(/data-view="([a-z]+)"/g)].map((match) => match[1]);
-  assert.equal(views.length, 11);
+  assert.equal(views.length, 12);
   for (const view of views) {
     const response = await fetch(base + "/" + view);
     assert.equal(response.status, 200, view);

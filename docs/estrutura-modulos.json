@@ -1,13 +1,13 @@
 {
-  "moduleCount": 54,
-  "applicationModuleCount": 53,
-  "importCount": 296,
+  "moduleCount": 56,
+  "applicationModuleCount": 55,
+  "importCount": 306,
   "cyclicGroups": [],
   "modules": [
     {
       "file": "app.js",
-      "bytes": 3616,
-      "lines": 96,
+      "bytes": 3709,
+      "lines": 98,
       "imports": [
         "shared/module-data.js",
         "shared/screens.js",
@@ -28,6 +28,7 @@
         "pedidos/pedidos.js",
         "produtos/produtos.js",
         "relatorios/relatorios.js",
+        "comercial/comercial.js",
         "shared/dom.js",
         "shared/payments.js"
       ],
@@ -83,6 +84,30 @@
         "freightRates",
         "sellerCities"
       ]
+    },
+    {
+      "file": "comercial/comercial.js",
+      "bytes": 12787,
+      "lines": 347,
+      "imports": [
+        "comercial/regras.js",
+        "shared/api-client.js",
+        "shared/dom.js",
+        "shared/format.js",
+        "shared/session.js",
+        "shared/sync.js",
+        "shared/users.js"
+      ],
+      "stateKeys": []
+    },
+    {
+      "file": "comercial/regras.js",
+      "bytes": 4745,
+      "lines": 120,
+      "imports": [
+        "shared/format.js"
+      ],
+      "stateKeys": []
     },
     {
       "file": "configuracoes/configuracoes.js",
@@ -712,8 +737,8 @@
     },
     {
       "file": "shared/api-client.js",
-      "bytes": 2565,
-      "lines": 87,
+      "bytes": 3049,
+      "lines": 109,
       "imports": [
         "shared/http.js"
       ],
@@ -802,8 +827,8 @@
     },
     {
       "file": "shared/screens.js",
-      "bytes": 3585,
-      "lines": 122,
+      "bytes": 3708,
+      "lines": 126,
       "imports": [
         "pedidos/workflow.js",
         "pedidos/formulario.js",
@@ -819,6 +844,7 @@
         "notas/notas.js",
         "produtos/produtos.js",
         "relatorios/relatorios.js",
+        "comercial/comercial.js",
         "shared/payments.js",
         "shared/navigation.js"
       ],
@@ -840,8 +866,8 @@
     },
     {
       "file": "shared/sync.js",
-      "bytes": 17897,
-      "lines": 556,
+      "bytes": 18026,
+      "lines": 565,
       "imports": [
         "shared/dom.js",
         "shared/store.js",
@@ -857,8 +883,8 @@
     },
     {
       "file": "shared/users.js",
-      "bytes": 3177,
-      "lines": 96,
+      "bytes": 3220,
+      "lines": 97,
       "imports": [
         "shared/format.js",
         "shared/store.js"

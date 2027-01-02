@@ -14,6 +14,7 @@ export const permissionModules = [
   { id: "financeiro", label: "Financeiro" },
   { id: "relatorios", label: "Relatorios" },
   { id: "notas", label: "Notas fiscais" },
+  { id: "comercial", label: "Comercial" },
   { id: "configuracoes", label: "Configurações" },
 ];
 

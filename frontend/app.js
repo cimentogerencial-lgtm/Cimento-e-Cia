@@ -17,6 +17,7 @@ import { bindOrderFormEvents } from "./pedidos/formulario.js";
 import { bindOrderEvents, initializeOrderDateFilters } from "./pedidos/pedidos.js";
 import { bindProductEvents } from "./produtos/produtos.js";
 import { bindReportEvents } from "./relatorios/relatorios.js";
+import { bindCommercialEvents } from "./comercial/comercial.js";
 import { qs, qsa, showToast } from "./shared/dom.js";
 import { bindPaymentEvents } from "./shared/payments.js";
 
@@ -82,6 +83,7 @@ async function start() {
     bindFinanceEvents();
     bindReportEvents();
     bindFreightEvents();
+    bindCommercialEvents();
     bindTopbarEvents();
     bindPaymentEvents();
     initializeOrderDateFilters();
