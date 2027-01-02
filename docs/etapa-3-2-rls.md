@@ -18,7 +18,7 @@ Um membro admitido tem vínculo ativo e é administrador ou possui pelo menos um
 
 A migration [20261226115759](../supabase/migrations/20261226115759_restringir_leituras_por_modulo.sql) define a matriz de leitura em `cimento_app.pode_consultar`. A autorização é por domínio. Um vendedor com acesso a pedidos pode consultar clientes e estoque para montar uma venda. Um perfil exclusivo do painel recebe o resumo do dia e não tem acesso às contas financeiras. O sistema ainda não segmenta linhas por vendedor ou cidade.
 
-As RPCs checam cada chave e relatório solicitado. A leitura de compatibilidade filtra os domínios da resposta. O Express também valida a permissão da tela em `backend/api/queries.mjs`. Ao acrescentar uma dependência, revise as duas camadas e teste os perfis permitidos e negados.
+As RPCs checam cada chave e relatório solicitado. A leitura de compatibilidade filtra os domínios da resposta. O Express também valida a permissão da tela em `backend/api/queries.js`. Ao acrescentar uma dependência, revise as duas camadas e teste os perfis permitidos e negados.
 
 | Área | Permissões de escrita pelas RPCs |
 | --- | --- |

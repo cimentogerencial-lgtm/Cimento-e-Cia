@@ -10,7 +10,7 @@ const security = require("../supabase/functions/_shared/security.mjs");
 const { loadServerEnvironment, safeErrorMessage } = require("../scripts/lib/environment.cjs");
 
 const { scanText, scanRepository } = require("../scripts/auditar-segredos.cjs");
-const { createApp } = require("../backend/app.mjs");
+const { createApp } = require("../backend/app.js");
 const { startHttp } = require("./helpers/http.cjs");
 
 const fakeSecret = ["sb", "secret", "synthetic".repeat(5)].join("_");
@@ -105,7 +105,7 @@ test("Express mantém chaves e configuração do Supabase no servidor", async (t
 });
 
 test("servidor rejeita chaves administrativas na inicialização", () => {
-  const { readConfig } = require("../backend/config.mjs");
+  const { readConfig } = require("../backend/config.js");
   for (const key of [
     fakeSecret,
     "sb_secret_" + jwt("anon"),
@@ -173,7 +173,7 @@ test("servidor público mantém arquivos de ambiente e código administrativo in
   const { base, fetch } = await startHttp(t, createApp({}));
   for (const file of [
     "/backend/local.json",
-    "/backend/server.mjs",
+    "/backend/server.js",
     "/package.json",
     "/.env",
     "/.env.example",

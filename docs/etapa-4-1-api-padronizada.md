@@ -24,7 +24,7 @@ O Express serve a interface e a API na mesma origem. Os caminhos da tabela são 
 
 ## Consulta por tela
 
-O cliente envia JSON com os campos opcionais `mode`, `offset`, `day`, `filters`, `search` e `knownRevision`. A rota define a tela. O servidor escolhe as chaves de dados e o tamanho dos lotes em `backend/api/queries.mjs`. As RPCs verificam as chaves autorizadas e o Express confirma a permissão da tela.
+O cliente envia JSON com os campos opcionais `mode`, `offset`, `day`, `filters`, `search` e `knownRevision`. A rota define a tela. O servidor escolhe as chaves de dados e o tamanho dos lotes em `backend/api/queries.js`. As RPCs verificam as chaves autorizadas e o Express confirma a permissão da tela.
 
 Clientes, pedidos e financeiro usam páginas de 50 registros nas listagens padrão. Uma consulta de pedidos pode reaproveitar o catálogo da mesma revisão. A busca ampliada de clientes e algumas edições precisam de coleções completas. O servidor consulta esses dados em lotes de até 500 e interrompe a leitura com HTTP 409 se a revisão mudar entre lotes.
 

@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { loadServerEnvironment } from "../scripts/lib/environment.cjs";
-import { createApp } from "./app.mjs";
-import { readConfig } from "./config.mjs";
+import { createApp } from "./app.js";
+import { readConfig } from "./config.js";
 
 const { config, port, host } = readConfig(loadServerEnvironment());
 const server = createApp(config).listen(port, host, () => {

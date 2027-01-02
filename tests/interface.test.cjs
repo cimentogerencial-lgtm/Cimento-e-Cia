@@ -108,7 +108,7 @@ async function bootInterface(
       if (target.pathname === "/api/v1/modulo")
         return response({ revision, profile, state: { usersConfig: [profile] } });
       if (target.pathname === "/api/v1/logistica/atualizar") {
-        const { updateDelivery } = require("../backend/api/logistics.mjs");
+        const { updateDelivery } = require("../backend/api/logistics.js");
         const result = await updateDelivery({
           body: JSON.parse(options.body),
           idempotencyKey: options.headers["Idempotency-Key"],
@@ -125,7 +125,7 @@ async function bootInterface(
       }
       if (target.pathname.endsWith("/consulta")) {
         const view = target.pathname.split("/")[3];
-        const { viewQuery } = require("../backend/api/queries.mjs");
+        const { viewQuery } = require("../backend/api/queries.js");
         const data = await viewQuery(view)({
           body: JSON.parse(options.body),
           rpc: async (name, params) => {

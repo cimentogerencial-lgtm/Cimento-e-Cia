@@ -1,6 +1,6 @@
 import { isValidIsoDate } from "../../supabase/functions/_shared/payload-validation.mjs";
-import { deliveryPage } from "./logistics.mjs";
-import { InvalidInput } from "./operations.mjs";
+import { deliveryPage } from "./logistics.js";
+import { InvalidInput } from "./operations.js";
 
 const setup =
   "salespeople sellerCities drivers paymentMethods paymentTerms paymentRules freightTypes freightRates";

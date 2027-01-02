@@ -8,7 +8,7 @@ import {
   mapUpstreamError,
 } from "../../supabase/functions/_shared/api-contract.mjs";
 import { publicSupabaseConfig } from "../../supabase/functions/_shared/security.mjs";
-import { createGateway } from "./supabase.mjs";
+import { createGateway } from "./supabase.js";
 import {
   health,
   modulePage,
@@ -19,11 +19,11 @@ import {
   profiles,
   report,
   InvalidInput,
-} from "./operations.mjs";
+} from "./operations.js";
 
-import { updateDelivery } from "./logistics.mjs";
-import { moveCard } from "./dashboard.mjs";
-import { viewRoutes, lastPrice } from "./queries.mjs";
+import { updateDelivery } from "./logistics.js";
+import { moveCard } from "./dashboard.js";
+import { viewRoutes, lastPrice } from "./queries.js";
 
 const routes = {
   ...viewRoutes,

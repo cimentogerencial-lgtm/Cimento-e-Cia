@@ -1,5 +1,5 @@
 import { isPlainObject, isValidIsoDate } from "../../supabase/functions/_shared/payload-validation.mjs";
-import { InvalidInput, isIdentifier } from "./operations.mjs";
+import { InvalidInput, isIdentifier } from "./operations.js";
 
 function invalid() {
   throw new InvalidInput({

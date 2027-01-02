@@ -647,7 +647,7 @@ test("Express rejeita chave de serviço como única credencial e não chama o ba
 });
 
 test("produção exige configuração explícita e não herda o projeto de testes", () => {
-  const { readConfig } = require("../backend/config.mjs");
+  const { readConfig } = require("../backend/config.js");
   assert.throws(() => readConfig({ NODE_ENV: "production" }), /SUPABASE_URL/);
   const env = {
     NODE_ENV: "production",
@@ -746,7 +746,7 @@ test("financeiro aceita somente os campos da operação e envia a identidade aut
 });
 
 test("consulta de cadastro não carrega pedidos e financeiro e rejeita filtros inválidos antes da RPC", async () => {
-  const { viewQuery } = require("../backend/api/queries.mjs");
+  const { viewQuery } = require("../backend/api/queries.js");
   const calls = [];
   const rpc = async (name, params) => {
     calls.push(params);
@@ -775,7 +775,7 @@ test("consulta de cadastro não carrega pedidos e financeiro e rejeita filtros i
 });
 
 test("API recusa campos ambíguos e objetos profundos antes de gravar dados e perfis", async () => {
-  const { save, profiles, modulePage, saveRecords } = require("../backend/api/operations.mjs");
+  const { save, profiles, modulePage, saveRecords } = require("../backend/api/operations.js");
   const rpc = () => assert.fail("Não deve gravar");
   const invalid = (e) => e.problem?.status === 400;
   for (const field of [
@@ -846,7 +846,7 @@ test("painel aceita apenas uma carga por comando e encaminha a posição zero", 
 });
 
 test("logística consulta só uma página por RPC e mantém o período e status", async () => {
-  const { viewQuery } = require("../backend/api/queries.mjs");
+  const { viewQuery } = require("../backend/api/queries.js");
   const run = viewQuery("logistica");
   const calls = [];
   const rpc = async (name, params) => {
@@ -876,7 +876,7 @@ test("logística consulta só uma página por RPC e mantém o período e status"
 });
 
 test("consulta em lotes recusa revisões diferentes", async () => {
-  const { viewQuery } = require("../backend/api/queries.mjs");
+  const { viewQuery } = require("../backend/api/queries.js");
   let revision = 0;
   await assert.rejects(
     viewQuery("produtos")({

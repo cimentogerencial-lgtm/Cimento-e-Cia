@@ -1,6 +1,6 @@
 // Adaptador opcional para clientes que ainda usam o endereço da Edge Function.
 import express from "npm:express@5.3.0";
-import { createApiRouter } from "../../../backend/api/router.mjs";
+import { createApiRouter } from "../../../backend/api/router.js";
 
 const app = express();
 app.disable("x-powered-by");

@@ -4,7 +4,7 @@
 !frontend/
 !frontend/**
 !backend/
-!backend/*.mjs
+!backend/*.js
 !scripts/
 !scripts/lib/
 !scripts/lib/environment.cjs
@@ -13,7 +13,7 @@
 !supabase/functions/_shared/
 !supabase/functions/_shared/*.mjs
 !backend/api/
-!backend/api/*.mjs
+!backend/api/*.js
 **/.env*
 **/.git
 **/node_modules

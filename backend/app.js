@@ -1,7 +1,7 @@
 import express from "express";
 import { fileURLToPath } from "node:url";
-import { sessionRouter } from "./sessions.mjs";
-import { createApiRouter } from "./api/router.mjs";
+import { sessionRouter } from "./sessions.js";
+import { createApiRouter } from "./api/router.js";
 
 const frontend = fileURLToPath(new URL("../frontend/", import.meta.url));
 

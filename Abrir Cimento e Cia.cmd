@@ -13,5 +13,5 @@ if not exist "%~dp0node_modules\express\package.json" (
   pause
   exit /b 1
 )
-node.exe "%~dp0backend\server.mjs" --abrir
+node.exe "%~dp0backend\server.js" --abrir
 if errorlevel 1 pause

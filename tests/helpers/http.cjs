@@ -1,7 +1,7 @@
 const { once } = require("node:events");
 const http = require("node:http");
 const { duplexPair } = require("node:stream");
-const { createApp } = require("../../backend/app.mjs");
+const { createApp } = require("../../backend/app.js");
 
 // Usa o próprio parser HTTP do Node em ambientes sem sockets TCP.
 function memoryRequest(server, url, options = {}) {

@@ -48,7 +48,7 @@ function createWindowTarget() {
   };
 }
 
-const { createApp } = require("../backend/app.mjs");
+const { createApp } = require("../backend/app.js");
 const { startHttp } = require("./helpers/http.cjs");
 
 async function loginHarness(t, { failRefresh = false, failLogout = false } = {}) {
