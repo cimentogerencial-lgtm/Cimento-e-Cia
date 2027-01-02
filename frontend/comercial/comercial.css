@@ -94,3 +94,36 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
 }
+
+.commercial-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 12px;
+  align-items: end;
+  margin-bottom: 16px;
+}
+
+.commercial-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.commercial-kpi-card {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-soft);
+  display: grid;
+  gap: 4px;
+}
+
+.commercial-kpi-card small {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.commercial-kpi-card strong {
+  font-size: 1.25rem;
+}

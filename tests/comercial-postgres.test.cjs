@@ -11,12 +11,22 @@ test(
     const initial = {
       ...structuredClone(app.state),
       salespeople: ["Vendedor Sul", "Vendedor Norte"],
-      sellerCities: [{ id: "sc-1", city: "Lavras", uf: "MG", salesperson: "Vendedor Sul" }],
+      sellerCities: [
+        { id: "sc-1", city: "Lavras", uf: "MG", salesperson: "Vendedor Sul" },
+        { id: "sc-2", city: "Formiga", uf: "MG", salesperson: "Vendedor Sul" },
+      ],
       customers: [
         {
           document: "11222333000181",
           name: "Deposito Lavras Ltda",
           city: "Lavras",
+          uf: "MG",
+          salesperson: "Vendedor Sul",
+        },
+        {
+          document: "22333444000155",
+          name: "Deposito Formiga Ltda",
+          city: "Formiga",
           uf: "MG",
           salesperson: "Vendedor Sul",
         },
@@ -127,12 +137,14 @@ test(
       { code: "42501" },
     );
 
-    assert.equal(catalog.clientes.length, 1);
-    assert.equal(catalog.cidades.length, 1);
+    assert.equal(catalog.clientes.length, 2);
+    assert.equal(catalog.cidades.length, 2);
     assert.equal(catalog.vendedores.length, 2);
 
-    const clienteId = catalog.clientes[0].id;
-    const cidadeId = catalog.cidades[0].id;
+    const clienteId = catalog.clientes.find((c) => c.documento === "11222333000181").id;
+    const clienteFormigaId = catalog.clientes.find((c) => c.documento === "22333444000155").id;
+    const cidadeId = catalog.cidades.find((c) => c.nome.startsWith("Lavras")).id;
+    const cidadeFormigaId = catalog.cidades.find((c) => c.nome.startsWith("Formiga")).id;
     const vendedorId = catalog.vendedores[0].id;
 
     // 2) Usuário de pedidos sem permissão comercial é bloqueado em cimento_comercial
@@ -413,5 +425,108 @@ test(
       aposInvalidar.historico.some((row) => row.pesquisa === pesquisaId),
       false,
     );
+
+    // 8) E.4: Inteligência territorial (Lavras + Formiga na mesma região) e médias ponderadas
+    await asUser(ids.admin, (client) =>
+      client.query("select public.cimento_comercial('territorios', $1::jsonb)", [
+        JSON.stringify({ cidade: cidadeFormigaId, nome: "Regiao Lavras", vendedor: vendedorId }),
+      ]),
+    );
+
+    const visitLavrasId = "550e8400-e29b-41d4-a716-446655440006";
+    const visitFormigaId = "550e8400-e29b-41d4-a716-446655440007";
+
+    await asUser(ids.comercial, (client) =>
+      client.query("select public.cimento_comercial('visitas', $1::jsonb)", [
+        JSON.stringify({
+          id: visitLavrasId,
+          cliente: clienteId,
+          vendedor: vendedorId,
+          cidade: cidadeId,
+          data: "2027-01-05",
+          tipo: "presencial",
+          itens: [
+            {
+              produto: prodCp2.id,
+              marca: "Votoran",
+              concorrente: "Concorrente L1",
+              preco: 34.0,
+              modalidade: "CIF",
+              frete: "Granel",
+            },
+            {
+              produto: prodCp2.id,
+              marca: "Votoran",
+              concorrente: "Concorrente L2",
+              preco: 36.0,
+              modalidade: "CIF",
+              frete: "Granel",
+            },
+          ],
+        }),
+      ]),
+    );
+
+    await asUser(ids.comercial, (client) =>
+      client.query("select public.cimento_comercial('visitas', $1::jsonb)", [
+        JSON.stringify({
+          id: visitFormigaId,
+          cliente: clienteFormigaId,
+          vendedor: vendedorId,
+          cidade: cidadeFormigaId,
+          data: "2027-01-05",
+          tipo: "presencial",
+          itens: [
+            {
+              produto: prodCp2.id,
+              marca: "Votoran",
+              concorrente: "Concorrente F1",
+              preco: 32.0,
+              modalidade: "CIF",
+              frete: "Granel",
+            },
+          ],
+        }),
+      ]),
+    );
+
+    const catalogoAtualizado = await asUser(
+      ids.comercial,
+      async (client) =>
+        (await client.query("select public.cimento_comercial('catalogo', '{}'::jsonb) as res")).rows[0]
+          .res,
+    );
+    const marcaVotoran = catalogoAtualizado.marcas.find((m) => m.nome === "Votoran");
+    const regiaoLavras = catalogoAtualizado.regioes.find((r) => r.nome === "Regiao Lavras");
+
+    const analise = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('consulta', $1::jsonb) as res", [
+            JSON.stringify({
+              inicio: "2027-01-05",
+              fim: "2027-01-05",
+              regiao: regiaoLavras.id,
+              vendedor: vendedorId,
+              produto: prodCp2.id,
+              marca: marcaVotoran.id,
+            }),
+          ])
+        ).rows[0].res,
+    );
+
+    const lavrasMedia = analise.medias.find((m) => m.nivel === "Cidade" && m.cidade === "Lavras");
+    const formigaMedia = analise.medias.find((m) => m.nivel === "Cidade" && m.cidade === "Formiga");
+    const regionalMedia = analise.medias.find((m) => m.nivel === "Região");
+
+    assert.equal(Number(lavrasMedia.quantidade), 2);
+    assert.equal(Number(lavrasMedia.media), 35);
+    assert.equal(Number(formigaMedia.quantidade), 1);
+    assert.equal(Number(formigaMedia.media), 32);
+    // Média ponderada regional: (34 + 36 + 32) / 3 = 34.0000
+    assert.equal(Number(regionalMedia.quantidade), 3);
+    assert.equal(Number(regionalMedia.volume), 3);
+    assert.equal(Number(regionalMedia.media), 34);
   },
 );

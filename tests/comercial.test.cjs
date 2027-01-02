@@ -616,3 +616,109 @@ test("E.3: regra pura findDuplicateQuotes bloqueia 5-tupla repetida", async () =
   });
   assert.match(msg, /já existe cotação idêntica/i);
 });
+
+test("E.4: média simples por cidade, média ponderada regional e filtros analíticos na API", async (t) => {
+  const app = await loadApplication();
+  const regras = await app.load("comercial/regras.js");
+
+  const { regional, cidades } = regras.computeWeightedRegionalAverages([
+    {
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: "Lavras",
+      produto: "CP II",
+      marca: "Votoran",
+      modalidade: "CIF",
+      preco: 34,
+      peso: 1,
+    },
+    {
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: "Lavras",
+      produto: "CP II",
+      marca: "Votoran",
+      modalidade: "CIF",
+      preco: 36,
+      peso: 1,
+    },
+    {
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: "Formiga",
+      produto: "CP II",
+      marca: "Votoran",
+      modalidade: "CIF",
+      preco: 32,
+      peso: 1,
+    },
+  ]);
+
+  assert.equal(cidades.length, 2);
+  const lavras = cidades.find((c) => c.cidade === "Lavras");
+  const formiga = cidades.find((c) => c.cidade === "Formiga");
+  assert.equal(lavras.quantidade, 2);
+  assert.equal(lavras.media, 35);
+  assert.equal(formiga.quantidade, 1);
+  assert.equal(formiga.media, 32);
+
+  // Ponderada regional: (34 + 36 + 32) / 3 = 34 (diferente de (35 + 32)/2 = 33.5)
+  assert.equal(regional.length, 1);
+  assert.equal(regional[0].quantidade, 3);
+  assert.equal(regional[0].volume, 3);
+  assert.equal(regional[0].media, 34);
+
+  const recordedFilters = [];
+  const profile = {
+    user: "comercial-4",
+    authId: "00000000-0000-0000-0000-000000000095",
+    name: "Analista Comercial",
+    administrator: false,
+    role: "Comercial",
+    permissions: { comercial: true },
+  };
+  const { base, fetch } = await createCommercialApp(t, {
+    profile,
+    onRpc: async (name, body) => {
+      if (name === "cimento_api_load") {
+        return { revision: 0, profile, state: { usersConfig: [profile] } };
+      }
+      if (name === "cimento_comercial" && body.p_acao === "catalogo") {
+        return {};
+      }
+      if (name === "cimento_comercial" && body.p_acao === "consulta") {
+        recordedFilters.push(body.p_dados);
+        return { historico: [], medias: regional.concat(cidades) };
+      }
+      throw new Error(`RPC inesperada: ${name}`);
+    },
+  });
+
+  const headers = { Authorization: "Bearer jwt-comercial", "Content-Type": "application/json" };
+  const badRange = await fetch(`${base}/api/v1/comercial/consulta`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ filters: { inicio: "2027-01-10", fim: "2027-01-01" } }),
+  });
+  assert.equal(badRange.status, 422);
+
+  const okRes = await fetch(`${base}/api/v1/comercial/consulta`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      filters: {
+        inicio: "2027-01-01",
+        fim: "2027-01-31",
+        vendedor: sellerUuid,
+        regiao: protocolUuid,
+        cidade: cityUuid,
+        produto: productUuid,
+        marca: product2Uuid,
+      },
+    }),
+  });
+  assert.equal(okRes.status, 200);
+  assert.equal(recordedFilters.length, 1);
+  assert.equal(recordedFilters[0].regiao, protocolUuid);
+  assert.equal(recordedFilters[0].marca, product2Uuid);
+});

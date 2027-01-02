@@ -225,3 +225,131 @@ export function summarizeTerritories(catalog = {}) {
     };
   });
 }
+
+export function splitCommercialAverages(medias = []) {
+  const rows = Array.isArray(medias) ? medias : [];
+  const regional = [];
+  const cidades = [];
+  for (const row of rows) {
+    const normalized = {
+      nivel: row.nivel || "Cidade",
+      regiao: row.regiao || "Sem região",
+      uf: row.uf || "",
+      cidade: row.cidade || "",
+      produto: row.produto || "-",
+      marca: row.marca || "-",
+      modalidade: row.modalidade || "-",
+      quantidade: Number(row.quantidade || 0),
+      volume: Number(row.volume || 0),
+      media: Number(row.media || 0),
+    };
+    if (normalized.nivel === "Região") regional.push(normalized);
+    else cidades.push(normalized);
+  }
+  return { regional, cidades };
+}
+
+export function computeCommercialKpis({ historico = [], medias = [] } = {}) {
+  const rows = Array.isArray(historico) ? historico : [];
+  const { regional, cidades } = splitCommercialAverages(medias);
+  const visitIds = new Set(rows.map((row) => row.id).filter(Boolean));
+  const quotes = rows.filter((row) => row.pesquisa);
+  const cityNames = new Set(cidades.map((row) => `${row.cidade}|${row.uf}`).filter(Boolean));
+  const regionNames = new Set(regional.map((row) => row.regiao).filter(Boolean));
+  return {
+    totalVisitas: visitIds.size,
+    totalColetas: quotes.length,
+    cidadesAmostradas: cityNames.size,
+    regioesAtivas: regionNames.size,
+  };
+}
+
+export function computeWeightedRegionalAverages(samples = []) {
+  const cityMap = new Map();
+  for (const sample of Array.isArray(samples) ? samples : []) {
+    const peso = Number(sample.peso ?? sample.volume_amostral ?? 1);
+    const preco = Number(sample.preco ?? sample.preco_coletado ?? 0);
+    if (!Number.isFinite(peso) || peso <= 0 || !Number.isFinite(preco) || preco <= 0) continue;
+    const key = [
+      sample.regiao || "",
+      sample.uf || "",
+      sample.cidade || "",
+      sample.produto || "",
+      sample.marca || "",
+      sample.modalidade || "",
+    ].join("|");
+    if (!cityMap.has(key)) {
+      cityMap.set(key, {
+        regiao: sample.regiao || null,
+        uf: sample.uf || "",
+        cidade: sample.cidade || "",
+        produto: sample.produto || "",
+        marca: sample.marca || "",
+        modalidade: sample.modalidade || "",
+        quantidade: 0,
+        volume: 0,
+        somaSimples: 0,
+        somaPonderada: 0,
+      });
+    }
+    const bucket = cityMap.get(key);
+    bucket.quantidade += 1;
+    bucket.volume += peso;
+    bucket.somaSimples += preco;
+    bucket.somaPonderada += preco * peso;
+  }
+
+  const cityRows = [];
+  const regionMap = new Map();
+  for (const bucket of cityMap.values()) {
+    const mediaSimples = Number((bucket.somaSimples / bucket.quantidade).toFixed(4));
+    cityRows.push({
+      nivel: "Cidade",
+      regiao: bucket.regiao,
+      uf: bucket.uf,
+      cidade: bucket.cidade,
+      produto: bucket.produto,
+      marca: bucket.marca,
+      modalidade: bucket.modalidade,
+      quantidade: bucket.quantidade,
+      volume: Number(bucket.volume.toFixed(4)),
+      media: mediaSimples,
+    });
+    if (bucket.regiao) {
+      const regKey = [bucket.regiao, bucket.uf, bucket.produto, bucket.marca, bucket.modalidade].join(
+        "|",
+      );
+      if (!regionMap.has(regKey)) {
+        regionMap.set(regKey, {
+          regiao: bucket.regiao,
+          uf: bucket.uf,
+          produto: bucket.produto,
+          marca: bucket.marca,
+          modalidade: bucket.modalidade,
+          quantidade: 0,
+          volume: 0,
+          somaPonderada: 0,
+        });
+      }
+      const reg = regionMap.get(regKey);
+      reg.quantidade += bucket.quantidade;
+      reg.volume += bucket.volume;
+      reg.somaPonderada += bucket.somaPonderada;
+    }
+  }
+
+  const regionalRows = Array.from(regionMap.values()).map((reg) => ({
+    nivel: "Região",
+    regiao: reg.regiao,
+    uf: reg.uf,
+    cidade: null,
+    produto: reg.produto,
+    marca: reg.marca,
+    modalidade: reg.modalidade,
+    quantidade: reg.quantidade,
+    volume: Number(reg.volume.toFixed(4)),
+    media: Number((reg.somaPonderada / reg.volume).toFixed(4)),
+  }));
+
+  return { regional: regionalRows, cidades: cityRows };
+}

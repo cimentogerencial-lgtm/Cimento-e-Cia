@@ -1,11 +1,13 @@
 import {
   buildCustomerTimeline,
+  computeCommercialKpis,
   findDuplicateQuotes,
   findExistingCompetitor,
   mergeCompetitorCatalog,
   normalizeCommercialCatalog,
   normalizeCompetitorName,
   purchaseModes,
+  splitCommercialAverages,
   suggestCityForClient,
   suggestSellerForClientOrCity,
   summarizeTerritories,
@@ -16,9 +18,10 @@ import {
   postCommercialCompetitor,
   postCommercialTerritory,
   postCommercialVisit,
+  queryCommercial,
 } from "../shared/api-client.js";
 import { qs, qsa, showToast } from "../shared/dom.js";
-import { escapeAttr, escapeHtml, formatDateBR, money, today } from "../shared/format.js";
+import { escapeAttr, escapeHtml, formatDateBR, formatQty, money, today } from "../shared/format.js";
 import { getLoggedUser } from "../shared/session.js";
 import { commercialData, refreshView } from "../shared/sync.js";
 import { isAdministratorUser } from "../shared/users.js";
@@ -28,6 +31,7 @@ let visitProtocolSignature = "";
 let savingVisit = false;
 let savingTerritory = false;
 let savingCompetitor = false;
+let filterRequestToken = 0;
 let quoteDrafts = [];
 let quickCompetitorTargetIndex = null;
 
@@ -303,7 +307,138 @@ function renderTerritories() {
 export function renderCommercial() {
   renderVisitFormOptions();
   renderCommercialHistory();
+  renderCommercialAnalysis();
   renderTerritories();
+}
+
+function activeAnalysisFilters() {
+  const filters = {};
+  const inicio = qs("#commercial-filter-start")?.value || "";
+  const fim = qs("#commercial-filter-end")?.value || "";
+  const vendedor = qs("#commercial-filter-seller")?.value || "";
+  const regiao = qs("#commercial-filter-region")?.value || "";
+  const cidade = qs("#commercial-filter-city")?.value || "";
+  const marca = qs("#commercial-filter-brand")?.value || "";
+  const produto = qs("#commercial-filter-product")?.value || "";
+  if (inicio) filters.inicio = inicio;
+  if (fim) filters.fim = fim;
+  if (vendedor) filters.vendedor = vendedor;
+  if (regiao) filters.regiao = regiao;
+  if (cidade) filters.cidade = cidade;
+  if (marca) filters.marca = marca;
+  if (produto) filters.produto = produto;
+  return filters;
+}
+
+function renderAnalysisFilterOptions() {
+  const catalog = currentCatalog();
+  const mappings = [
+    ["#commercial-filter-seller", catalog.vendedores, "Todos os vendedores"],
+    ["#commercial-filter-region", catalog.regioes, "Todas as regiões"],
+    ["#commercial-filter-city", catalog.cidades, "Todas as cidades"],
+    ["#commercial-filter-brand", catalog.marcas, "Todas as marcas"],
+    ["#commercial-filter-product", catalog.produtos, "Todos os produtos"],
+  ];
+  for (const [selector, items, placeholder] of mappings) {
+    const select = qs(selector);
+    if (!select) continue;
+    const current = select.value;
+    select.innerHTML = optionList(items, placeholder);
+    if (items.some((item) => item.id === current)) select.value = current;
+  }
+}
+
+function renderCommercialAnalysis() {
+  renderAnalysisFilterOptions();
+  const historico = commercialData?.historico || [];
+  const medias = commercialData?.medias || [];
+  const { regional, cidades } = splitCommercialAverages(medias);
+  const kpis = computeCommercialKpis({ historico, medias });
+
+  const setText = (selector, value) => {
+    const el = qs(selector);
+    if (el) el.textContent = String(value);
+  };
+  setText("#commercial-kpi-visits", kpis.totalVisitas);
+  setText("#commercial-kpi-quotes", kpis.totalColetas);
+  setText("#commercial-kpi-cities", kpis.cidadesAmostradas);
+  setText("#commercial-kpi-regions", kpis.regioesAtivas);
+  setText("#commercial-analysis-samples-count", `${kpis.totalColetas} coletas válidas`);
+  setText("#commercial-regional-count", `${regional.length} médias`);
+  setText("#commercial-city-count", `${cidades.length} cidades`);
+
+  const regionalBody = qs("#commercial-regional-table");
+  if (regionalBody) {
+    regionalBody.innerHTML = regional.length
+      ? regional
+          .map(
+            (row) => `
+          <tr>
+            <td><strong>${escapeHtml(row.regiao)}</strong></td>
+            <td>${escapeHtml(row.uf || "-")}</td>
+            <td>${escapeHtml(row.produto)}</td>
+            <td>${escapeHtml(row.marca)}</td>
+            <td>${escapeHtml(row.modalidade)}</td>
+            <td class="right">${row.quantidade}</td>
+            <td class="right">${formatQty(row.volume)}</td>
+            <td class="right"><strong>${money.format(row.media)}</strong></td>
+          </tr>
+        `,
+          )
+          .join("")
+      : `<tr><td colspan="8" class="empty-row">Nenhuma média regional calculada para os filtros atuais.</td></tr>`;
+  }
+
+  const cityBody = qs("#commercial-city-table");
+  if (cityBody) {
+    cityBody.innerHTML = cidades.length
+      ? cidades
+          .map(
+            (row) => `
+          <tr>
+            <td>${escapeHtml(row.regiao)}</td>
+            <td><strong>${escapeHtml(row.cidade || "-")}</strong></td>
+            <td>${escapeHtml(row.uf || "-")}</td>
+            <td>${escapeHtml(row.produto)}</td>
+            <td>${escapeHtml(row.marca)}</td>
+            <td>${escapeHtml(row.modalidade)}</td>
+            <td class="right">${row.quantidade}</td>
+            <td class="right">${formatQty(row.volume)}</td>
+            <td class="right"><strong>${money.format(row.media)}</strong></td>
+          </tr>
+        `,
+          )
+          .join("")
+      : `<tr><td colspan="9" class="empty-row">Nenhuma coleta válida encontrada para os filtros atuais.</td></tr>`;
+  }
+}
+
+async function applyCommercialAnalysisFilters() {
+  const filters = activeAnalysisFilters();
+  if (filters.inicio && filters.fim && filters.inicio > filters.fim) {
+    showToast("A data inicial deve ser anterior à data final.");
+    return;
+  }
+  const token = ++filterRequestToken;
+  const button = qs("#commercial-apply-filters");
+  if (button) button.disabled = true;
+  try {
+    const result = await queryCommercial(filters);
+    if (token !== filterRequestToken || !result?.commercial) return;
+    if (commercialData) {
+      commercialData.historico = result.commercial.historico || [];
+      commercialData.medias = result.commercial.medias || [];
+      commercialData.filters = result.commercial.filters || filters;
+    }
+    renderCommercialHistory();
+    renderCommercialAnalysis();
+  } catch (err) {
+    if (token === filterRequestToken) {
+      showToast(err.message || "Não foi possível filtrar as médias comerciais.");
+    }
+  } finally {
+    if (token === filterRequestToken && button) button.disabled = false;
+  }
 }
 
 function openQuickCompetitorPanel(targetIndex = null) {
@@ -614,6 +749,22 @@ export function bindCommercialEvents() {
   });
 
   qs("#commercial-territory-form")?.addEventListener("submit", handleTerritorySubmit);
+  qs("#commercial-apply-filters")?.addEventListener("click", applyCommercialAnalysisFilters);
+  qs("#commercial-clear-filters")?.addEventListener("click", () => {
+    [
+      "#commercial-filter-start",
+      "#commercial-filter-end",
+      "#commercial-filter-seller",
+      "#commercial-filter-region",
+      "#commercial-filter-city",
+      "#commercial-filter-brand",
+      "#commercial-filter-product",
+    ].forEach((selector) => {
+      const el = qs(selector);
+      if (el) el.value = "";
+    });
+    void applyCommercialAnalysisFilters();
+  });
   qs("#commercial-territories-table")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-remove-territory-city]");
     if (!button || savingTerritory) return;

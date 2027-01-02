@@ -3,6 +3,9 @@
     <button class="config-tab active" type="button" data-commercial-tab-button="visitas">
       Visitas &amp; Histórico
     </button>
+    <button class="config-tab" type="button" data-commercial-tab-button="analise">
+      Inteligência &amp; Médias
+    </button>
     <button class="config-tab" type="button" data-commercial-tab-button="territorios">
       Territórios &amp; Regiões
     </button>
@@ -137,6 +140,119 @@
       </div>
     </section>
   </div>
+
+  <section class="panel config-tab-panel" data-commercial-tab-panel="analise" hidden>
+    <div class="panel-head">
+      <div>
+        <h2>Inteligência Territorial &amp; Médias Ponderadas</h2>
+        <p class="panel-subtitle">
+          Filtre o recorte por período, vendedor, região, cidade, marca e produto antes de exportar.
+        </p>
+      </div>
+      <div class="inline-actions">
+        <span class="tag" id="commercial-analysis-samples-count">0 coletas válidas</span>
+      </div>
+    </div>
+
+    <div class="orders-filter commercial-filter-grid" id="commercial-analysis-filters">
+      <label
+        >Data inicial
+        <input id="commercial-filter-start" type="date" />
+      </label>
+      <label
+        >Data final
+        <input id="commercial-filter-end" type="date" />
+      </label>
+      <label
+        >Vendedor
+        <select id="commercial-filter-seller"></select>
+      </label>
+      <label
+        >Região de preço
+        <select id="commercial-filter-region"></select>
+      </label>
+      <label
+        >Cidade / Praça
+        <select id="commercial-filter-city"></select>
+      </label>
+      <label
+        >Marca
+        <select id="commercial-filter-brand"></select>
+      </label>
+      <label
+        >Produto
+        <select id="commercial-filter-product"></select>
+      </label>
+      <div class="inline-actions">
+        <button class="primary-btn" id="commercial-apply-filters" type="button">Aplicar filtros</button>
+        <button class="secondary-btn" id="commercial-clear-filters" type="button">Limpar</button>
+      </div>
+    </div>
+
+    <div class="commercial-kpis">
+      <article class="commercial-kpi-card">
+        <small>Visitas no recorte</small>
+        <strong id="commercial-kpi-visits">0</strong>
+      </article>
+      <article class="commercial-kpi-card">
+        <small>Coletas válidas</small>
+        <strong id="commercial-kpi-quotes">0</strong>
+      </article>
+      <article class="commercial-kpi-card">
+        <small>Cidades amostradas</small>
+        <strong id="commercial-kpi-cities">0</strong>
+      </article>
+      <article class="commercial-kpi-card">
+        <small>Regiões com média</small>
+        <strong id="commercial-kpi-regions">0</strong>
+      </article>
+    </div>
+
+    <div class="panel-head settings-subhead">
+      <h3>Médias ponderadas por região</h3>
+      <span class="tag" id="commercial-regional-count">0 médias</span>
+    </div>
+    <div class="table-scroll">
+      <table class="nowrap-table">
+        <thead>
+          <tr>
+            <th>Região de preço</th>
+            <th>UF</th>
+            <th>Produto</th>
+            <th>Marca</th>
+            <th>Modalidade</th>
+            <th class="right">Amostras</th>
+            <th class="right">Peso amostral</th>
+            <th class="right">Média ponderada regional</th>
+          </tr>
+        </thead>
+        <tbody id="commercial-regional-table"></tbody>
+      </table>
+    </div>
+
+    <div class="panel-head settings-subhead">
+      <h3>Médias simples por cidade</h3>
+      <span class="tag" id="commercial-city-count">0 cidades</span>
+    </div>
+    <div class="table-scroll">
+      <table class="nowrap-table">
+        <thead>
+          <tr>
+            <th>Região</th>
+            <th>Cidade</th>
+            <th>UF</th>
+            <th>Produto</th>
+            <th>Marca</th>
+            <th>Modalidade</th>
+            <th class="right">Amostras</th>
+            <th class="right">Peso amostral</th>
+            <th class="right">Média simples na cidade</th>
+          </tr>
+        </thead>
+        <tbody id="commercial-city-table"></tbody>
+      </table>
+    </div>
+  </section>
 
   <section class="panel config-tab-panel" data-commercial-tab-panel="territorios" hidden>
     <div class="panel-head">
