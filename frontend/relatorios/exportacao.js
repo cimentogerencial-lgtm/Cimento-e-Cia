@@ -28,13 +28,10 @@ function excelCell(value, className = "") {
   return `<td class="${finalClassName}">${escapeHtml(displayValue)}</td>`;
 }
 
-export function downloadExcelWorkbook(filename, sheets) {
+export function buildExcelWorkbookHtml(sheets) {
   const safeSheets = sheets.filter((sheet) => sheet.rows?.length);
-  if (!safeSheets.length) {
-    showToast("Nenhum dado encontrado para exportar.");
-    return;
-  }
-  const content = `
+  if (!safeSheets.length) return "";
+  return `
     <html xmlns:o="urn:schemas-microsoft-com:office:office"
       xmlns:x="urn:schemas-microsoft-com:office:excel"
       xmlns="http://www.w3.org/TR/REC-html40">
@@ -71,6 +68,14 @@ export function downloadExcelWorkbook(filename, sheets) {
           .join("")}
       </body>
     </html>`;
+}
+
+export function downloadExcelWorkbook(filename, sheets) {
+  const content = buildExcelWorkbookHtml(sheets);
+  if (!content) {
+    showToast("Nenhum dado encontrado para exportar.");
+    return;
+  }
   const blob = new Blob([content], {
     type: "application/vnd.ms-excel;charset=utf-8",
   });
@@ -78,6 +83,24 @@ export function downloadExcelWorkbook(filename, sheets) {
   const link = document.createElement("a");
   link.href = url;
   link.download = filename.endsWith(".xls") ? filename : `${filename}.xls`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadCsvFile(filename, csvContent) {
+  if (!csvContent) {
+    showToast("Nenhum dado encontrado para exportar.");
+    return;
+  }
+  const blob = new Blob([csvContent], {
+    type: "text/csv;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename.endsWith(".csv") ? filename : `${filename}.csv`;
   document.body.appendChild(link);
   link.click();
   link.remove();

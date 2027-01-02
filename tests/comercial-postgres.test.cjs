@@ -528,5 +528,29 @@ test(
     assert.equal(Number(regionalMedia.quantidade), 3);
     assert.equal(Number(regionalMedia.volume), 3);
     assert.equal(Number(regionalMedia.media), 34);
+
+    // 9) E.5: Auditoria de anonimização sobre dados reais do PostgreSQL (Fábrica vs Interna)
+    const fabBundle = await asUser(ids.comercial, async (client) => {
+      const res = (
+        await client.query("select public.cimento_comercial('consulta', $1::jsonb) as res", [
+          JSON.stringify({ regiao: regiaoLavras.id }),
+        ])
+      ).rows[0].res;
+      return res;
+    });
+    const exportMod = await app.load("comercial/regras.js");
+    const fabExport = exportMod.buildCommercialFactoryExport(fabBundle);
+    const intExport = exportMod.buildCommercialInternalExport(fabBundle);
+
+    assert.ok(intExport.csv.includes("Deposito Lavras Ltda"));
+    assert.ok(intExport.csv.includes("11222333000181"));
+    assert.equal(fabExport.csv.includes("Deposito Lavras Ltda"), false);
+    assert.equal(fabExport.csv.includes("11222333000181"), false);
+    assert.equal(fabExport.csv.includes("Deposito Formiga Ltda"), false);
+    assert.equal(fabExport.csv.includes("22333444000155"), false);
+    const fabSerialized = JSON.stringify(fabExport.sheets);
+    assert.equal(fabSerialized.includes("Deposito Lavras Ltda"), false);
+    assert.equal(fabSerialized.includes("11222333000181"), false);
+    assert.ok(fabSerialized.includes("Regiao Lavras"));
   },
 );

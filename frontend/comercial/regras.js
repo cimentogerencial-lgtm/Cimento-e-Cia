@@ -1,4 +1,4 @@
-import { normalizeSearch } from "../shared/format.js";
+import { formatDateBR, normalizeSearch } from "../shared/format.js";
 
 export const contactTypeLabels = {
   presencial: "Presencial",
@@ -352,4 +352,180 @@ export function computeWeightedRegionalAverages(samples = []) {
   }));
 
   return { regional: regionalRows, cidades: cityRows };
+}
+
+function escapeCsvCell(value) {
+  const text = String(value ?? "");
+  if (/[;"\n\r,]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export function serializeCommercialCsv(headers = [], rows = []) {
+  if (!rows.length) return "";
+  const lines = [
+    headers.map(escapeCsvCell).join(";"),
+    ...rows.map((row) => row.map((cell) => escapeCsvCell(cell?.value ?? cell)).join(";")),
+  ];
+  return "\uFEFF" + lines.join("\r\n");
+}
+
+function buildAverageSheetRows(rows = [], includeCity = false) {
+  return rows.map((row) => [
+    { value: row.regiao || "Sem região" },
+    ...(includeCity ? [{ value: row.cidade || "-" }] : []),
+    { value: row.uf || "-" },
+    { value: row.produto || "-" },
+    { value: row.marca || "-" },
+    { value: row.modalidade || "-" },
+    { value: row.quantidade, className: "integer" },
+    { value: row.volume, className: "excel-number" },
+    { value: row.media, className: "excel-money" },
+  ]);
+}
+
+export function buildCommercialInternalExport({ historico = [], medias = [] } = {}) {
+  const { regional, cidades } = splitCommercialAverages(medias);
+  const detailHeaders = [
+    "Data",
+    "Tipo de visita",
+    "Cliente",
+    "CPF/CNPJ",
+    "Vendedor",
+    "Região",
+    "Cidade",
+    "UF",
+    "Produto",
+    "Marca",
+    "Concorrente",
+    "Modalidade",
+    "Tipo de frete",
+    "Preço coletado",
+    "Peso amostral",
+    "Observações da visita",
+    "Observações da cotação",
+  ];
+  const detailRows = (Array.isArray(historico) ? historico : []).map((row) => [
+    { value: formatDateBR(row.data || ""), className: "date" },
+    { value: formatContactType(row.tipo) },
+    { value: row.cliente || "-" },
+    { value: row.documento || "-" },
+    { value: row.vendedor || "-" },
+    { value: row.regiao || "Sem região" },
+    { value: row.cidade || "-" },
+    { value: row.uf || "-" },
+    { value: row.produto || "-" },
+    { value: row.marca || "-" },
+    { value: row.concorrente || "-" },
+    { value: row.modalidade || "-" },
+    { value: row.frete || "-" },
+    { value: row.pesquisa ? Number(row.preco || 0) : "", className: row.pesquisa ? "excel-money" : "" },
+    { value: row.pesquisa ? Number(row.peso || 1) : "", className: row.pesquisa ? "excel-number" : "" },
+    { value: row.nota || "" },
+    { value: row.observacao || "" },
+  ]);
+
+  const sheets = [
+    {
+      name: "Auditoria Interna (Visitas e Cotações)",
+      headers: detailHeaders,
+      rows: detailRows,
+    },
+    {
+      name: "Médias Ponderadas Regionais",
+      headers: ["Região", "UF", "Produto", "Marca", "Modalidade", "Amostras", "Peso", "Média Ponderada"],
+      rows: buildAverageSheetRows(regional, false),
+    },
+    {
+      name: "Médias Simples por Cidade",
+      headers: [
+        "Região",
+        "Cidade",
+        "UF",
+        "Produto",
+        "Marca",
+        "Modalidade",
+        "Amostras",
+        "Peso",
+        "Média Cidade",
+      ],
+      rows: buildAverageSheetRows(cidades, true),
+    },
+  ];
+  return {
+    sheets,
+    csv: serializeCommercialCsv(detailHeaders, detailRows),
+  };
+}
+
+export function buildCommercialFactoryExport({ amostras = [], historico = [], medias = [] } = {}) {
+  const { regional, cidades } = splitCommercialAverages(medias);
+  // Allowlist estrita: nunca lê nem serializa cliente, documento, vendedor, nota ou observacao.
+  const sourceSamples =
+    Array.isArray(amostras) && amostras.length
+      ? amostras
+      : (Array.isArray(historico) ? historico : []).filter((row) => row?.pesquisa);
+
+  const regionalHeaders = [
+    "Região",
+    "UF",
+    "Produto",
+    "Marca",
+    "Modalidade",
+    "Amostras",
+    "Peso Amostral",
+    "Preço Médio Ponderado",
+  ];
+  const regionalRows = buildAverageSheetRows(regional, false);
+  const cityHeaders = [
+    "Região",
+    "Cidade",
+    "UF",
+    "Produto",
+    "Marca",
+    "Modalidade",
+    "Amostras",
+    "Peso Amostral",
+    "Preço Médio Cidade",
+  ];
+  const cityRows = buildAverageSheetRows(cidades, true);
+  const sampleHeaders = [
+    "Data",
+    "Região",
+    "UF",
+    "Cidade",
+    "Produto",
+    "Marca",
+    "Concorrente",
+    "Modalidade",
+    "Tipo de Frete",
+    "Preço Coletado",
+    "Peso Amostral",
+  ];
+  const sampleRows = sourceSamples.map((row) => [
+    { value: formatDateBR(row.data || ""), className: "date" },
+    { value: row.regiao || "Sem região" },
+    { value: row.uf || "-" },
+    { value: row.cidade || "-" },
+    { value: row.produto || "-" },
+    { value: row.marca || "-" },
+    { value: row.concorrente || "-" },
+    { value: row.modalidade || "-" },
+    { value: row.frete || "-" },
+    { value: Number(row.preco || 0), className: "excel-money" },
+    { value: Number(row.peso || 1), className: "excel-number" },
+  ]);
+
+  const sheets = [
+    { name: "Médias Ponderadas Regionais", headers: regionalHeaders, rows: regionalRows },
+    { name: "Médias Simples por Cidade", headers: cityHeaders, rows: cityRows },
+    { name: "Amostras Anonimizadas", headers: sampleHeaders, rows: sampleRows },
+  ];
+  const csvHeaders = regionalRows.length ? regionalHeaders : sampleHeaders;
+  const csvRows = regionalRows.length ? regionalRows : sampleRows;
+  return {
+    sheets,
+    csv: serializeCommercialCsv(csvHeaders, csvRows),
+  };
 }

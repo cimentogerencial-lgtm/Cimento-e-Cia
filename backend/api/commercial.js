@@ -337,6 +337,48 @@ export function saveTerritory({ body, rpc }) {
   return rpc("cimento_comercial", { p_acao: "territorios", p_dados: payload });
 }
 
+export async function exportCommercial({ body, rpc }) {
+  if (!isPlainObject(body)) {
+    badRequest("INVALID_PAYLOAD", "Parâmetros de exportação inválidos.");
+  }
+  const allowed = new Set(["modo", "filters"]);
+  if (Object.keys(body).some((key) => !allowed.has(key))) {
+    badRequest("INVALID_PAYLOAD", "Campos não suportados na exportação comercial.");
+  }
+  const modo = body.modo;
+  if (!["interna", "fabrica"].includes(modo)) {
+    unprocessable("Escolha o modo de exportação 'interna' ou 'fabrica'.", [
+      { field: "modo", code: "INVALID_ENUM", message: "Modo inválido." },
+    ]);
+  }
+  const filters = validateCommercialFilters(body.filters);
+  const queryRaw = await rpc("cimento_comercial", { p_acao: "consulta", p_dados: filters });
+  const historico = Array.isArray(queryRaw?.historico) ? queryRaw.historico : [];
+  const medias = Array.isArray(queryRaw?.medias) ? queryRaw.medias : [];
+
+  if (modo === "fabrica") {
+    // Allowlist estrita para impedir vazamento de nome, CNPJ/CPF, vendedor ou observações livres.
+    const amostrasAnonimizadas = historico
+      .filter((row) => row?.pesquisa)
+      .map((row) => ({
+        data: row.data || "",
+        regiao: row.regiao || "Sem região",
+        uf: row.uf || "",
+        cidade: row.cidade || "",
+        produto: row.produto || "",
+        marca: row.marca || "",
+        concorrente: row.concorrente || "",
+        modalidade: row.modalidade || "",
+        frete: row.frete || "",
+        preco: Number(row.preco || 0),
+        peso: Number(row.peso || 1),
+      }));
+    return { modo, anonimizado: true, amostras: amostrasAnonimizadas, medias };
+  }
+
+  return { modo, anonimizado: false, historico, medias };
+}
+
 export function createCompetitor({ body, rpc }) {
   if (!isPlainObject(body)) {
     badRequest("INVALID_PAYLOAD", "Dados do concorrente inválidos.");

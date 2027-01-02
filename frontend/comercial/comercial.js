@@ -1,4 +1,6 @@
 import {
+  buildCommercialFactoryExport,
+  buildCommercialInternalExport,
   buildCustomerTimeline,
   computeCommercialKpis,
   findDuplicateQuotes,
@@ -13,7 +15,9 @@ import {
   summarizeTerritories,
   validateVisitWithQuotes,
 } from "./regras.js";
+import { downloadCsvFile, downloadExcelWorkbook } from "../relatorios/exportacao.js";
 import {
+  exportCommercialReport,
   invalidateCommercialQuote,
   postCommercialCompetitor,
   postCommercialTerritory,
@@ -441,6 +445,30 @@ async function applyCommercialAnalysisFilters() {
   }
 }
 
+async function handleCommercialExport(modo, format) {
+  const filters = activeAnalysisFilters();
+  const buttonSelector = `#commercial-export-${modo === "fabrica" ? "factory" : "internal"}-${format}`;
+  const button = qs(buttonSelector);
+  if (button) button.disabled = true;
+  try {
+    const payload = await exportCommercialReport({ modo, filters });
+    const bundle =
+      modo === "fabrica"
+        ? buildCommercialFactoryExport(payload)
+        : buildCommercialInternalExport(payload);
+    const prefix = modo === "fabrica" ? "pesquisa-precos-fabrica" : "pesquisa-precos-interna";
+    if (format === "csv") {
+      downloadCsvFile(`${prefix}-${today}.csv`, bundle.csv);
+    } else {
+      downloadExcelWorkbook(`${prefix}-${today}.xls`, bundle.sheets);
+    }
+  } catch (err) {
+    showToast(err.message || "Não foi possível exportar a planilha comercial.");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 function openQuickCompetitorPanel(targetIndex = null) {
   quickCompetitorTargetIndex = targetIndex;
   const panel = qs("#commercial-quick-competitor-panel");
@@ -765,6 +793,18 @@ export function bindCommercialEvents() {
     });
     void applyCommercialAnalysisFilters();
   });
+  qs("#commercial-export-internal-xls")?.addEventListener("click", () =>
+    handleCommercialExport("interna", "xls"),
+  );
+  qs("#commercial-export-internal-csv")?.addEventListener("click", () =>
+    handleCommercialExport("interna", "csv"),
+  );
+  qs("#commercial-export-factory-xls")?.addEventListener("click", () =>
+    handleCommercialExport("fabrica", "xls"),
+  );
+  qs("#commercial-export-factory-csv")?.addEventListener("click", () =>
+    handleCommercialExport("fabrica", "csv"),
+  );
   qs("#commercial-territories-table")?.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-remove-territory-city]");
     if (!button || savingTerritory) return;

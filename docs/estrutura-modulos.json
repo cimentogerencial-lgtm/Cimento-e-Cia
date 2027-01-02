@@ -1,7 +1,7 @@
 {
   "moduleCount": 56,
   "applicationModuleCount": 55,
-  "importCount": 306,
+  "importCount": 307,
   "cyclicGroups": [],
   "modules": [
     {
@@ -87,10 +87,11 @@
     },
     {
       "file": "comercial/comercial.js",
-      "bytes": 29056,
-      "lines": 790,
+      "bytes": 30658,
+      "lines": 830,
       "imports": [
         "comercial/regras.js",
+        "relatorios/exportacao.js",
         "shared/api-client.js",
         "shared/dom.js",
         "shared/format.js",
@@ -102,8 +103,8 @@
     },
     {
       "file": "comercial/regras.js",
-      "bytes": 12590,
-      "lines": 356,
+      "bytes": 17851,
+      "lines": 532,
       "imports": [
         "shared/format.js"
       ],
@@ -708,8 +709,8 @@
     },
     {
       "file": "relatorios/exportacao.js",
-      "bytes": 3165,
-      "lines": 86,
+      "bytes": 3795,
+      "lines": 109,
       "imports": [
         "shared/dom.js",
         "shared/format.js"
@@ -737,8 +738,8 @@
     },
     {
       "file": "shared/api-client.js",
-      "bytes": 3343,
-      "lines": 123,
+      "bytes": 3516,
+      "lines": 130,
       "imports": [
         "shared/http.js"
       ],

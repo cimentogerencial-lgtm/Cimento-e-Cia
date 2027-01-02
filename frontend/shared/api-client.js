@@ -120,3 +120,10 @@ export function invalidateCommercialQuote(id) {
     body: { id },
   });
 }
+
+export function exportCommercialReport({ modo, filters = {} }) {
+  return apiRequest("/v1/comercial/exportacao", {
+    method: "POST",
+    body: { modo, filters },
+  });
+}

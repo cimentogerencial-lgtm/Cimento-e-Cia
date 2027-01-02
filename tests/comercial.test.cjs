@@ -722,3 +722,128 @@ test("E.4: média simples por cidade, média ponderada regional e filtros analí
   assert.equal(recordedFilters[0].regiao, protocolUuid);
   assert.equal(recordedFilters[0].marca, product2Uuid);
 });
+
+test("E.5: exportação dual (Interna vs Fábrica) e auditoria de sigilo sem vazamento de cliente", async (t) => {
+  const app = await loadApplication();
+  const regras = await app.load("comercial/regras.js");
+  const exportacao = await app.load("relatorios/exportacao.js");
+
+  const secretMarkers = [
+    "CONSTRUTORA SIGILO MAXIMO LTDA",
+    "99887766000155",
+    "Vendedor Secreto",
+    "PROCURAR JOAO RUA CONFIDENCIAL 999",
+    "COMENTARIO INTERNO DO CLIENTE",
+  ];
+
+  const sampleHistorico = [
+    {
+      id: protocolUuid,
+      pesquisa: "70000000-0000-4000-8000-000000000001",
+      data: "2027-01-05",
+      tipo: "presencial",
+      cliente: secretMarkers[0],
+      documento: secretMarkers[1],
+      vendedor: secretMarkers[2],
+      nota: secretMarkers[3],
+      observacao: secretMarkers[4],
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: "Lavras",
+      produto: "Cimento CP II 50kg",
+      marca: "Votoran",
+      concorrente: "Distribuidora Alfa",
+      modalidade: "CIF",
+      frete: "Granel",
+      preco: 35.4,
+      peso: 1,
+    },
+  ];
+  const sampleMedias = [
+    {
+      nivel: "Região",
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: null,
+      produto: "Cimento CP II 50kg",
+      marca: "Votoran",
+      modalidade: "CIF",
+      quantidade: 1,
+      volume: 1,
+      media: 35.4,
+    },
+    {
+      nivel: "Cidade",
+      regiao: "Regiao Sul",
+      uf: "MG",
+      cidade: "Lavras",
+      produto: "Cimento CP II 50kg",
+      marca: "Votoran",
+      modalidade: "CIF",
+      quantidade: 1,
+      volume: 1,
+      media: 35.4,
+    },
+  ];
+
+  const profile = {
+    user: "comercial-5",
+    authId: "00000000-0000-0000-0000-000000000094",
+    name: "Exportador Comercial",
+    administrator: false,
+    role: "Comercial",
+    permissions: { comercial: true },
+  };
+  const { base, fetch } = await createCommercialApp(t, {
+    profile,
+    onRpc: async (name, body) => {
+      if (name === "cimento_comercial" && body.p_acao === "consulta") {
+        return { historico: sampleHistorico, medias: sampleMedias };
+      }
+      throw new Error(`RPC inesperada: ${name}`);
+    },
+  });
+
+  const headers = { Authorization: "Bearer jwt-comercial", "Content-Type": "application/json" };
+
+  // 1) Resposta da API em modo 'fabrica' não contém nenhum marcador de cliente
+  const fabRes = await fetch(`${base}/api/v1/comercial/exportacao`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ modo: "fabrica", filters: {} }),
+  });
+  assert.equal(fabRes.status, 200);
+  const fabText = await fabRes.text();
+  const fabJson = JSON.parse(fabText);
+  assert.equal(fabJson.data.anonimizado, true);
+  assert.equal(fabJson.data.amostras.length, 1);
+  for (const marker of secretMarkers) {
+    assert.equal(fabText.includes(marker), false, `Vazamento na API Fábrica: ${marker}`);
+  }
+
+  // 2) Planilha Excel (.xls) e CSV gerados no modo 'fabrica' também têm zero vazamento
+  const factoryBundle = regras.buildCommercialFactoryExport(fabJson.data);
+  const factoryXls = exportacao.buildExcelWorkbookHtml(factoryBundle.sheets);
+  assert.ok(factoryXls.includes("Regiao Sul"));
+  assert.ok(factoryXls.includes("Votoran"));
+  assert.ok(factoryBundle.csv.startsWith("\uFEFF"));
+  for (const marker of secretMarkers) {
+    assert.equal(factoryXls.includes(marker), false, `Vazamento no Excel Fábrica: ${marker}`);
+    assert.equal(factoryBundle.csv.includes(marker), false, `Vazamento no CSV Fábrica: ${marker}`);
+  }
+
+  // 3) Versão Interna (Auditoria) contém todos os campos nominais para conferência
+  const intRes = await fetch(`${base}/api/v1/comercial/exportacao`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ modo: "interna", filters: {} }),
+  });
+  assert.equal(intRes.status, 200);
+  const intJson = await intRes.json();
+  const internalBundle = regras.buildCommercialInternalExport(intJson.data);
+  const internalXls = exportacao.buildExcelWorkbookHtml(internalBundle.sheets);
+  for (const marker of secretMarkers) {
+    assert.equal(internalXls.includes(marker), true, `Faltou na Interna Excel: ${marker}`);
+    assert.equal(internalBundle.csv.includes(marker), true, `Faltou na Interna CSV: ${marker}`);
+  }
+});
