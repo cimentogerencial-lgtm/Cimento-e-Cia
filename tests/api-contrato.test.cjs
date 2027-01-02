@@ -941,3 +941,32 @@ test("entrega aceita apenas o comando logístico e traduz erros sem expor dados 
     },
   ]);
 });
+
+test("logística informa a incompatibilidade do banco sem revelar a função ou os dados", async (t) => {
+  const handler = await startApi(
+    t,
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: syntheticPublic,
+    },
+    async (url) => {
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "operador" });
+      assert.ok(url.endsWith("/rpc/cimento_listar_entregas"));
+      return Response.json(
+        { code: "PGRST202", message: "interno: cimento_listar_entregas" },
+        { status: 404 },
+      );
+    },
+  );
+  const result = await handler(
+    new Request("https://api.example.test/v1/logistica/consulta", {
+      method: "POST",
+      headers: { Authorization: "Bearer tok", "Content-Type": "application/json" },
+      body: "{}",
+    }),
+  );
+  assert.equal(result.status, 503);
+  const payload = await result.json();
+  assert.equal(payload.error.code, "DATABASE_OUTDATED");
+  assert.doesNotMatch(JSON.stringify(payload), /cimento_listar_entregas/);
+});

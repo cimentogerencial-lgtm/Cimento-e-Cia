@@ -109,6 +109,14 @@ export function mapUpstreamError(error) {
   const httpStatus = Number(error?.status || 0);
   const message = error?.message || "Não foi possível concluir a operação no banco de dados.";
 
+  if (error?.code === "PGRST202" || sqlState === "42883") {
+    return {
+      status: 503,
+      code: "DATABASE_OUTDATED",
+      message: "Operação indisponível. Peça ao suporte para conferir a atualização do banco.",
+    };
+  }
+
   if (httpStatus === 401 || error?.code === "PGRST301" || error?.code === "INVALID_TOKEN") {
     return {
       status: 401,

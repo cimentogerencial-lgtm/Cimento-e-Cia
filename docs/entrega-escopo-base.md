@@ -1,6 +1,6 @@
 # Cimento & Cia — entrega das cinco etapas
 
-Na rodada anterior, o Supabase de testes recebeu as primeiras 20 migrações, `manage-users` v5 e `cimento-api` v3. As cinco migrações seguintes estão preparadas na `dev` e devem ser aplicadas em ordem antes da atualização da aplicação. A produção e os recebimentos históricos ficam fora desta rodada.
+O Supabase de testes recebeu as 25 migrações. A consulta autenticada de logística retornou a página do dia e 50 dos 4.258 pedidos históricos. As contagens de pedidos, entradas, clientes e produtos permaneceram iguais. As funções opcionais não foram republicadas nesta rodada. Use o Express da dev.
 
 ## Revisão de 01/01/2027
 
@@ -8,7 +8,7 @@ Na rodada anterior, o Supabase de testes recebeu as primeiras 20 migrações, `m
 - Consultar um CNPJ preenche o formulário. A gravação ocorre na confirmação. O banco verifica nomes, duplicidades e documentos com 11 ou 14 dígitos, preservando cadastros antigos inalterados. A regra de tamanho não verifica dígitos de controle. Forma e prazo são comparados aos catálogos disponíveis na transação. Não foi criada uma restrição comercial específica por modalidade, como proibir um prazo para Pix.
 - A logística consulta até 50 pedidos por página, filtra datas e status no PostgreSQL e recebe apenas os campos usados na entrega. Baixa, estorno, motorista e previsão usam comandos individuais. O banco registra as movimentações na transação da entrega. O painel calcula a trava no servidor, recebe um único cartão por operação e confirma a revisão. Valide o calendário com o responsável, inclusive feriados municipais que não constam no calendário nacional.
 - O saldo de um lançamento com código pertence ao produto identificado. O nome permanece como alternativa nas linhas sem código. Confira produtos homônimos e saldos por unidade antes e depois do primeiro recálculo. Ajustar o total no cadastro altera Divinópolis e conserva Arcos. Alterações de Arcos devem ser feitas pelo estoque.
-- A [execução do Actions](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53142631636) passou para a versão anterior. Ainda é preciso validar os novos commits no GitHub e configurar a hospedagem de homologação.
+- A [execução do Actions](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53227200383) passou para a versão anterior. Ainda é preciso validar os novos commits no GitHub e configurar a hospedagem de homologação.
 
 ## Situação por etapa
 
@@ -64,11 +64,11 @@ O Express recebe a sessão e valida a requisição. O PostgreSQL confere o usuá
 | 4 | [20270101125555_politicas_e_consultas.sql](../supabase/migrations/20270101125555_politicas_e_consultas.sql) | Políticas de acesso e índices |
 | 5 | [20270101125601_contato_cliente.sql](../supabase/migrations/20270101125601_contato_cliente.sql) | Propagação privada de alterações de contato |
 | 6 | [20270101125606_trava_movimentacoes.sql](../supabase/migrations/20270101125606_trava_movimentacoes.sql) | Verificação da data original das entradas alteradas |
-| 7 | [20270101150000_cadastros.sql](../supabase/migrations/20270101150000_cadastros.sql) | Clientes e catálogos |
-| 8 | [20270101160000_painel.sql](../supabase/migrations/20270101160000_painel.sql) | Movimentação atômica, dias úteis e posições do painel |
-| 9 | [20270101170000_permissoes_operacionais.sql](../supabase/migrations/20270101170000_permissoes_operacionais.sql) | Permissões de escrita, pagamento e estoque por produto |
-| 10 | [20270101180000_logistica_periodo.sql](../supabase/migrations/20270101180000_logistica_periodo.sql) | Filtro de pedidos da logística antes dos itens |
-| 11 | [20270101190000_entregas.sql](../supabase/migrations/20270101190000_entregas.sql) | Consulta paginada e comandos de entrega e estorno |
+| 7 | [20270102011644_cadastros.sql](../supabase/migrations/20270102011644_cadastros.sql) | Clientes e catálogos |
+| 8 | [20270102011650_painel.sql](../supabase/migrations/20270102011650_painel.sql) | Movimentação atômica, dias úteis e posições do painel |
+| 9 | [20270102011656_permissoes_operacionais.sql](../supabase/migrations/20270102011656_permissoes_operacionais.sql) | Permissões de escrita, pagamento e estoque por produto |
+| 10 | [20270102011703_logistica_periodo.sql](../supabase/migrations/20270102011703_logistica_periodo.sql) | Filtro de pedidos da logística antes dos itens |
+| 11 | [20270102011708_entregas.sql](../supabase/migrations/20270102011708_entregas.sql) | Consulta paginada e comandos de entrega e estorno |
 
 Atualize o Express e a interface juntos. Também atualize o adaptador `cimento-api` se for usado. A versão anterior não conhece as RPCs do painel e da logística. Antes de liberar o acesso, confira com perfis restritos a alteração de uma carga, uma entrega, o ajuste de saldo e uma condição de pagamento, incluindo tentativas fora das permissões.
 
