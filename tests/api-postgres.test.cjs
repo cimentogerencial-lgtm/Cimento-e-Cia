@@ -17,6 +17,14 @@ async function createRealPostgresApiHarness(t, db, tokenDirectory) {
       sql: "select public.cimento_api_load($1) as result",
       values: [body?.p_known_revision ?? null],
     }),
+    cimento_listar_entregas: (body) => ({
+      sql: "select public.cimento_listar_entregas($1,$2,$3,$4) as result",
+      values: [body.p_inicio, body.p_fim, body.p_status, body.p_offset],
+    }),
+    cimento_atualizar_entrega: (body) => ({
+      sql: "select public.cimento_atualizar_entrega($1,$2,$3,$4,$5) as result",
+      values: [body.p_expected_revision, body.p_idempotency_key, body.p_id, body.p_campo, body.p_valor],
+    }),
     cimento_movimentar_recebivel: (body) => ({
       sql: "select public.cimento_movimentar_recebivel($1,$2,$3,$4,$5,$6,$7) as result",
       values: [
@@ -1034,6 +1042,43 @@ test(
         );
         assert.equal(empty.body.data.finance.summary.count, 0);
         assert.equal(empty.body.data.state.receivables.length, 0);
+      },
+    );
+    await t.test(
+      "estorno pelo Express respeita o perfil, idempotência e a releitura no banco",
+      async () => {
+        const token = "tok-admin";
+        const deliveryPage = () =>
+          api.callApi("/v1/logistica/consulta", {
+            token,
+            method: "POST",
+            body: { filters: { inicio: "2026-01-01", fim: "2027-12-31" } },
+          });
+        const rows = (await deliveryPage()).body.data;
+        const order = rows.state.orders.find(
+          (row) => !row.directLoad && row.deliveryStatus === "Entregue",
+        );
+        assert.ok(order);
+        assert.ok(!("price" in order || "payment" in order));
+        const deliver = (as) =>
+          api.callApi("/v1/logistica/atualizar", {
+            token: as,
+            method: "POST",
+            headers: { "Idempotency-Key": "entrega-api" },
+            body: {
+              expectedRevision: rows.revision,
+              id: order.id,
+              field: "deliveryStatus",
+              value: "Pedido",
+            },
+          });
+        assert.equal((await deliver("tok-clientes")).status, 403);
+        const result = await deliver(token);
+        assert.equal(result.status, 200, JSON.stringify(result.body));
+        assert.equal((await deliver(token)).body.data.idempotentReplay, true);
+        const confirmed = (await deliveryPage()).body.data;
+        assert.equal(confirmed.revision, rows.revision + 1);
+        assert.equal(confirmed.state.orders.find((row) => row.id === order.id).deliveryStatus, "Pedido");
       },
     );
   },

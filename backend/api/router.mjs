@@ -21,11 +21,13 @@ import {
   InvalidInput,
 } from "./operations.mjs";
 
+import { updateDelivery } from "./logistics.mjs";
 import { moveCard } from "./dashboard.mjs";
 import { viewRoutes, lastPrice } from "./queries.mjs";
 
 const routes = {
   ...viewRoutes,
+  "/v1/logistica/atualizar": { POST: updateDelivery },
   "/v1/dashboard/mover": { POST: moveCard },
   "/v1/clientes/salvar": { POST: saveRecords("customers") },
   "/v1/estoque/salvar": { POST: saveRecords("stockEntries") },
@@ -125,7 +127,9 @@ export function createApiRouter(express, env, fetcher = fetch) {
     if (!req.is("application/json"))
       return fail(res, 400, "INVALID_CONTENT_TYPE", "Envie um corpo application/json.");
     if (/\/mover\/?$/.test(req.path)) return boardBody(req, res, next);
-    const parser = /\/(consulta|ultimo-preco|receber|estornar)\/?$/.test(req.path) ? smallBody : parse;
+    const parser = /\/(consulta|atualizar|ultimo-preco|receber|estornar)\/?$/.test(req.path)
+      ? smallBody
+      : parse;
     parser(req, res, next);
   }
 

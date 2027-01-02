@@ -845,30 +845,99 @@ test("painel aceita apenas uma carga por comando e encaminha a posição zero", 
   ]);
 });
 
-test("logística restringe o período, não lê entradas e recusa misturar revisões", async () => {
+test("logística consulta só uma página por RPC e mantém o período e status", async () => {
   const { viewQuery } = require("../backend/api/queries.mjs");
   const run = viewQuery("logistica");
   const calls = [];
-  const rpc = async (name, p) => {
-    calls.push(p);
+  const rpc = async (name, params) => {
+    calls.push({ name, params });
     return {
       profile: { permissions: { logistica: true } },
-      revision: calls.length,
+      revision: 1,
       state: { orders: [] },
-      more: [],
+      logisticsPage: { offset: 50, total: 51 },
     };
   };
+  const filters = { inicio: "2027-01-01", fim: "2027-01-02", status: "Entregue" };
+  for (const body of [
+    { filters: { ...filters, inicio: "2027-01-03" } },
+    { offset: 9 },
+    { filters: { ...filters, status: "x" } },
+    { mode: "complete" },
+  ])
+    await assert.rejects(run({ body, rpc }), (e) => e.problem.status === 400);
+  await run({ body: { filters, offset: 50 }, rpc });
+  assert.deepEqual(calls, [
+    {
+      name: "cimento_listar_entregas",
+      params: { p_inicio: filters.inicio, p_fim: filters.fim, p_status: filters.status, p_offset: 50 },
+    },
+  ]);
+});
+
+test("consulta em lotes recusa revisões diferentes", async () => {
+  const { viewQuery } = require("../backend/api/queries.mjs");
+  let revision = 0;
   await assert.rejects(
-    run({ body: { filters: { inicio: "2027-01-03", fim: "2027-01-02" } }, rpc }),
-    (e) => e.problem.status === 400,
-  );
-  await assert.rejects(
-    run({ body: { filters: { inicio: "2027-01-01", fim: "2027-01-02" } }, rpc }),
+    viewQuery("produtos")({
+      body: {},
+      rpc: async () => ({
+        profile: { administrator: true },
+        revision: ++revision,
+        state: { orders: Array(500).fill({}) },
+        more: revision === 1 ? ["orders"] : [],
+      }),
+    }),
     (e) => e.problem.status === 409,
   );
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].p_chaves, ["orders"]);
-  assert.equal(calls[0].p_dia, "2027-01-01");
-  assert.equal(calls[0].p_busca, "logistica:2027-01-02");
-  assert.ok(!calls[1].p_chaves.includes("stockEntries"));
+});
+
+test("entrega aceita apenas o comando logístico e traduz erros sem expor dados da RPC", async (t) => {
+  const calls = [];
+  const handler = await startApi(
+    t,
+    { SUPABASE_URL: "https://db.example.test", SUPABASE_PUBLISHABLE_KEY: syntheticPublic },
+    async (url, options) => {
+      if (url.endsWith("/auth/v1/user")) return Response.json({ id: "u" });
+      assert.ok(url.endsWith("/rpc/cimento_atualizar_entrega"));
+      calls.push(JSON.parse(options.body));
+      return Response.json({ code: "CE004", message: "dados privados" }, { status: 400 });
+    },
+  );
+  const row = { id: "P1", expectedRevision: 2, field: "deliveryStatus", value: "Entregue" };
+  const request = (patch, key = "entrega-1") =>
+    handler(
+      new Request("https://api.example.test/v1/logistica/atualizar", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer tok",
+          "Content-Type": "application/json",
+          "Idempotency-Key": key,
+        },
+        body: JSON.stringify({ ...row, ...patch }),
+      }),
+    );
+  for (const patch of [
+    { value: "outro" },
+    { field: "quantity" },
+    { stockPosted: true },
+    { field: "deliveryForecast", value: "2027-02-29" },
+    { field: "driver", value: 2 },
+    { id: "" },
+  ]) {
+    assert.equal((await request(patch)).status, 400);
+  }
+  assert.equal((await request({}, "")).status, 400);
+  const response = await request({});
+  assert.equal(response.status, 422);
+  assert.match((await response.json()).error.message, /^Estoque insuficiente na unidade de entrega.$/);
+  assert.deepEqual(calls, [
+    {
+      p_expected_revision: 2,
+      p_idempotency_key: "entrega-1",
+      p_id: "P1",
+      p_campo: "deliveryStatus",
+      p_valor: "Entregue",
+    },
+  ]);
 });

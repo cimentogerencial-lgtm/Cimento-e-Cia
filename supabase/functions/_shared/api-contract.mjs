@@ -90,6 +90,15 @@ export function extractBearerToken(authorizationHeader) {
   return { header: `Bearer ${match[1]}`, token: match[1] };
 }
 
+// As mensagens são locais. Não enviar ao cliente detalhes brutos da RPC.
+const deliveryErrors = {
+  CE001: "Carga direta não permite baixa ou estorno no estoque.",
+  CE002: "Estoque travado para a data desta entrega.",
+  CE003: "Confira produtos, quantidades e unidades do pedido.",
+  CE004: "Estoque insuficiente na unidade de entrega.",
+  CE005: "Selecione um motorista cadastrado.",
+};
+
 export function mapUpstreamError(error) {
   const sqlState =
     typeof error?.sqlState === "string"
@@ -116,6 +125,10 @@ export function mapUpstreamError(error) {
       message,
       sqlState: sqlState || "42501",
     };
+  }
+
+  if (Object.hasOwn(deliveryErrors, sqlState)) {
+    return { status: 422, code: "DELIVERY_REJECTED", message: deliveryErrors[sqlState], sqlState };
   }
 
   if (sqlState === "40001") {

@@ -1,4 +1,5 @@
 import { isValidIsoDate } from "../../supabase/functions/_shared/payload-validation.mjs";
+import { deliveryPage } from "./logistics.mjs";
 import { InvalidInput } from "./operations.mjs";
 
 const setup =
@@ -11,7 +12,6 @@ const dependencies = {
   dashboard: "dashboard",
   clientes: setup + " customers deletedCustomerKeys",
   financeiro: "financialAccounts financePage paymentMethods salespeople",
-  logistica: "drivers stock stockLockDate movements",
   relatorios: "orders stock salespeople customers sellerCities freightRates",
   fretes: "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
   notas: "notes orders drivers " + inventory,
@@ -53,10 +53,11 @@ function options(input) {
 
 // O navegador escolhe uma tela. Só o servidor escolhe os domínios e o tamanho da página.
 export function viewQuery(view) {
+  if (view === "logistica") return deliveryPage;
   return async ({ body, rpc }) => {
     const { offset, day, search, filters, mode, knownRevision } = options(body);
     if (mode === "directory" && view !== "clientes") invalid();
-    if (filters && ["pedidos", "logistica", "financeiro"].includes(view)) {
+    if (filters && ["pedidos", "financeiro"].includes(view)) {
       for (const name of view !== "financeiro" ? ["inicio", "fim"] : ["vencimento"]) {
         const date = filters[name];
         if (date != null && date !== "" && !isValidIsoDate(date)) invalid();
@@ -70,11 +71,6 @@ export function viewQuery(view) {
       )
         invalid();
     }
-    const logistics = view === "logistica";
-    if (logistics && filters && (!filters.inicio || !filters.fim)) invalid();
-    const startDay = logistics
-      ? (filters?.inicio ?? new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format())
-      : null;
     const complete = mode === "complete";
     const compact = view === "clientes" && mode === "page";
     const pagedOrders = view === "pedidos" && !complete;
@@ -84,13 +80,12 @@ export function viewQuery(view) {
     if (complete && view === "clientes") keyList += " orders receivables";
 
     async function load(keys, start, size, filter) {
-      const period = logistics && keys.includes("orders");
       const result = await rpc("cimento_ler_modulo", {
         p_chaves: keys,
         p_inicio: start,
         p_tamanho: size,
-        p_busca: period ? "logistica:" + (filters?.fim ?? startDay) : filter || null,
-        p_dia: period ? startDay : view === "dashboard" ? day || null : null,
+        p_busca: filter || null,
+        p_dia: view === "dashboard" ? day || null : null,
       });
       allowed(result.profile, view);
       if (
@@ -110,7 +105,7 @@ export function viewQuery(view) {
 
     const keys = keyList.split(" ");
     const first = await load(
-      logistics ? ["orders"] : pagedOrders ? ["orderPage"] : keys,
+      pagedOrders ? ["orderPage"] : keys,
       paged ? offset : 0,
       paged ? 50 : 500,
       compact ? search : paged ? JSON.stringify(filters || {}) : null,
@@ -136,13 +131,16 @@ export function viewQuery(view) {
       }
     }
     if (!compact) await appendPages(first.more, 500);
-    if (logistics || (pagedOrders && !reuse)) await appendPages(keys, 0);
+    if (pagedOrders && !reuse) await appendPages(keys, 0);
     return { ...first, more: compact ? first.more : [], compact, reuse };
   };
 }
 
 export const viewRoutes = Object.fromEntries(
-  Object.keys(dependencies).map((view) => ["/v1/" + view + "/consulta", { POST: viewQuery(view) }]),
+  ["logistica", ...Object.keys(dependencies)].map((view) => [
+    "/v1/" + view + "/consulta",
+    { POST: viewQuery(view) },
+  ]),
 );
 export async function lastPrice({ rpc, body }) {
   const { document, product } = body || {};
