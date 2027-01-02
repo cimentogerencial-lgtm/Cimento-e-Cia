@@ -45,6 +45,14 @@ export async function saveWorkspaceMutations({ expectedRevision, changes, idempo
   });
 }
 
+export function postDelivery(body, idempotencyKey) {
+  return apiRequest("/v1/logistica/atualizar", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body,
+  });
+}
+
 export function postBoardMoves(body, idempotencyKey) {
   return apiRequest("/v1/dashboard/mover", {
     method: "POST",

@@ -1,7 +1,7 @@
 {
-  "moduleCount": 55,
-  "applicationModuleCount": 54,
-  "importCount": 302,
+  "moduleCount": 54,
+  "applicationModuleCount": 53,
+  "importCount": 296,
   "cyclicGroups": [],
   "modules": [
     {
@@ -443,34 +443,20 @@
     },
     {
       "file": "logistica/logistica.js",
-      "bytes": 6956,
-      "lines": 172,
+      "bytes": 6761,
+      "lines": 173,
       "imports": [
-        "logistica/regras.js",
-        "estoque/guards.js",
         "configuracoes/regras.js",
         "pedidos/pedidos.js",
-        "pedidos/regras.js",
         "shared/dom.js",
         "shared/sync.js",
         "shared/format.js",
-        "shared/navigation.js",
         "shared/store.js"
       ],
       "stateKeys": [
         "drivers",
         "orders"
       ]
-    },
-    {
-      "file": "logistica/regras.js",
-      "bytes": 1446,
-      "lines": 36,
-      "imports": [
-        "estoque/regras.js",
-        "pedidos/regras.js"
-      ],
-      "stateKeys": []
     },
     {
       "file": "notas/notas.js",
@@ -726,8 +712,8 @@
     },
     {
       "file": "shared/api-client.js",
-      "bytes": 2372,
-      "lines": 79,
+      "bytes": 2565,
+      "lines": 87,
       "imports": [
         "shared/http.js"
       ],
@@ -854,8 +840,8 @@
     },
     {
       "file": "shared/sync.js",
-      "bytes": 17661,
-      "lines": 549,
+      "bytes": 17897,
+      "lines": 556,
       "imports": [
         "shared/dom.js",
         "shared/store.js",

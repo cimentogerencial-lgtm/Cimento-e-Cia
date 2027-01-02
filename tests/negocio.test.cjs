@@ -18,7 +18,7 @@ test("pedido com vários itens gera parcelas sem perder centavos e não baixa es
   const app = await loadApplication();
   const rules = await app.load("pedidos/regras.js");
   const emission = await app.load("pedidos/emissao.js");
-  const logistics = await app.load("logistica/regras.js");
+  const logistics = await app.load("../tests/helpers/logistica-legado.mjs");
   const finance = await app.load("financeiro/regras.js");
   const p = product(),
     p2 = product("argamassa", 50);
@@ -94,7 +94,7 @@ test("itens repetidos e crédito de edição são conferidos em conjunto antes d
 
 test("entrega sem saldo ou em período bloqueado preserva pedido, estoque e movimentos", async () => {
   const app = await loadApplication();
-  const logistics = await app.load("logistica/regras.js");
+  const logistics = await app.load("../tests/helpers/logistica-legado.mjs");
   app.state.stock.push(product("cimento", 5));
   const order = {
     id: "PV-01",
@@ -118,7 +118,7 @@ test("distribuição parcial de nota mantém saldo e vínculos; carga direta nã
   const allocation = await app.load("estoque/alocacoes.js");
   const quantity = await app.load("estoque/quantidades.js");
   const emission = await app.load("pedidos/emissao.js");
-  const logistics = await app.load("logistica/regras.js");
+  const logistics = await app.load("../tests/helpers/logistica-legado.mjs");
   const p = product();
   app.state.stock.push(p);
   const entry = {

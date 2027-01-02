@@ -1,10 +1,11 @@
+// Referência independente para comparar a regra anterior com a transação SQL.
 import {
   changeOrderItemsStock,
   hasStockForOrderItems,
   isStockDateLocked,
   normalizeLocation,
-} from "../estoque/regras.js";
-import { orderItems, orderStockDate } from "../pedidos/regras.js";
+} from "../../frontend/estoque/regras.js";
+import { orderItems, orderStockDate } from "../../frontend/pedidos/regras.js";
 
 export function transitionOrderStage(order, requestedStage) {
   const nextStage = ["Em carregamento", "Saiu para entrega"].includes(requestedStage)

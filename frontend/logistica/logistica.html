@@ -21,6 +21,11 @@
         </label>
         <button class="secondary-btn" id="clear-logistics-filter" type="button">Limpar</button>
         <span class="tag" id="logistics-count">0 pedidos</span>
+        <div id="logistics-pagination" class="order-actions" hidden>
+          <button type="button" id="logistics-prev">Anterior</button>
+          <span id="logistics-page" aria-live="polite"></span>
+          <button type="button" id="logistics-next">Próxima</button>
+        </div>
       </div>
     </div>
     <table class="logistics-table" style="width: 100%; table-layout: fixed">

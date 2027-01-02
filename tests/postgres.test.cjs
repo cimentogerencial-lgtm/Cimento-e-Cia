@@ -190,7 +190,7 @@ test(
         });
         const browsers = await Promise.all([prepared(), prepared(otherMember)]);
         for (let i = 0; i < browsers.length; i++) {
-          const logistics = await browsers[i].load("logistica/regras.js");
+          const logistics = await browsers[i].load("../tests/helpers/logistica-legado.mjs");
           assert.equal(logistics.transitionOrderStage(browsers[i].state.orders[i], "Entregue").ok, true);
         }
         const result = await compete(...browsers);

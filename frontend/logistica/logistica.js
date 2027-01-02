@@ -1,42 +1,43 @@
-import { transitionOrderStage } from "./regras.js";
-import { assertStockDateUnlocked } from "../estoque/guards.js";
-import { cleanDriverOptions, driverFirstName } from "../configuracoes/regras.js";
+import { cleanDriverName, cleanDriverOptions, driverFirstName } from "../configuracoes/regras.js";
 import { orderItemsHtml } from "../pedidos/pedidos.js";
-import { orderStockDate } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import {
-  refreshView,
-  saveAndConfirm,
-  saveState,
-  saveStateToCloudNow,
-  showCloudError,
-} from "../shared/sync.js";
+import { refreshView, logisticsPage, atualizarEntrega } from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
-import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
 
-const updatingOrderIds = new Set();
+let changing = false;
+let filterRequest = 0;
+
+function driverOptions(current) {
+  const names = [...state.drivers, current || ""];
+  const rawNames = new Map(names.map((name) => [normalizeSearch(cleanDriverName(name)), name]));
+  const selected = normalizeSearch(cleanDriverName(current));
+  return cleanDriverOptions(names)
+    .map((label) => {
+      const key = normalizeSearch(label);
+      return `<option value="${escapeAttr(rawNames.get(key))}" ${key === selected ? "selected" : ""}>${escapeHtml(driverFirstName(label))}</option>`;
+    })
+    .join("");
+}
 
 export function renderLogistics() {
-  const startDateInput = qs("#logistics-date-start-filter");
-  const endDateInput = qs("#logistics-date-end-filter");
-  if (startDateInput && !startDateInput.value) startDateInput.value = today;
-  if (endDateInput && !endDateInput.value) endDateInput.value = today;
-  const filterStartDate = startDateInput?.value || today;
-  const filterEndDate = endDateInput?.value || today;
-  const filterStage = qs("#logistics-stage-filter")?.value || "";
-
-  const orders = state.orders.filter((order) => {
-    const dateMatches = order.date >= filterStartDate && order.date <= filterEndDate;
-    const stageMatches =
-      !filterStage ||
-      (filterStage === "Nao entregue"
-        ? order.deliveryStatus !== "Entregue"
-        : order.deliveryStatus === filterStage);
-    return dateMatches && stageMatches;
-  });
-
-  qs("#logistics-count").textContent = `${orders.length} pedidos`;
+  const {
+    offset = 0,
+    total = 0,
+    more = false,
+    inicio = today,
+    fim = today,
+    status = "",
+  } = logisticsPage ?? {};
+  qs("#logistics-date-start-filter").value = inicio;
+  qs("#logistics-date-end-filter").value = fim;
+  qs("#logistics-stage-filter").value = status;
+  const orders = state.orders;
+  qs("#logistics-count").textContent = total + (total === 1 ? " pedido" : " pedidos");
+  qs("#logistics-pagination").hidden = offset === 0 && !more;
+  qs("#logistics-prev").disabled = offset === 0;
+  qs("#logistics-next").disabled = !more;
+  qs("#logistics-page").textContent = "Página " + (offset / 50 + 1);
   qs("#logistics-table").innerHTML = orders.length
     ? orders
         .map(
@@ -49,12 +50,7 @@ export function renderLogistics() {
       <td>
         <select data-logistics-field="${escapeAttr(order.id)}" data-field="driver" style="width: 100%; max-width: 100%;">
           <option value="">Selecione o motorista</option>
-          ${cleanDriverOptions([...(state.drivers || []), order.driver || ""])
-            .map(
-              (driver) =>
-                `<option value="${escapeAttr(driver)}" ${normalizeSearch(driver) === normalizeSearch(order.driver) ? "selected" : ""}>${escapeHtml(driverFirstName(driver))}</option>`,
-            )
-            .join("")}
+          ${driverOptions(order.driver)}
         </select>
       </td>
       <td><input type="date" value="${escapeAttr(order.deliveryForecast)}" data-logistics-field="${escapeAttr(order.id)}" data-field="deliveryForecast" /></td>
@@ -80,77 +76,85 @@ export function renderLogistics() {
   `;
 }
 
-async function updateOrderStage(orderId, nextStage, button = null) {
-  if (!orderId || updatingOrderIds.has(orderId)) return;
-  updatingOrderIds.add(orderId);
-  if (button) button.disabled = true;
+async function changeDelivery(id, field, value) {
+  if (changing || !logisticsPage || qs("#logistics-table").inert) return;
+  const row = state.orders.find((order) => order.id === id);
+  if (!row || row[field] === value) return;
+  const panel = qs("#logistica");
+  const { offset, status } = logisticsPage;
+  const lastOnPage = field === "deliveryStatus" && status && offset > 0 && state.orders.length === 1;
+  changing = true;
+  panel.inert = true;
+  panel.setAttribute("aria-busy", "true");
   try {
-    const order = state.orders.find((item) => item.id === orderId);
-    if (!order) return;
-    const result = transitionOrderStage(order, nextStage);
-    if (!result.ok) {
-      if (result.reason === "locked")
-        assertStockDateUnlocked(
-          orderStockDate(order),
-          result.nextStage === "Entregue" ? "baixar este pedido" : "estornar a baixa deste pedido",
-        );
-      if (result.reason === "stock")
-        showToast(
-          `Estoque insuficiente para concluir a entrega. Saldo de ${result.stockCheck.product}: ${formatQty(result.stockCheck.availableQty)}.`,
-        );
-      return;
+    await atualizarEntrega(id, field, value);
+    if (await refreshView("logistica", logisticsOptions(lastOnPage ? offset - 50 : offset))) {
+      const message =
+        field !== "deliveryStatus"
+          ? "Dados da entrega atualizados."
+          : value === "Entregue"
+            ? "Pedido entregue e estoque baixado."
+            : "Baixa estornada e quantidade devolvida ao estoque.";
+      showToast(message);
+    } else if (logisticsPage) {
+      showToast("Operação confirmada. Atualize a lista para conferir o pedido.");
     }
-    saveState();
-    const cloudSaved = await saveStateToCloudNow();
-    renderAll();
-    if (!cloudSaved) {
-      showCloudError(
-        "Baixa logística mantida neste computador e aguardando confirmação do Supabase. Não feche esta página.",
-      );
-      showToast("Alteração logística ainda não confirmada pelo Supabase.");
-      return;
+  } catch (error) {
+    if (error.status === 409) {
+      if (await refreshView("logistica", logisticsOptions(offset)))
+        showToast("Os dados mudaram. Confira o pedido antes de repetir a operação.");
+    } else {
+      if (logisticsPage) renderLogistics();
+      showToast(error.message);
     }
-    showToast(
-      result.stockReversed
-        ? "Baixa estornada e quantidade devolvida ao estoque."
-        : result.nextStage === "Entregue"
-          ? order.directLoad
-            ? "Pedido de carga direta marcado como entregue."
-            : "Pedido entregue e estoque baixado."
-          : `Pedido marcado como ${result.nextStage}.`,
-    );
   } finally {
-    updatingOrderIds.delete(orderId);
-    if (button) button.disabled = false;
+    changing = false;
+    panel.inert = false;
+    panel.removeAttribute("aria-busy");
   }
 }
 
-async function updateOrderLogisticsField(orderId, field, value) {
-  const allowed = ["driver", "deliveryForecast", "deliveryNote"];
-  const order = state.orders.find((item) => item.id === orderId);
-  if (!order || !allowed.includes(field)) return;
-  order[field] = value.trim();
-  if (!(await saveAndConfirm())) return false;
-}
-
-export function logisticsOptions() {
+export function logisticsOptions(offset = 0) {
   return {
+    offset,
     filters: {
       inicio: qs("#logistics-date-start-filter").value || today,
       fim: qs("#logistics-date-end-filter").value || today,
+      status: qs("#logistics-stage-filter").value,
     },
   };
 }
-function filterLogistics() {
-  const options = logisticsOptions();
-  if (options.filters.inicio > options.filters.fim) return showToast("Confira o período da logística.");
-  return refreshView("logistica", options);
+
+async function filterLogistics(offset = 0) {
+  const options = logisticsOptions(offset);
+  const table = qs("#logistics-table");
+  if (options.filters.inicio > options.filters.fim) {
+    if (logisticsPage) renderLogistics();
+    showToast("Confira o período da logística.");
+    return;
+  }
+  const request = ++filterRequest;
+  table.inert = true;
+  try {
+    const loaded = await refreshView("logistica", options);
+    if (!loaded && request === filterRequest && logisticsPage) renderLogistics();
+  } finally {
+    if (request === filterRequest) table.inert = false;
+  }
 }
 
 export function bindLogisticsEvents() {
-  qs("#logistics-date-start-filter").addEventListener("change", filterLogistics);
-  qs("#logistics-date-end-filter").addEventListener("change", filterLogistics);
-  qs("#logistics-stage-filter").addEventListener("change", renderLogistics);
+  for (const id of [
+    "logistics-date-start-filter",
+    "logistics-date-end-filter",
+    "logistics-stage-filter",
+  ]) {
+    qs("#" + id).addEventListener("change", () => filterLogistics());
+  }
+  qs("#logistics-prev").addEventListener("click", () =>
+    filterLogistics(Math.max(0, logisticsPage.offset - 50)),
+  );
+  qs("#logistics-next").addEventListener("click", () => filterLogistics(logisticsPage.offset + 50));
   qs("#clear-logistics-filter").addEventListener("click", () => {
     qs("#logistics-date-start-filter").value = today;
     qs("#logistics-date-end-filter").value = today;
@@ -159,13 +163,10 @@ export function bindLogisticsEvents() {
   });
   qs("#logistics-table").addEventListener("click", (event) => {
     const button = event.target.closest("[data-logistics-action]");
-    if (!button) return;
-    updateOrderStage(button.dataset.logisticsAction, button.dataset.stage, button);
+    if (button) changeDelivery(button.dataset.logisticsAction, "deliveryStatus", button.dataset.stage);
   });
   qs("#logistics-table").addEventListener("change", (event) => {
     const field = event.target.closest("[data-logistics-field]");
-    if (field) {
-      updateOrderLogisticsField(field.dataset.logisticsField, field.dataset.field, field.value);
-    }
+    if (field) changeDelivery(field.dataset.logisticsField, field.dataset.field, field.value);
   });
 }

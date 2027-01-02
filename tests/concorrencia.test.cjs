@@ -115,6 +115,7 @@ async function syncHarness() {
       },
       "./navigation.js": { renderAll() {} },
       "./api-client.js": {
+        postDelivery: (body, key) => handler("entrega", { body, key }),
         postBoardMoves: (body, key) => handler("mover", { body, key }),
         postSettlement: (action, body, key) => handler(action, { body, key }),
         loadWorkspace: ({ knownRevision } = {}) => {
@@ -539,4 +540,23 @@ test("troca de consulta cancela a anterior e limpar a sessão cancela a leitura 
   assert.equal(signals[1].aborted, false);
   reader.clear();
   await assert.rejects(latest, { name: "AbortError" });
+});
+
+test("entrega sem resposta usa a mesma chave até a confirmação e invalida uma leitura antiga", async () => {
+  const h = await syncHarness();
+  const calls = [];
+  const page = deferred();
+  h.api.configureSync({ render() {}, reader: { read: () => page.promise, clear() {} } });
+  h.setHandler(async (action, params) => {
+    assert.equal(action, "entrega");
+    calls.push(params);
+    if (calls.length === 1) throw new Error("Rede indisponível");
+    return { revision: 2, idempotentReplay: true };
+  });
+  const old = h.api.loadView("logistica");
+  await assert.rejects(h.api.atualizarEntrega("PV-1", "deliveryStatus", "Entregue"), /Rede/);
+  await h.api.atualizarEntrega("PV-1", "deliveryStatus", "Entregue");
+  assert.deepEqual(calls[1], calls[0]);
+  page.resolve(h.remote(1));
+  assert.equal(await old, false);
 });

@@ -3,6 +3,7 @@ import { state, emptyStateTemplate } from "./store.js";
 import { applyUsersConfig, users } from "./users.js";
 import {
   postBoardMoves,
+  postDelivery,
   postSettlement,
   loadWorkspace,
   saveWorkspaceMutations,
@@ -20,6 +21,7 @@ export let dashboardSummary = null;
 export let customerPage = null;
 export let financePage = null;
 export let orderPage = null;
+export let logisticsPage = null;
 
 export async function loadView(view, options = {}, background = false) {
   if (!moduleReader || !cloudReady) return !moduleReader;
@@ -50,6 +52,7 @@ export async function loadView(view, options = {}, background = false) {
     dashboardSummary = result.dashboard;
     financePage = result.finance;
     orderPage = result.orderPage;
+    logisticsPage = result.logisticsPage;
     customerPage = result.compact
       ? { offset: options.offset || 0, more: result.more.includes("customers") }
       : null;
@@ -428,6 +431,10 @@ function mergeConfirmedRow(domain, id, changes) {
   baseline[domain] = JSON.stringify(confirmed);
 }
 
+export function atualizarEntrega(id, field, value) {
+  return commitOperation("entrega", { id, field, value }, postDelivery);
+}
+
 export function movimentarPainel(moves) {
   return commitOperation("mover", { moves }, postBoardMoves);
 }
@@ -520,7 +527,7 @@ export function stopSync() {
   clearInterval(pollTimer);
   sessionGeneration += 1;
   moduleReader?.clear();
-  activeModule = dashboardSummary = customerPage = financePage = orderPage = null;
+  activeModule = dashboardSummary = customerPage = financePage = orderPage = logisticsPage = null;
   reading = false;
   requestNumber++;
   if (moduleReader) {

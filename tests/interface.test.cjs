@@ -23,7 +23,10 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited = false } = {}) {
+async function bootInterface(
+  t,
+  { seedRemote, onSave, onDelivery, onExternalFetch, limited = false } = {},
+) {
   const errors = [];
   const root = path.resolve(__dirname, "../frontend");
   const virtualConsole = new VirtualConsole();
@@ -104,31 +107,73 @@ async function bootInterface(t, { seedRemote, onSave, onExternalFetch, limited =
       assert.equal(options.headers["X-Session-Tag"], "ui-session");
       if (target.pathname === "/api/v1/modulo")
         return response({ revision, profile, state: { usersConfig: [profile] } });
+      if (target.pathname === "/api/v1/logistica/atualizar") {
+        const { updateDelivery } = require("../backend/api/logistics.mjs");
+        const result = await updateDelivery({
+          body: JSON.parse(options.body),
+          idempotencyKey: options.headers["Idempotency-Key"],
+          rpc: async (name, params) => {
+            assert.equal(name, "cimento_atualizar_entrega");
+            assert.equal(params.p_expected_revision, revision);
+            if (onDelivery) await onDelivery(params);
+            const row = remote.orders.find((r) => r.id === params.p_id);
+            row[params.p_campo] = params.p_valor;
+            return { revision: ++revision };
+          },
+        });
+        return response({ ok: true, data: result });
+      }
       if (target.pathname.endsWith("/consulta")) {
         const view = target.pathname.split("/")[3];
         const { viewQuery } = require("../backend/api/queries.mjs");
         const data = await viewQuery(view)({
           body: JSON.parse(options.body),
-          rpc: async (_name, { p_chaves }) => ({
-            revision,
-            profile,
-            more: [],
-            orderPage: p_chaves.includes("orderPage") ? { max: 51, offset: 0, more: false } : null,
-            state: {
-              ...Object.fromEntries(
-                p_chaves
-                  .flatMap((key) =>
-                    key === "orderPage"
-                      ? ["orders", "receivables", "reusableOrderIds"]
-                      : key === "dashboard"
-                        ? []
-                        : [key],
-                  )
-                  .map((key) => [key, structuredClone(remote[key])]),
-              ),
-              usersConfig: [profile],
-            },
-          }),
+          rpc: async (name, params) => {
+            if (name === "cimento_listar_entregas") {
+              const { p_inicio: inicio, p_fim: fim, p_status: status, p_offset: offset } = params;
+              const rows = remote.orders.filter(
+                (r) => !status || (r.deliveryStatus === "Entregue") === (status === "Entregue"),
+              );
+              return {
+                revision,
+                profile,
+                state: {
+                  usersConfig: [profile],
+                  orders: structuredClone(rows.slice(offset, offset + 50)),
+                  drivers: remote.drivers,
+                },
+                logisticsPage: {
+                  inicio,
+                  fim,
+                  status,
+                  offset,
+                  total: rows.length,
+                  more: offset + 50 < rows.length,
+                },
+              };
+            }
+            const { p_chaves } = params;
+            return {
+              revision,
+              profile,
+              more: [],
+              orderPage: p_chaves.includes("orderPage") ? { max: 51, offset: 0, more: false } : null,
+              state: {
+                ...Object.fromEntries(
+                  p_chaves
+                    .flatMap((key) =>
+                      key === "orderPage"
+                        ? ["orders", "receivables", "reusableOrderIds"]
+                        : key === "dashboard"
+                          ? []
+                          : [key],
+                    )
+                    .map((key) => [key, structuredClone(remote[key])]),
+                ),
+                usersConfig: [profile],
+              },
+            };
+          },
         });
         return response({ ok: true, data });
       }
@@ -629,5 +674,52 @@ test("login com acesso só a clientes abre a primeira tela autorizada sem buscar
   assert.equal(window.document.querySelector(".view.active")?.id, "clientes");
   assert.equal(app.state.orders.length, 0);
   assert.equal(app.state.customers.length, 1);
+  assert.deepEqual(errors, []);
+});
+
+test("logística pagina, aguarda a confirmação da baixa e impede duplo envio", async (t) => {
+  const saved = deferred(),
+    calls = [];
+  const { window, app, errors, getSaves } = await bootInterface(t, {
+    seedRemote: (remote) => {
+      remote.orders = Array.from({ length: 51 }, (_, i) => ({
+        id: "P" + i,
+        date: "2027-01-01",
+        customer: "Teste",
+        deliveryStatus: "Pedido",
+        driver: "",
+        deliveryForecast: "",
+        qty: 1,
+        items: [{ qty: 1, product: "Cimento" }],
+      }));
+    },
+    onDelivery: async (params) => {
+      calls.push(params);
+      await saved.promise;
+    },
+  });
+  const qs = (s) => window.document.querySelector(s);
+  qs('[data-view="logistica"]').click();
+  await until(() => qs("#logistica").classList.contains("active"));
+  assert.equal(app.state.orders.length, 50);
+  assert.equal(app.state.movements.length, 0);
+  qs("#logistics-next").click();
+  await until(() => app.state.orders.length === 1);
+  const button = qs("[data-logistics-action]");
+  button.click();
+  button.click();
+  await until(() => calls.length === 1);
+  assert.equal(qs("#logistica").inert, true);
+  assert.equal(app.state.orders[0].deliveryStatus, "Pedido");
+  saved.resolve();
+  await until(() => !qs("#logistica").inert);
+  assert.equal(app.state.orders[0].deliveryStatus, "Entregue");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].p_id, "P50");
+  assert.equal(getSaves(), 0);
+  qs("#logistics-stage-filter").value = "Entregue";
+  qs("#logistics-stage-filter").dispatchEvent(new window.Event("change"));
+  await until(() => qs("#logistics-count").textContent === "1 pedido");
+  assert.equal(qs("#logistics-pagination").hidden, true);
   assert.deepEqual(errors, []);
 });
