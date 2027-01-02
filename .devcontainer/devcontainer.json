@@ -1,6 +1,7 @@
 {
   "name": "Cimento e Cia • dev",
-  "image": "mcr.microsoft.com/devcontainers/javascript-node:6.0.0-24-bookworm",
+  "image": "node:24-bookworm",
+  "remoteUser": "node",
   "forwardPorts": [
     8780
   ],
@@ -12,5 +13,6 @@
     }
   },
   "postCreateCommand": "npm ci --omit=dev --ignore-scripts",
-  "postStartCommand": "bash .devcontainer/start.sh"
+  "postStartCommand": "setsid --wait bash .devcontainer/start.sh",
+  "postAttachCommand": "curl -fsS --max-time 3 http://127.0.0.1:8780/healthz >/dev/null 2>&1 || setsid --wait bash .devcontainer/start.sh"
 }
