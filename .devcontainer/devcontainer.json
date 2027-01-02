@@ -1,0 +1,16 @@
+{
+  "name": "Cimento e Cia • dev",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:6.0.0-24-bookworm",
+  "forwardPorts": [
+    8780
+  ],
+  "portsAttributes": {
+    "8780": {
+      "label": "Cimento e Cia • testes",
+      "onAutoForward": "notify",
+      "protocol": "http"
+    }
+  },
+  "postCreateCommand": "npm ci --omit=dev --ignore-scripts",
+  "postStartCommand": "bash .devcontainer/start.sh"
+}

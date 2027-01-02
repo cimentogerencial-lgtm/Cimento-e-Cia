@@ -2,7 +2,7 @@
 
 A aplicação usa Node.js 24 e Express 5 para servir a interface e a API no mesmo endereço. O Supabase continua responsável por autenticação, permissões e persistência relacional.
 
-Antes de atualizar um ambiente existente, consulte o [roteiro das cinco etapas](docs/entrega-escopo-base.md). O Supabase de testes já recebeu as seis migrações posteriores a 26/12. Confira o histórico de cada ambiente antes de aplicar o SQL.
+Antes de atualizar um ambiente existente, consulte o [roteiro das cinco etapas](docs/entrega-escopo-base.md). O Supabase de testes já recebeu as 25 migrações da dev até entregas. Confira o histórico de cada ambiente antes de aplicar o SQL.
 
 ## Executar localmente
 
@@ -23,7 +23,8 @@ Para usar outro projeto, configure em conjunto `SUPABASE_URL` e `SUPABASE_PUBLIS
 | --- | --- |
 | `frontend/` | Arquivos da interface, telas por domínio e utilitários compartilhados |
 | `backend/` | Express, configuração, sessão, autenticação e arquivos públicos |
-| `backend/api/` | Rotas, consultas por tela, validação de operações e acesso às RPCs |
+| `backend/routes/` | Rotas de operações, financeiro e acesso ao sistema |
+| `backend/api/` | Middleware HTTP, consultas por tela, validação de operações e acesso às RPCs |
 | `supabase/functions/cimento-api/` | Adaptador para clientes antigos com token de acesso |
 | `supabase/functions/_shared/` | Contratos HTTP, validações e tratamento de dados sensíveis |
 | `supabase/functions/manage-users/` | Administração de usuários isolada do servidor de negócio |
@@ -57,9 +58,21 @@ npm run test:postgres
 
 Use `npm run format` para aplicar a formatação do projeto. O diagnóstico atualiza [estrutura-modulos.json](docs/estrutura-modulos.json). Inclua a atualização no commit. Os testes abrem servidores HTTP locais em portas temporárias e usam dados fictícios. Para medir o cálculo de saldos, execute `npm run benchmark`.
 
+## Testar a dev no GitHub Codespaces
+
+1. Abra a [branch dev](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/tree/dev) após o push. Em **Code → Codespaces**, crie um ambiente para essa branch. Confira a franquia disponível na conta. O ambiente consome recursos de computação e armazenamento.
+2. Aguarde a instalação e o início do servidor. Em **Ports**, abra a porta **8780**. O endereço encaminhado usa HTTPS. Valide o login e abra **/logistica**. O banco de testes pode estar vazio na data atual. Teste também um período com pedidos conhecidos. Se o servidor não abrir, consulte `~/cimento-dev.log`.
+3. A porta começa privada. Para compartilhar, prefira a visibilidade da organização, se disponível. A opção **Public** permite que qualquer pessoa com o endereço abra o login. Só use se houver autorização para isso. Envie o endereço da porta, sem compartilhar o editor nem contas. Crie usuários individuais com as permissões necessárias. Os testes de gravação alteram o banco compartilhado.
+4. Ao terminar, reverta a porta para privada e pare o Codespace. A URL depende de o ambiente estar ativo. Um novo push não atualiza o processo em execução. Para testar uma nova versão, use um Codespace novo na dev ou atualize uma cópia limpa e reconstrua o contêiner. Exclua ambientes sem uso após salvar o trabalho.
+
+O início automático usa apenas o projeto de testes, independentemente do .env. A instância escuta em loopback, com cookie seguro para o endereço HTTPS encaminhado. O GitHub Pages serve arquivos estáticos e não executa o Express. A configuração do Codespaces não afeta a main.
+
 ## GitHub Actions e hospedagem
 
-A execução [53142631636](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53142631636) validou o commit `4a23902` da `dev`. O contêiner usado no teste foi removido. O push não cria URL e a etapa de publicação da imagem depende de execução manual.
+O job opcional **homologacao** exercita a entrada, a leitura de perfil, a consulta de logística e a saída no Supabase compartilhado. Ele roda apenas na dev, fora de pull requests. Crie um operador dedicado, sem administração e com acesso apenas à logística. Nas configurações de Actions, cadastre TESTE_EMAIL e TESTE_SENHA como segredos e TESTAR_HOMOLOGACAO como variável com valor true. O job deve aparecer concluído com sucesso antes do aceite. Se estiver pulado, a integração com o banco compartilhado permanece sem validação pelo CI. Para executar localmente com essas duas variáveis de ambiente, use npm run test:homologacao.
+
+
+A execução [53227200383](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53227200383) validou o commit `683f3b9` da `dev`. O contêiner usado no teste foi removido. O push não cria URL e a etapa de publicação da imagem depende de execução manual.
 
 | Ambiente | Aplicação | Dados e acesso |
 | --- | --- | --- |

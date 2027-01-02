@@ -1,6 +1,6 @@
 # Cimento & Cia — entrega das cinco etapas
 
-O Supabase de testes recebeu as 25 migrações. A consulta autenticada de logística retornou a página do dia e 50 dos 4.258 pedidos históricos. As contagens de pedidos, entradas, clientes e produtos permaneceram iguais. As funções opcionais não foram republicadas nesta rodada. Use o Express da dev.
+O Supabase de testes recebeu as 25 migrações. A consulta autenticada de logística retornou a página do dia e 50 dos 4.258 pedidos históricos. A primeira consulta de cada uma das outras dez telas também retornou estado, revisão e paginação no formato esperado em transação revertida com o papel authenticated. As contagens de pedidos, entradas, clientes e produtos permaneceram iguais. As funções opcionais não foram republicadas nesta rodada. Use o Express da dev.
 
 ## Revisão de 01/01/2027
 
@@ -8,7 +8,7 @@ O Supabase de testes recebeu as 25 migrações. A consulta autenticada de logís
 - Consultar um CNPJ preenche o formulário. A gravação ocorre na confirmação. O banco verifica nomes, duplicidades e documentos com 11 ou 14 dígitos, preservando cadastros antigos inalterados. A regra de tamanho não verifica dígitos de controle. Forma e prazo são comparados aos catálogos disponíveis na transação. Não foi criada uma restrição comercial específica por modalidade, como proibir um prazo para Pix.
 - A logística consulta até 50 pedidos por página, filtra datas e status no PostgreSQL e recebe apenas os campos usados na entrega. Baixa, estorno, motorista e previsão usam comandos individuais. O banco registra as movimentações na transação da entrega. O painel calcula a trava no servidor, recebe um único cartão por operação e confirma a revisão. Valide o calendário com o responsável, inclusive feriados municipais que não constam no calendário nacional.
 - O saldo de um lançamento com código pertence ao produto identificado. O nome permanece como alternativa nas linhas sem código. Confira produtos homônimos e saldos por unidade antes e depois do primeiro recálculo. Ajustar o total no cadastro altera Divinópolis e conserva Arcos. Alterações de Arcos devem ser feitas pelo estoque.
-- A [execução do Actions](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53227200383) passou para a versão anterior. Ainda é preciso validar os novos commits no GitHub e configurar a hospedagem de homologação.
+- A [execução do Actions](https://github.com/cimentogerencial-lgtm/Cimento-e-Cia/actions/runs/53227200383) passou para a versão anterior. A nova versão inclui um [roteiro de homologação temporária no Codespaces](../README.md#testar-a-dev-no-github-codespaces). A inicialização do ambiente e o aceite com usuários de teste estão pendentes.
 
 ## Situação por etapa
 
@@ -84,7 +84,7 @@ npm run test:unit
 npm run test:postgres
 ```
 
-A validação local usa HTTP em portas temporárias, autenticação simulada e PostgreSQL 17 descartável com 25 migrações. A suíte de unidade contém 76 testes e a de integração, 88. O diagnóstico identificou 54 módulos e nenhum ciclo. O comando `npm test` executa as duas suítes em conjunto. A conferência cobre a edição de uma entrada já travada, a emissão e a entrega concorrentes, o reenvio de baixas e o bloqueio de estorno sem conta. Não use o modo em memória como evidência de concorrência entre conexões.
+A validação local usa HTTP em portas temporárias, autenticação simulada e PostgreSQL 17 descartável com 25 migrações. A suíte de unidade contém 82 testes e a de integração, 88. O diagnóstico identificou 54 módulos e nenhum ciclo. O comando `npm test` executa as duas suítes em conjunto. A conferência cobre a edição de uma entrada já travada, a emissão e a entrega concorrentes, o reenvio de baixas e o bloqueio de estorno sem conta. Não use o modo em memória como evidência de concorrência entre conexões.
 
 ### Evidências locais
 

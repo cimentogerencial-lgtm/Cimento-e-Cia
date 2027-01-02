@@ -995,3 +995,35 @@ test("consulta de logística usa a data do servidor e limita as ações ao estad
   assert.deepEqual(page.logisticsPage.actions, { a: null, b: "Pedido", c: "Entregue" });
   assert.equal(page.logisticsPage.pageNumber, 1);
 });
+
+test("homologação passa pelo login e encerra a sessão mesmo com migração ausente", async () => {
+  const { checkLogistics } = require("../scripts/verificar-homologacao.cjs");
+  for (const outdated of [false, true]) {
+    const calls = [];
+    const run = checkLogistics({ email: "qa@example.test", password: "fictitious" }, async (url) => {
+      const path = new URL(url).pathname;
+      calls.push(path);
+      if (path === "/auth/v1/token")
+        return Response.json({
+          access_token: "access",
+          refresh_token: "refresh",
+          user: { id: "qa" },
+          expires_in: 3600,
+        });
+      if (path === "/auth/v1/user") return Response.json({ id: "qa" });
+      if (path === "/auth/v1/logout") return Response.json({});
+      if (outdated && path.endsWith("/cimento_listar_entregas"))
+        return Response.json({ code: "PGRST202" }, { status: 404 });
+      return Response.json({
+        revision: 1,
+        profile: { administrator: false, permissions: { logistica: true } },
+        state: { orders: [] },
+        logisticsPage: { offset: 0, total: 0 },
+      });
+    });
+    if (outdated) await assert.rejects(run, /consulta .*503/);
+    else await run;
+    assert.ok(calls.includes("/rest/v1/rpc/cimento_listar_entregas"));
+    assert.equal(calls.at(-1), "/auth/v1/logout");
+  }
+});

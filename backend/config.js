@@ -1,6 +1,15 @@
 import { readFileSync } from "node:fs";
 import { publicSupabaseConfig } from "../supabase/functions/_shared/security.mjs";
 
+// Homologação usa exclusivamente a configuração pública de testes do repositório.
+export function testConfig() {
+  const { config } = readConfig({});
+  if (config.SUPABASE_URL !== "https://otwtmixfkukoobxhfatn.supabase.co") {
+    throw new Error("Projeto de testes inesperado.");
+  }
+  return { config: { ...config, NODE_ENV: "production" }, port: 8780, host: "127.0.0.1" };
+}
+
 export function readConfig(env) {
   const production = env.NODE_ENV === "production";
   const local =

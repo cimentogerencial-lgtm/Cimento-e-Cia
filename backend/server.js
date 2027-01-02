@@ -1,9 +1,11 @@
 import { execFile } from "node:child_process";
 import { loadServerEnvironment } from "../scripts/lib/environment.cjs";
 import { createApp } from "./app.js";
-import { readConfig } from "./config.js";
+import { readConfig, testConfig } from "./config.js";
 
-const { config, port, host } = readConfig(loadServerEnvironment());
+const { config, port, host } = process.argv.includes("--homologacao")
+  ? testConfig()
+  : readConfig(loadServerEnvironment());
 const server = createApp(config).listen(port, host, () => {
   const address = "http://" + host + ":" + port + "/";
   console.log("Cimento & Cia disponível em " + address);
