@@ -14,6 +14,8 @@
 !supabase/functions/_shared/*.mjs
 !backend/api/
 !backend/api/*.js
+!backend/routes/
+!backend/routes/*.js
 **/.env*
 **/.git
 **/node_modules

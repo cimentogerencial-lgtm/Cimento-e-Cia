@@ -143,8 +143,8 @@ async function bootInterface(
                   drivers: remote.drivers,
                 },
                 logisticsPage: {
-                  inicio,
-                  fim,
+                  inicio: inicio ?? "2027-01-01",
+                  fim: fim ?? "2027-01-01",
                   status,
                   offset,
                   total: rows.length,

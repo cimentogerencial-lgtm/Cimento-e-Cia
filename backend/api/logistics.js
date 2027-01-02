@@ -75,5 +75,13 @@ export async function deliveryPage({ rpc, body }) {
     !Number.isSafeInteger(result.logisticsPage.total)
   )
     throw new Error("Página de entregas incompleta.");
+  // A interface oferece apenas a transição possível. O banco revalida o pedido sob bloqueio.
+  result.logisticsPage.actions = Object.fromEntries(
+    result.state.orders.map((order) => [
+      order.id,
+      order.directLoad ? null : order.deliveryStatus === "Entregue" ? "Pedido" : "Entregue",
+    ]),
+  );
+  result.logisticsPage.pageNumber = offset / 50 + 1;
   return result;
 }

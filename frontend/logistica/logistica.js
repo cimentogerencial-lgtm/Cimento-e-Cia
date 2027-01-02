@@ -2,7 +2,7 @@ import { cleanDriverName, cleanDriverOptions, driverFirstName } from "../configu
 import { orderItemsHtml } from "../pedidos/pedidos.js";
 import { qs, showToast } from "../shared/dom.js";
 import { refreshView, logisticsPage, atualizarEntrega } from "../shared/sync.js";
-import { escapeAttr, escapeHtml, formatQty, normalizeSearch, today } from "../shared/format.js";
+import { escapeAttr, escapeHtml, formatQty, normalizeSearch } from "../shared/format.js";
 import { state } from "../shared/store.js";
 
 let changing = false;
@@ -25,9 +25,11 @@ export function renderLogistics() {
     offset = 0,
     total = 0,
     more = false,
-    inicio = today,
-    fim = today,
+    inicio = "",
+    fim = "",
     status = "",
+    actions = {},
+    pageNumber = 1,
   } = logisticsPage ?? {};
   qs("#logistics-date-start-filter").value = inicio;
   qs("#logistics-date-end-filter").value = fim;
@@ -37,7 +39,7 @@ export function renderLogistics() {
   qs("#logistics-pagination").hidden = offset === 0 && !more;
   qs("#logistics-prev").disabled = offset === 0;
   qs("#logistics-next").disabled = !more;
-  qs("#logistics-page").textContent = "Página " + (offset / 50 + 1);
+  qs("#logistics-page").textContent = "Página " + pageNumber;
   qs("#logistics-table").innerHTML = orders.length
     ? orders
         .map(
@@ -57,9 +59,9 @@ export function renderLogistics() {
       <td>
         <div class="order-actions">
           ${
-            order.directLoad
+            actions[order.id] === null
               ? `<span class="stage-btn logistics-static-action">Entregue</span>`
-              : order.deliveryStatus === "Entregue"
+              : actions[order.id] === "Pedido"
                 ? `<button class="stage-btn" type="button" title="Clique para estornar a baixa" data-logistics-action="${escapeAttr(order.id)}" data-stage="Pedido">Entregue</button>`
                 : `<button class="danger-btn" type="button" data-logistics-action="${escapeAttr(order.id)}" data-stage="Entregue">Baixar</button>`
           }
@@ -118,8 +120,8 @@ export function logisticsOptions(offset = 0) {
   return {
     offset,
     filters: {
-      inicio: qs("#logistics-date-start-filter").value || today,
-      fim: qs("#logistics-date-end-filter").value || today,
+      inicio: qs("#logistics-date-start-filter").value || null,
+      fim: qs("#logistics-date-end-filter").value || null,
       status: qs("#logistics-stage-filter").value,
     },
   };
@@ -128,7 +130,10 @@ export function logisticsOptions(offset = 0) {
 async function filterLogistics(offset = 0) {
   const options = logisticsOptions(offset);
   const table = qs("#logistics-table");
-  if (options.filters.inicio > options.filters.fim) {
+  if (
+    Boolean(options.filters.inicio) !== Boolean(options.filters.fim) ||
+    options.filters.inicio > options.filters.fim
+  ) {
     if (logisticsPage) renderLogistics();
     showToast("Confira o período da logística.");
     return;
@@ -156,8 +161,8 @@ export function bindLogisticsEvents() {
   );
   qs("#logistics-next").addEventListener("click", () => filterLogistics(logisticsPage.offset + 50));
   qs("#clear-logistics-filter").addEventListener("click", () => {
-    qs("#logistics-date-start-filter").value = today;
-    qs("#logistics-date-end-filter").value = today;
+    qs("#logistics-date-start-filter").value = "";
+    qs("#logistics-date-end-filter").value = "";
     qs("#logistics-stage-filter").value = "";
     filterLogistics();
   });

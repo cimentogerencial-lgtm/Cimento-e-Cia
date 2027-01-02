@@ -136,12 +136,6 @@ export function viewQuery(view) {
   };
 }
 
-export const viewRoutes = Object.fromEntries(
-  ["logistica", ...Object.keys(dependencies)].map((view) => [
-    "/v1/" + view + "/consulta",
-    { POST: viewQuery(view) },
-  ]),
-);
 export async function lastPrice({ rpc, body }) {
   const { document, product } = body || {};
   if (

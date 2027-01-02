@@ -970,3 +970,28 @@ test("logística informa a incompatibilidade do banco sem revelar a função ou 
   assert.equal(payload.error.code, "DATABASE_OUTDATED");
   assert.doesNotMatch(JSON.stringify(payload), /cimento_listar_entregas/);
 });
+
+test("consulta de logística usa a data do servidor e limita as ações ao estado da entrega", async () => {
+  const { deliveryPage } = require("../backend/api/logistics.js");
+  const page = await deliveryPage({
+    body: {},
+    rpc: async (_, args) => {
+      assert.equal(args.p_inicio, null);
+      assert.equal(args.p_fim, null);
+      return {
+        profile: { administrator: true },
+        revision: 4,
+        logisticsPage: { offset: 0, total: 3 },
+        state: {
+          orders: [
+            { id: "a", directLoad: true },
+            { id: "b", deliveryStatus: "Entregue" },
+            { id: "c", deliveryStatus: "Pedido" },
+          ],
+        },
+      };
+    },
+  });
+  assert.deepEqual(page.logisticsPage.actions, { a: null, b: "Pedido", c: "Entregue" });
+  assert.equal(page.logisticsPage.pageNumber, 1);
+});
