@@ -1,4 +1,5 @@
 import express from "express";
+import { viewNames } from "./api/queries.js";
 import { fileURLToPath } from "node:url";
 import { sessionRouter } from "./sessions.js";
 import { createApiRouter } from "./api/router.js";
@@ -22,6 +23,14 @@ export function createApp(env, upstream = fetch) {
   });
   app.get("/healthz", (_req, res) => res.json({ ok: true }));
   app.use("/api", sessionRouter(env, upstream), createApiRouter(express, env, upstream));
+  // Apenas as telas conhecidas carregam a aplicação. A API valida a sessão e o perfil.
+  const pages = new Set(viewNames.map((view) => "/" + view));
+  app.get([...pages], (req, res, next) => {
+    if (req.path.endsWith("/") && pages.has(req.path.slice(0, -1)))
+      return res.redirect(308, req.path.slice(0, -1));
+    if (!pages.has(req.path)) return next();
+    res.sendFile("index.html", { root: frontend, cacheControl: false, lastModified: false });
+  });
   // Mantenha scripts administrativos, mapas de código e configurações fora das rotas estáticas.
   app.use((req, res, next) => {
     if (req.path !== "/" && !/^\/(?:[a-z]+\/)?[a-z0-9-]+\.(?:html|css|js|jpeg)$/.test(req.path))

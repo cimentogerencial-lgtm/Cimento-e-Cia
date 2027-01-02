@@ -25,14 +25,14 @@ function deferred() {
 
 async function bootInterface(
   t,
-  { seedRemote, onSave, onDelivery, onExternalFetch, limited = false } = {},
+  { seedRemote, onSave, onDelivery, onExternalFetch, limited = false, initialPath = "/" } = {},
 ) {
   const errors = [];
   const root = path.resolve(__dirname, "../frontend");
   const virtualConsole = new VirtualConsole();
   virtualConsole.on("jsdomError", (error) => errors.push(error));
   const dom = new JSDOM(await readFile(path.join(root, "index.html"), "utf8"), {
-    url: "http://localhost/",
+    url: "http://localhost" + initialPath,
     virtualConsole,
   });
   t.after(() => dom.window.close());
@@ -722,4 +722,27 @@ test("logística pagina, aguarda a confirmação da baixa e impede duplo envio",
   await until(() => qs("#logistics-count").textContent === "1 pedido");
   assert.equal(qs("#logistics-pagination").hidden, true);
   assert.deepEqual(errors, []);
+});
+
+test("link direto de logística e histórico carregam o módulo autorizado", async (t) => {
+  const { window, errors } = await bootInterface(t, { initialPath: "/logistica" });
+  const active = () => window.document.querySelector(".view.active")?.id;
+  await until(() => active() === "logistica");
+  assert.equal(window.document.querySelector("#logistics-date-start-filter").value, "2027-01-01");
+  window.document.querySelector('[data-view="dashboard"]').click();
+  await until(() => active() === "dashboard");
+  assert.equal(window.location.pathname, "/dashboard");
+  window.history.back();
+  await until(() => active() === "logistica");
+  assert.equal(window.location.pathname, "/logistica");
+  window.history.forward();
+  await until(() => active() === "dashboard");
+  assert.deepEqual(errors, []);
+});
+
+test("link restrito redireciona para o primeiro módulo permitido", async (t) => {
+  const { window } = await bootInterface(t, { initialPath: "/logistica", limited: true });
+  await until(() => window.document.querySelector(".view.active")?.id === "clientes");
+  assert.equal(window.location.pathname, "/clientes");
+  assert.equal(window.document.querySelector('[data-view="logistica"]').hidden, true);
 });

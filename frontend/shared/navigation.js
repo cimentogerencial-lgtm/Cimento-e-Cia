@@ -16,7 +16,20 @@ export function configureNavigation({ renderView, renderCommon, options }) {
 let activeViewId = "dashboard";
 
 let navigationRequest = 0;
-export async function forceOpenView(viewId, sourceButton = null, options = null) {
+function navigate(viewId, replace) {
+  const path = "/" + viewId;
+  if (window.location.pathname === path) return;
+  if (replace) window.history.replaceState(null, "", path);
+  else window.history.pushState(null, "", path);
+}
+
+function requestedButton() {
+  return qsa(".nav-item[data-view]").find(
+    (button) => !button.hidden && "/" + button.dataset.view === window.location.pathname,
+  );
+}
+
+export async function forceOpenView(viewId, sourceButton = null, options = null, replace = false) {
   const view = qs(`#${viewId}`);
   if (!view) return;
   const user = getLoggedUser();
@@ -43,7 +56,11 @@ export async function forceOpenView(viewId, sourceButton = null, options = null)
         main.removeAttribute("aria-busy");
       }
     }
-    if (!loaded || current !== navigationRequest || !canAccessView(getLoggedUser(), viewId)) return;
+    if (current !== navigationRequest) return;
+    if (!loaded || !canAccessView(getLoggedUser(), viewId)) {
+      if (replace && activeViewId && getLoggedUser()) navigate(activeViewId, true);
+      return;
+    }
     renderCommonFastParts();
   }
   const button = sourceButton || qs(`.nav-item[data-view="${CSS.escape(viewId)}"]`);
@@ -54,6 +71,7 @@ export async function forceOpenView(viewId, sourceButton = null, options = null)
   qs("#page-title").textContent = button?.textContent?.trim() || viewId;
   activeViewId = viewId;
   renderActiveView(viewId);
+  if (cloudReady && getLoggedUser()) navigate(viewId, replace);
 }
 
 export function userPermissions(user) {
@@ -71,12 +89,12 @@ export function applyUserPermissions(user, initial = false) {
   });
   const activeButton = qs(".nav-item.active");
   if (initial || activeButton?.hidden) {
-    const nextButton = qsa(".nav-item").find((button) => !button.hidden);
+    const nextButton = requestedButton() ?? qsa(".nav-item").find((button) => !button.hidden);
     // Remover a tela anterior antes da requisição evita mostrar dados
     // de outra sessão ou reabrir a mesma tela ao atualizar o perfil.
     qsa(".nav-item, .view").forEach((item) => item.classList.remove("active"));
     activeViewId = "";
-    if (nextButton) void forceOpenView(nextButton.dataset.view, nextButton);
+    if (nextButton) void forceOpenView(nextButton.dataset.view, nextButton, null, true);
   }
 }
 
@@ -91,6 +109,16 @@ export function bindTopbarEvents() {
 }
 
 export function bindNavigationEvents() {
+  window.addEventListener("popstate", () => {
+    if (!cloudReady || !getLoggedUser()) return;
+    const button = requestedButton();
+    if (!button) {
+      if (activeViewId) navigate(activeViewId, true);
+      return;
+    }
+    void forceOpenView(button.dataset.view, button, null, true);
+  });
+
   document.addEventListener(
     "click",
     (event) => {

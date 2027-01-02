@@ -321,3 +321,25 @@ test("administração recusa origem externa e transporte remoto sem HTTPS", asyn
     /Configuração/,
   );
 });
+
+test("cada item de menu possui rota direta e consulta autenticada no Express", async (t) => {
+  const { base, fetch } = await startHttp(
+    t,
+    createApp({
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
+    }),
+  );
+  const html = await (await fetch(base + "/")).text();
+  const views = [...html.matchAll(/data-view="([a-z]+)"/g)].map((match) => match[1]);
+  assert.equal(views.length, 11);
+  for (const view of views) {
+    const response = await fetch(base + "/" + view);
+    assert.equal(response.status, 200, view);
+    assert.equal(await response.text(), html);
+    const query = await fetch(base + "/api/v1/" + view + "/consulta", { method: "POST" });
+    assert.equal(query.status, 401, view);
+  }
+  assert.equal((await fetch(base + "/inexistente")).status, 404);
+  assert.equal((await fetch(base + "/backend/api/router.js")).status, 404);
+});

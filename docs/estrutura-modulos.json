@@ -443,8 +443,8 @@
     },
     {
       "file": "logistica/logistica.js",
-      "bytes": 6761,
-      "lines": 173,
+      "bytes": 6856,
+      "lines": 178,
       "imports": [
         "configuracoes/regras.js",
         "pedidos/pedidos.js",
@@ -765,8 +765,8 @@
     },
     {
       "file": "shared/navigation.js",
-      "bytes": 3643,
-      "lines": 112,
+      "bytes": 4564,
+      "lines": 140,
       "imports": [
         "shared/sync.js",
         "shared/dom.js",

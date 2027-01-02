@@ -22,6 +22,8 @@ const dependencies = {
     common + " financialAccounts deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides",
 };
 
+export const viewNames = Object.freeze([...Object.keys(dependencies), "logistica"]);
+
 function invalid() {
   throw new InvalidInput({
     status: 400,
