@@ -87,8 +87,8 @@
     },
     {
       "file": "comercial/comercial.js",
-      "bytes": 12787,
-      "lines": 347,
+      "bytes": 21802,
+      "lines": 598,
       "imports": [
         "comercial/regras.js",
         "shared/api-client.js",
@@ -102,8 +102,8 @@
     },
     {
       "file": "comercial/regras.js",
-      "bytes": 4745,
-      "lines": 120,
+      "bytes": 6943,
+      "lines": 182,
       "imports": [
         "shared/format.js"
       ],
@@ -737,8 +737,8 @@
     },
     {
       "file": "shared/api-client.js",
-      "bytes": 3049,
-      "lines": 109,
+      "bytes": 3189,
+      "lines": 116,
       "imports": [
         "shared/http.js"
       ],

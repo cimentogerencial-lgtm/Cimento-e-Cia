@@ -52,6 +52,46 @@
           placeholder="Resumo do atendimento, estoque do cliente, demanda prevista"
         ></textarea>
       </label>
+
+      <div class="commercial-quotes-section commercial-span-all" id="commercial-quotes-section">
+        <div class="panel-head">
+          <div>
+            <h3>Pesquisas de preço da visita (1:N)</h3>
+            <p class="panel-subtitle">
+              Opcional: adicione 0, 1 ou várias cotações de produtos, marcas e concorrentes na mesma
+              visita.
+            </p>
+          </div>
+          <div class="inline-actions">
+            <span class="tag" id="commercial-quotes-count">0 cotações</span>
+            <button class="secondary-btn" id="commercial-toggle-competitor-btn" type="button">
+              + Novo concorrente
+            </button>
+            <button class="secondary-btn" id="commercial-add-quote-btn" type="button">
+              + Adicionar pesquisa de preço
+            </button>
+          </div>
+        </div>
+
+        <div class="commercial-quick-competitor" id="commercial-quick-competitor-panel" hidden>
+          <label
+            >Novo concorrente / fornecedor
+            <input id="commercial-new-competitor-name" placeholder="Nome do concorrente ou fornecedor" />
+          </label>
+          <div class="inline-actions">
+            <button class="primary-btn" id="commercial-save-competitor-btn" type="button">
+              Cadastrar concorrente
+            </button>
+            <button class="secondary-btn" id="commercial-cancel-competitor-btn" type="button">
+              Cancelar
+            </button>
+          </div>
+        </div>
+
+        <datalist id="commercial-brand-options"></datalist>
+        <div class="commercial-quotes-list" id="commercial-quotes-list"></div>
+      </div>
+
       <div class="form-actions commercial-span-all">
         <button class="primary-btn" id="commercial-visit-submit" type="submit">Salvar visita</button>
         <button class="secondary-btn" id="commercial-visit-reset" type="button">Limpar</button>

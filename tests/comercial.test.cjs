@@ -1,5 +1,9 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
+const { readFile } = require("node:fs/promises");
+const { fileURLToPath } = require("node:url");
+const path = require("node:path");
+const { JSDOM, VirtualConsole } = require("jsdom");
 const { createApp } = require("../backend/app.js");
 const { startHttp } = require("./helpers/http.cjs");
 const { loadApplication } = require("./helpers/modules.cjs");
@@ -8,6 +12,8 @@ const clientUuid = "10000000-0000-4000-8000-000000000001";
 const cityUuid = "20000000-0000-4000-8000-000000000002";
 const sellerUuid = "30000000-0000-4000-8000-000000000003";
 const protocolUuid = "40000000-0000-4000-8000-000000000004";
+const productUuid = "50000000-0000-4000-8000-000000000005";
+const product2Uuid = "50000000-0000-4000-8000-000000000006";
 
 function createCommercialApp(t, { profile, onRpc }) {
   const app = createApp(
@@ -220,4 +226,289 @@ test("E.1: regras puras de histórico unificado e sugestão territorial", async 
   assert.equal(timeline[0].preco, null);
   assert.equal(timeline[1].evento, "Pesquisa de preço");
   assert.equal(timeline[1].preco, 35.5);
+});
+
+test("E.2: cadastro rápido de concorrente e visita 1:N na API comercial", async (t) => {
+  const rpcCalls = [];
+  const profile = {
+    user: "comercial-2",
+    authId: "00000000-0000-0000-0000-000000000098",
+    name: "Consultor 1:N",
+    administrator: false,
+    role: "Comercial",
+    permissions: { comercial: true },
+  };
+  const { base, fetch } = await createCommercialApp(t, {
+    profile,
+    onRpc: async (name, body) => {
+      rpcCalls.push({ name, body });
+      if (name === "cimento_comercial" && body.p_acao === "concorrentes") {
+        return { id: "60000000-0000-4000-8000-000000000001", nome: body.p_dados.nome, existente: false };
+      }
+      if (name === "cimento_comercial" && body.p_acao === "visitas") {
+        return { id: body.p_dados.id, repetida: false };
+      }
+      throw new Error(`RPC inesperada: ${name}`);
+    },
+  });
+
+  const headers = {
+    Authorization: "Bearer jwt-comercial",
+    "Content-Type": "application/json",
+  };
+  const compRes = await fetch(`${base}/api/v1/comercial/concorrentes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ nome: "  Distribuidora   Sul  " }),
+  });
+  assert.equal(compRes.status, 200);
+  const compJson = await compRes.json();
+  assert.equal(compJson.data.nome, "Distribuidora Sul");
+
+  const emptyComp = await fetch(`${base}/api/v1/comercial/concorrentes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ nome: "   " }),
+  });
+  assert.equal(emptyComp.status, 422);
+
+  const visitRes = await fetch(`${base}/api/v1/comercial/visitas`, {
+    method: "POST",
+    headers: { ...headers, "Idempotency-Key": protocolUuid },
+    body: JSON.stringify({
+      id: protocolUuid,
+      cliente: clientUuid,
+      vendedor: sellerUuid,
+      cidade: cityUuid,
+      data: "2027-01-02",
+      tipo: "presencial",
+      obs: "Levantamento multi-item",
+      itens: [
+        {
+          produto: productUuid,
+          marca: "Votoran",
+          concorrente: "Distribuidora Sul",
+          preco: 34.9,
+          modalidade: "CIF",
+          frete: "Granel",
+          obs: "Entrega 48h",
+        },
+        {
+          produto: product2Uuid,
+          marca: "CSN",
+          concorrente: "Atacado Centro",
+          preco: 33.25,
+          modalidade: "FOB",
+          frete: "Frota propria",
+        },
+      ],
+    }),
+  });
+  assert.equal(visitRes.status, 200);
+  const visitRpc = rpcCalls.find(
+    (entry) => entry.name === "cimento_comercial" && entry.body.p_acao === "visitas",
+  );
+  assert.equal(visitRpc.body.p_dados.itens.length, 2);
+});
+
+test("E.2: interface preserva preenchimento ao cadastrar concorrente rápido e envia 1:N", async (t) => {
+  const root = path.resolve(__dirname, "../frontend");
+  const errors = [];
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on("jsdomError", (err) => errors.push(err));
+  const dom = new JSDOM(await readFile(path.join(root, "index.html"), "utf8"), {
+    url: "http://localhost/comercial",
+    virtualConsole,
+  });
+  t.after(() => dom.window.close());
+  const { window } = dom;
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+
+  const timers = new Set();
+  const intervals = new Set();
+  t.after(() => {
+    for (const id of timers) clearTimeout(id);
+    for (const id of intervals) clearInterval(id);
+  });
+
+  const profile = {
+    user: "comercial-ui",
+    authId: "00000000-0000-4000-8000-000000000097",
+    name: "Comercial UI",
+    administrator: false,
+    role: "Comercial",
+    permissions: { comercial: true },
+  };
+  const catalog = {
+    clientes: [
+      {
+        id: clientUuid,
+        nome: "Construtora Alfa",
+        documento: "11222333000181",
+        cidade: cityUuid,
+        vendedor: sellerUuid,
+      },
+    ],
+    cidades: [{ id: cityUuid, nome: "Lavras / MG", regiao: null }],
+    vendedores: [{ id: sellerUuid, nome: "Vendedor Sul" }],
+    produtos: [
+      { id: productUuid, nome: "Cimento CP II 50kg", codigo: "cp2" },
+      { id: product2Uuid, nome: "Cimento CP III 50kg", codigo: "cp3" },
+    ],
+    marcas: [{ id: "m-1", nome: "Votoran" }],
+    concorrentes: ["Atacado A"],
+    regioes: [],
+    carteiras: [],
+    pracas: [],
+  };
+  const sentVisits = [];
+  const jsonOk = (data) => ({ ok: true, status: 200, text: async () => JSON.stringify(data) });
+
+  const app = await loadApplication({
+    window,
+    document: window.document,
+    URL,
+    URLSearchParams,
+    CSS: { escape: (v) => String(v) },
+    FormData: window.FormData,
+    CustomEvent: window.CustomEvent,
+    localStorage: window.localStorage,
+    sessionStorage: window.sessionStorage,
+    console: { ...console, error: (...msg) => errors.push(msg.join(" ")) },
+    setTimeout: (fn, ms) => {
+      const id = setTimeout(fn, ms);
+      timers.add(id);
+      return id;
+    },
+    setInterval: (fn, ms) => {
+      const id = setInterval(fn, ms);
+      intervals.add(id);
+      return id;
+    },
+    fetch: async (url, options = {}) => {
+      const target = new URL(url, window.location.href);
+      if (target.protocol === "file:") {
+        const file = fileURLToPath(target);
+        return { ok: true, text: () => readFile(file, "utf8") };
+      }
+      if (target.pathname === "/api/v1/auth/session") return jsonOk({ id: profile.authId, tag: "ui" });
+      if (target.pathname === "/api/v1/modulo") {
+        return jsonOk({ revision: 0, profile, state: { usersConfig: [profile] } });
+      }
+      if (target.pathname === "/api/v1/comercial/consulta") {
+        return jsonOk({
+          ok: true,
+          data: {
+            revision: 0,
+            partial: false,
+            profile,
+            state: { usersConfig: [profile] },
+            commercial: { catalog, historico: [], medias: [] },
+          },
+        });
+      }
+      if (target.pathname === "/api/v1/comercial/concorrentes") {
+        const body = JSON.parse(options.body);
+        catalog.concorrentes.push(body.nome);
+        return jsonOk({ ok: true, data: { id: "c-new", nome: body.nome, existente: false } });
+      }
+      if (target.pathname === "/api/v1/comercial/visitas") {
+        const body = JSON.parse(options.body);
+        sentVisits.push(body);
+        return jsonOk({ ok: true, data: { id: body.id, repetida: false } });
+      }
+      throw new Error(`Chamada inesperada na UI: ${target.pathname}`);
+    },
+  });
+
+  await app.load("app.js");
+
+  const until = async (fn) => {
+    for (let i = 0; i < 200; i++) {
+      if (fn()) return;
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    throw new Error("Timeout na UI comercial");
+  };
+
+  await until(() => window.document.querySelector("#comercial")?.classList.contains("active"));
+  const doc = window.document;
+  doc.querySelector("#commercial-visit-customer").value = clientUuid;
+  doc.querySelector("#commercial-visit-customer").dispatchEvent(new window.Event("change"));
+  doc.querySelector("#commercial-visit-obs").value = "Preenchimento preservado";
+
+  doc.querySelector("#commercial-add-quote-btn").click();
+  const card1 = doc.querySelector('[data-quote-index="0"]');
+  card1.querySelector('[data-quote-field="produto"]').value = productUuid;
+  card1
+    .querySelector('[data-quote-field="produto"]')
+    .dispatchEvent(new window.Event("change", { bubbles: true }));
+  card1.querySelector('[data-quote-field="marca"]').value = "Votoran";
+  card1
+    .querySelector('[data-quote-field="marca"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+  card1.querySelector('[data-quote-field="preco"]').value = "35.50";
+  card1
+    .querySelector('[data-quote-field="preco"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+  card1.querySelector('[data-quote-field="frete"]').value = "Granel";
+  card1
+    .querySelector('[data-quote-field="frete"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+
+  // Cadastro rápido de concorrente sem perder a visita ou a cotação preenchida
+  card1.querySelector('[data-quick-competitor-for="0"]').click();
+  assert.equal(doc.querySelector("#commercial-quick-competitor-panel").hidden, false);
+  doc.querySelector("#commercial-new-competitor-name").value = "Distribuidora Nova";
+  doc.querySelector("#commercial-save-competitor-btn").click();
+
+  await until(() => doc.querySelector("#commercial-quick-competitor-panel").hidden === true);
+  assert.equal(doc.querySelector("#commercial-visit-obs").value, "Preenchimento preservado");
+  assert.equal(doc.querySelector('[data-quote-index="0"] [data-quote-field="preco"]').value, "35.50");
+  assert.equal(
+    doc.querySelector('[data-quote-index="0"] [data-quote-field="concorrente"]').value,
+    "Distribuidora Nova",
+  );
+
+  // Adiciona segunda pesquisa (1:N) e envia
+  doc.querySelector("#commercial-add-quote-btn").click();
+  const card2 = doc.querySelector('[data-quote-index="1"]');
+  card2.querySelector('[data-quote-field="produto"]').value = product2Uuid;
+  card2
+    .querySelector('[data-quote-field="produto"]')
+    .dispatchEvent(new window.Event("change", { bubbles: true }));
+  card2.querySelector('[data-quote-field="marca"]').value = "CSN";
+  card2
+    .querySelector('[data-quote-field="marca"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+  card2.querySelector('[data-quote-field="concorrente"]').value = "Atacado A";
+  card2
+    .querySelector('[data-quote-field="concorrente"]')
+    .dispatchEvent(new window.Event("change", { bubbles: true }));
+  card2.querySelector('[data-quote-field="preco"]').value = "33.80";
+  card2
+    .querySelector('[data-quote-field="preco"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+  card2.querySelector('[data-quote-field="modalidade"]').value = "FOB";
+  card2
+    .querySelector('[data-quote-field="modalidade"]')
+    .dispatchEvent(new window.Event("change", { bubbles: true }));
+  card2.querySelector('[data-quote-field="frete"]').value = "Retira";
+  card2
+    .querySelector('[data-quote-field="frete"]')
+    .dispatchEvent(new window.Event("input", { bubbles: true }));
+
+  doc
+    .querySelector("#commercial-visit-form")
+    .dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
+  await until(
+    () =>
+      sentVisits.length === 1 &&
+      doc.querySelector("#commercial-visit-submit").disabled === false &&
+      doc.querySelector("#commercial-visit-obs").value === "",
+  );
+  assert.equal(sentVisits[0].itens.length, 2);
+  assert.equal(sentVisits[0].itens[0].concorrente, "Distribuidora Nova");
+  assert.equal(sentVisits[0].itens[1].modalidade, "FOB");
+  assert.deepEqual(errors, []);
 });

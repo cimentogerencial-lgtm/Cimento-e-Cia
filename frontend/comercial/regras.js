@@ -7,6 +7,37 @@ export const contactTypeLabels = {
   outro: "Outro",
 };
 
+export const purchaseModes = ["CIF", "FOB", "RETIRA", "OUTRO"];
+
+export function normalizeCompetitorName(name) {
+  return String(name || "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+export function findExistingCompetitor(concorrentes = [], name = "") {
+  const key = normalizeSearch(normalizeCompetitorName(name));
+  if (!key) return "";
+  return (
+    (Array.isArray(concorrentes) ? concorrentes : []).find((item) => normalizeSearch(item) === key) || ""
+  );
+}
+
+export function mergeCompetitorCatalog(concorrentes = [], savedName = "") {
+  const clean = normalizeCompetitorName(savedName);
+  const map = new Map();
+  for (const item of Array.isArray(concorrentes) ? concorrentes : []) {
+    const label = normalizeCompetitorName(item);
+    const key = normalizeSearch(label);
+    if (key && !map.has(key)) map.set(key, label);
+  }
+  if (clean) {
+    const key = normalizeSearch(clean);
+    if (!map.has(key)) map.set(key, clean);
+  }
+  return Array.from(map.values()).sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+
 export function formatContactType(type) {
   return contactTypeLabels[type] || "Presencial";
 }
@@ -56,6 +87,37 @@ export function validateVisitInput(draft = {}) {
   }
   if (!Object.hasOwn(contactTypeLabels, draft.tipo)) {
     return "Selecione um tipo de contato válido.";
+  }
+  return "";
+}
+
+export function validateQuoteItem(item = {}, index = 0) {
+  const label = `Pesquisa #${index + 1}`;
+  if (!item.produto) return `${label}: selecione o produto.`;
+  if (!normalizeCompetitorName(item.marca)) return `${label}: informe a marca.`;
+  if (!normalizeCompetitorName(item.concorrente)) {
+    return `${label}: selecione ou cadastre o fornecedor/concorrente.`;
+  }
+  const preco = Number(item.preco);
+  if (!Number.isFinite(preco) || preco <= 0 || Math.abs(preco - Number(preco.toFixed(4))) > 1e-9) {
+    return `${label}: informe um preço positivo válido.`;
+  }
+  if (!purchaseModes.includes(item.modalidade)) {
+    return `${label}: selecione a modalidade (CIF, FOB, RETIRA ou OUTRO).`;
+  }
+  if (!normalizeCompetitorName(item.frete)) {
+    return `${label}: informe o tipo de frete/transporte.`;
+  }
+  return "";
+}
+
+export function validateVisitWithQuotes(draft = {}) {
+  const baseError = validateVisitInput(draft);
+  if (baseError) return baseError;
+  const itens = Array.isArray(draft.itens) ? draft.itens : [];
+  for (let i = 0; i < itens.length; i++) {
+    const itemError = validateQuoteItem(itens[i], i);
+    if (itemError) return itemError;
   }
   return "";
 }

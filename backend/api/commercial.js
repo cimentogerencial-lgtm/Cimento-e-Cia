@@ -301,3 +301,19 @@ export function saveTerritory({ body, rpc }) {
   };
   return rpc("cimento_comercial", { p_acao: "territorios", p_dados: payload });
 }
+
+export function createCompetitor({ body, rpc }) {
+  if (!isPlainObject(body)) {
+    badRequest("INVALID_PAYLOAD", "Dados do concorrente inválidos.");
+  }
+  if (Object.keys(body).some((key) => key !== "nome")) {
+    badRequest("INVALID_PAYLOAD", "Campos não suportados no cadastro de concorrente.");
+  }
+  const nome = cleanText(body.nome, 150);
+  if (!nome) {
+    unprocessable("Informe o nome do concorrente ou fornecedor.", [
+      { field: "nome", code: "REQUIRED", message: "Nome obrigatório." },
+    ]);
+  }
+  return rpc("cimento_comercial", { p_acao: "concorrentes", p_dados: { nome } });
+}

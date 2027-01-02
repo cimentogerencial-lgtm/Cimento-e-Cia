@@ -106,3 +106,10 @@ export function postCommercialTerritory(body) {
     body,
   });
 }
+
+export function postCommercialCompetitor(body) {
+  return apiRequest("/v1/comercial/concorrentes", {
+    method: "POST",
+    body,
+  });
+}

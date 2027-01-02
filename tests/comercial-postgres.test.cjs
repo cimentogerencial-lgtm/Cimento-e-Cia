@@ -30,6 +30,14 @@ test(
           min: 10,
           locations: { Divinopolis: 50, Arcos: 0 },
         },
+        {
+          id: "cp3-50",
+          product: "Cimento CP III 50kg",
+          factory: "CSN",
+          qty: 40,
+          min: 10,
+          locations: { Divinopolis: 40, Arcos: 0 },
+        },
       ],
     };
 
@@ -207,5 +215,93 @@ test(
     assert.equal(consulta.historico[0].pesquisa, null);
     assert.equal(consulta.historico[0].regiao, "Regiao Lavras");
     assert.equal(consulta.historico[0].nota, "Visita de acompanhamento sem cotacao");
+
+    // 6) E.2: cadastro dinâmico de concorrente evita duplicação por caixa/espaço e visita 1:N
+    const conc1 = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('concorrentes', $1::jsonb) as res", [
+            JSON.stringify({ nome: "  Distribuidora   Sul  " }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(conc1.nome, "Distribuidora Sul");
+    assert.equal(conc1.existente, false);
+
+    const concDup = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('concorrentes', $1::jsonb) as res", [
+            JSON.stringify({ nome: "DISTRIBUIDORA SUL" }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(concDup.id, conc1.id);
+    assert.equal(concDup.existente, true);
+
+    const visit1NId = "550e8400-e29b-41d4-a716-446655440002";
+    const produtosCatalogo = (
+      await asUser(
+        ids.comercial,
+        async (client) =>
+          (await client.query("select public.cimento_comercial('catalogo', '{}'::jsonb) as res")).rows[0]
+            .res,
+      )
+    ).produtos;
+    const prodCp2 = produtosCatalogo.find((p) => p.codigo === "cp2-50");
+    const prodCp3 = produtosCatalogo.find((p) => p.codigo === "cp3-50");
+
+    const visit1N = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('visitas', $1::jsonb) as res", [
+            JSON.stringify({
+              id: visit1NId,
+              cliente: clienteId,
+              vendedor: vendedorId,
+              cidade: cidadeId,
+              data: "2027-01-02",
+              tipo: "telefone",
+              obs: "Levantamento 1:N",
+              itens: [
+                {
+                  produto: prodCp2.id,
+                  marca: "Votoran",
+                  concorrente: "Distribuidora Sul",
+                  preco: 35.1,
+                  modalidade: "CIF",
+                  frete: "Granel",
+                  obs: "Item 1",
+                },
+                {
+                  produto: prodCp3.id,
+                  marca: "CSN",
+                  concorrente: "Atacado Centro",
+                  preco: 33.4,
+                  modalidade: "FOB",
+                  frete: "Retira",
+                  obs: "Item 2",
+                },
+              ],
+            }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(visit1N.id, visit1NId);
+
+    const consulta1N = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('consulta', $1::jsonb) as res", [
+            JSON.stringify({ cliente: clienteId }),
+          ])
+        ).rows[0].res,
+    );
+    const itensVisita1N = consulta1N.historico.filter((row) => row.id === visit1NId);
+    assert.equal(itensVisita1N.length, 2);
   },
 );

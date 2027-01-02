@@ -1,12 +1,20 @@
 import {
   buildCustomerTimeline,
+  findExistingCompetitor,
+  mergeCompetitorCatalog,
   normalizeCommercialCatalog,
+  normalizeCompetitorName,
+  purchaseModes,
   suggestCityForClient,
   suggestSellerForClientOrCity,
   summarizeTerritories,
-  validateVisitInput,
+  validateVisitWithQuotes,
 } from "./regras.js";
-import { postCommercialTerritory, postCommercialVisit } from "../shared/api-client.js";
+import {
+  postCommercialCompetitor,
+  postCommercialTerritory,
+  postCommercialVisit,
+} from "../shared/api-client.js";
 import { qs, qsa, showToast } from "../shared/dom.js";
 import { escapeAttr, escapeHtml, formatDateBR, money, today } from "../shared/format.js";
 import { getLoggedUser } from "../shared/session.js";
@@ -17,6 +25,9 @@ let visitProtocolId = "";
 let visitProtocolSignature = "";
 let savingVisit = false;
 let savingTerritory = false;
+let savingCompetitor = false;
+let quoteDrafts = [];
+let quickCompetitorTargetIndex = null;
 
 function currentCatalog() {
   return normalizeCommercialCatalog(commercialData?.catalog);
@@ -45,6 +56,108 @@ function showCommercialTab(tabName) {
   qsa("[data-commercial-tab-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.commercialTabPanel !== tabName;
   });
+}
+
+function selectedCityLabel() {
+  const cityId = qs("#commercial-visit-city")?.value || "";
+  const city = currentCatalog().cidades.find((item) => item.id === cityId);
+  return city ? city.nome : "Selecione a cidade acima";
+}
+
+function createEmptyQuoteDraft() {
+  return {
+    produto: "",
+    marca: "",
+    concorrente: "",
+    preco: "",
+    modalidade: "CIF",
+    frete: "",
+    obs: "",
+  };
+}
+
+function renderQuoteDrafts() {
+  const list = qs("#commercial-quotes-list");
+  const counter = qs("#commercial-quotes-count");
+  const brandList = qs("#commercial-brand-options");
+  const catalog = currentCatalog();
+
+  if (brandList) {
+    brandList.innerHTML = catalog.marcas
+      .map((marca) => `<option value="${escapeAttr(marca.nome)}"></option>`)
+      .join("");
+  }
+  if (counter) {
+    counter.textContent = `${quoteDrafts.length} ${quoteDrafts.length === 1 ? "cotação" : "cotações"}`;
+  }
+  if (!list) return;
+
+  if (!quoteDrafts.length) {
+    list.innerHTML =
+      '<p class="muted">Nenhuma pesquisa adicionada. Você pode salvar apenas a visita ou adicionar pesquisas acima.</p>';
+    return;
+  }
+
+  const praca = selectedCityLabel();
+  list.innerHTML = quoteDrafts
+    .map((item, index) => {
+      const competitorOptions = [
+        '<option value="">Selecione o concorrente</option>',
+        ...catalog.concorrentes.map(
+          (name) =>
+            `<option value="${escapeAttr(name)}" ${name === item.concorrente ? "selected" : ""}>${escapeHtml(name)}</option>`,
+        ),
+      ].join("");
+      const productOptions = [
+        '<option value="">Selecione o produto</option>',
+        ...catalog.produtos.map(
+          (prod) =>
+            `<option value="${escapeAttr(prod.id)}" ${prod.id === item.produto ? "selected" : ""}>${escapeHtml(prod.nome)}</option>`,
+        ),
+      ].join("");
+      const modeOptions = purchaseModes
+        .map(
+          (mode) =>
+            `<option value="${escapeAttr(mode)}" ${mode === item.modalidade ? "selected" : ""}>${escapeHtml(mode)}</option>`,
+        )
+        .join("");
+      return `
+        <div class="commercial-quote-card" data-quote-index="${index}">
+          <div class="commercial-quote-head">
+            <strong>Pesquisa #${index + 1}</strong>
+            <button class="danger-btn" type="button" data-remove-quote="${index}">Remover</button>
+          </div>
+          <label>Produto
+            <select data-quote-field="produto" required>${productOptions}</select>
+          </label>
+          <label>Marca
+            <input list="commercial-brand-options" data-quote-field="marca" value="${escapeAttr(item.marca)}" placeholder="Marca do cimento" required />
+          </label>
+          <label>Fornecedor / Concorrente
+            <span class="commercial-competitor-field">
+              <select data-quote-field="concorrente" required>${competitorOptions}</select>
+              <button class="secondary-btn" type="button" data-quick-competitor-for="${index}" title="Cadastrar novo concorrente">+</button>
+            </span>
+          </label>
+          <label>Preço coletado (R$)
+            <input type="number" step="0.0001" min="0.0001" data-quote-field="preco" value="${escapeAttr(item.preco)}" placeholder="0.00" required />
+          </label>
+          <label>Modalidade
+            <select data-quote-field="modalidade" required>${modeOptions}</select>
+          </label>
+          <label>Tipo de frete / transporte
+            <input data-quote-field="frete" value="${escapeAttr(item.frete)}" placeholder="Ex.: Granel, Ensacado, Frota propria" required />
+          </label>
+          <label>Praça
+            <input value="${escapeAttr(praca)}" readonly data-quote-praca />
+          </label>
+          <label>Observações da cotação
+            <input data-quote-field="obs" value="${escapeAttr(item.obs)}" placeholder="Opcional" />
+          </label>
+        </div>
+      `;
+    })
+    .join("");
 }
 
 function renderVisitFormOptions() {
@@ -77,6 +190,7 @@ function renderVisitFormOptions() {
     sellerSelect.value = currentSeller;
   }
   if (dateInput && !dateInput.value) dateInput.value = today;
+  renderQuoteDrafts();
 }
 
 function renderCommercialHistory() {
@@ -185,20 +299,106 @@ export function renderCommercial() {
   renderTerritories();
 }
 
+function openQuickCompetitorPanel(targetIndex = null) {
+  quickCompetitorTargetIndex = targetIndex;
+  const panel = qs("#commercial-quick-competitor-panel");
+  const input = qs("#commercial-new-competitor-name");
+  if (panel) panel.hidden = false;
+  if (input) {
+    input.value = "";
+    input.focus();
+  }
+}
+
+function closeQuickCompetitorPanel() {
+  quickCompetitorTargetIndex = null;
+  const panel = qs("#commercial-quick-competitor-panel");
+  const input = qs("#commercial-new-competitor-name");
+  if (panel) panel.hidden = true;
+  if (input) input.value = "";
+}
+
+async function handleQuickCompetitorSave() {
+  if (savingCompetitor) return;
+  const input = qs("#commercial-new-competitor-name");
+  const rawName = normalizeCompetitorName(input?.value || "");
+  if (!rawName) {
+    showToast("Informe o nome do concorrente ou fornecedor.");
+    return;
+  }
+
+  const catalog = currentCatalog();
+  const existing = findExistingCompetitor(catalog.concorrentes, rawName);
+  if (existing) {
+    if (quickCompetitorTargetIndex !== null && quoteDrafts[quickCompetitorTargetIndex]) {
+      quoteDrafts[quickCompetitorTargetIndex].concorrente = existing;
+      renderQuoteDrafts();
+    }
+    closeQuickCompetitorPanel();
+    showToast(`Concorrente "${existing}" já estava cadastrado e foi selecionado.`);
+    return;
+  }
+
+  const button = qs("#commercial-save-competitor-btn");
+  savingCompetitor = true;
+  if (button) button.disabled = true;
+
+  try {
+    const saved = await postCommercialCompetitor({ nome: rawName });
+    const savedName = saved?.nome || rawName;
+    if (commercialData?.catalog) {
+      commercialData.catalog.concorrentes = mergeCompetitorCatalog(
+        commercialData.catalog.concorrentes,
+        savedName,
+      );
+    }
+    if (quickCompetitorTargetIndex !== null && quoteDrafts[quickCompetitorTargetIndex]) {
+      quoteDrafts[quickCompetitorTargetIndex].concorrente = savedName;
+    } else if (quoteDrafts.length === 1 && !quoteDrafts[0].concorrente) {
+      quoteDrafts[0].concorrente = savedName;
+    }
+    renderQuoteDrafts();
+    closeQuickCompetitorPanel();
+    showToast(
+      saved?.existente
+        ? `Concorrente "${savedName}" reutilizado do catálogo.`
+        : `Concorrente "${savedName}" cadastrado.`,
+    );
+  } catch (err) {
+    showToast(err.message || "Não foi possível cadastrar o concorrente.");
+  } finally {
+    savingCompetitor = false;
+    if (button) button.disabled = false;
+  }
+}
+
 function resetVisitForm() {
   visitProtocolId = "";
   visitProtocolSignature = "";
+  quoteDrafts = [];
+  closeQuickCompetitorPanel();
   const form = qs("#commercial-visit-form");
   form?.reset();
   const dateInput = qs("#commercial-visit-date");
   if (dateInput) dateInput.value = today;
   const statusTag = qs("#commercial-visit-status");
   if (statusTag) statusTag.textContent = "Pronto para lançar";
+  renderQuoteDrafts();
 }
 
 async function handleVisitSubmit(event) {
   event.preventDefault();
   if (savingVisit) return;
+
+  const itens = quoteDrafts.map((item) => ({
+    produto: item.produto,
+    marca: normalizeCompetitorName(item.marca),
+    concorrente: normalizeCompetitorName(item.concorrente),
+    preco: Number(item.preco),
+    modalidade: item.modalidade,
+    frete: normalizeCompetitorName(item.frete),
+    obs: String(item.obs || "").trim(),
+  }));
 
   const draft = {
     cliente: qs("#commercial-visit-customer")?.value || "",
@@ -207,9 +407,9 @@ async function handleVisitSubmit(event) {
     data: qs("#commercial-visit-date")?.value || "",
     tipo: qs("#commercial-visit-type")?.value || "presencial",
     obs: qs("#commercial-visit-obs")?.value || "",
-    itens: [],
+    itens,
   };
-  const error = validateVisitInput(draft);
+  const error = validateVisitWithQuotes(draft);
   if (error) {
     showToast(error);
     return;
@@ -237,7 +437,11 @@ async function handleVisitSubmit(event) {
       historySelect.value = savedCustomer;
       renderCommercialHistory();
     }
-    showToast("Visita comercial registrada.");
+    showToast(
+      itens.length
+        ? `Visita registrada com ${itens.length} ${itens.length === 1 ? "pesquisa" : "pesquisas"} de preço.`
+        : "Visita comercial registrada.",
+    );
   } catch (err) {
     if (statusTag) statusTag.textContent = "Erro ao salvar — revise e tente novamente";
     showToast(err.message || "Não foi possível salvar a visita.");
@@ -294,6 +498,9 @@ export function bindCommercialEvents() {
     );
     const sellerSelect = qs("#commercial-visit-seller");
     if (sellerSelect && suggestedSeller) sellerSelect.value = suggestedSeller;
+    qsa("[data-quote-praca]").forEach((input) => {
+      input.value = selectedCityLabel();
+    });
     const historySelect = qs("#commercial-history-customer");
     if (historySelect) {
       historySelect.value = clientId;
@@ -308,6 +515,50 @@ export function bindCommercialEvents() {
     if (sellerSelect && !sellerSelect.value) {
       const suggestedSeller = suggestSellerForClientOrCity(currentCatalog(), clientId, cityId);
       if (suggestedSeller) sellerSelect.value = suggestedSeller;
+    }
+    qsa("[data-quote-praca]").forEach((input) => {
+      input.value = selectedCityLabel();
+    });
+  });
+
+  qs("#commercial-add-quote-btn")?.addEventListener("click", () => {
+    quoteDrafts.push(createEmptyQuoteDraft());
+    renderQuoteDrafts();
+  });
+
+  qs("#commercial-toggle-competitor-btn")?.addEventListener("click", () => {
+    openQuickCompetitorPanel(null);
+  });
+  qs("#commercial-save-competitor-btn")?.addEventListener("click", handleQuickCompetitorSave);
+  qs("#commercial-cancel-competitor-btn")?.addEventListener("click", closeQuickCompetitorPanel);
+
+  qs("#commercial-quotes-list")?.addEventListener("input", (event) => {
+    const card = event.target.closest("[data-quote-index]");
+    const field = event.target.dataset?.quoteField;
+    if (!card || !field) return;
+    const index = Number(card.dataset.quoteIndex);
+    if (quoteDrafts[index]) quoteDrafts[index][field] = event.target.value;
+  });
+
+  qs("#commercial-quotes-list")?.addEventListener("change", (event) => {
+    const card = event.target.closest("[data-quote-index]");
+    const field = event.target.dataset?.quoteField;
+    if (!card || !field) return;
+    const index = Number(card.dataset.quoteIndex);
+    if (quoteDrafts[index]) quoteDrafts[index][field] = event.target.value;
+  });
+
+  qs("#commercial-quotes-list")?.addEventListener("click", (event) => {
+    const removeBtn = event.target.closest("[data-remove-quote]");
+    if (removeBtn) {
+      const index = Number(removeBtn.dataset.removeQuote);
+      quoteDrafts.splice(index, 1);
+      renderQuoteDrafts();
+      return;
+    }
+    const quickBtn = event.target.closest("[data-quick-competitor-for]");
+    if (quickBtn) {
+      openQuickCompetitorPanel(Number(quickBtn.dataset.quickCompetitorFor));
     }
   });
 
