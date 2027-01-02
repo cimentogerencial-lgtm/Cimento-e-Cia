@@ -113,3 +113,10 @@ export function postCommercialCompetitor(body) {
     body,
   });
 }
+
+export function invalidateCommercialQuote(id) {
+  return apiRequest("/v1/comercial/pesquisas/invalidar", {
+    method: "POST",
+    body: { id },
+  });
+}

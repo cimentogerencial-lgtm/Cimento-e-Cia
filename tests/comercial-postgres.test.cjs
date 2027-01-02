@@ -303,5 +303,115 @@ test(
     );
     const itensVisita1N = consulta1N.historico.filter((row) => row.id === visit1NId);
     assert.equal(itensVisita1N.length, 2);
+
+    // 7) E.3: Trava antiduplicidade estrita (Cliente + Data + Marca + Preço + Concorrente)
+    // Mesmo em outra visita/produto/modalidade, a 5-tupla idêntica é rejeitada com 23505
+    // e não grava a visita nem distorce médias.
+    const dupVisitId = "550e8400-e29b-41d4-a716-446655440003";
+    await assert.rejects(
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_comercial('visitas', $1::jsonb)", [
+          JSON.stringify({
+            id: dupVisitId,
+            cliente: clienteId,
+            vendedor: vendedorId,
+            cidade: cidadeId,
+            data: "2027-01-02",
+            tipo: "whatsapp",
+            obs: "Tentativa duplicada",
+            itens: [
+              {
+                produto: prodCp3.id,
+                marca: "  votoran  ",
+                concorrente: "DISTRIBUIDORA SUL",
+                preco: 35.1,
+                modalidade: "FOB",
+                frete: "Retira",
+              },
+            ],
+          }),
+        ]),
+      ),
+      { code: "23505" },
+    );
+
+    // Concorrência simultânea na mesma 5-tupla: exatamente 1 vence e 1 recebe 23505
+    const raceA = "550e8400-e29b-41d4-a716-446655440004";
+    const raceB = "550e8400-e29b-41d4-a716-446655440005";
+    const raceResults = await Promise.allSettled([
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_comercial('visitas', $1::jsonb)", [
+          JSON.stringify({
+            id: raceA,
+            cliente: clienteId,
+            vendedor: vendedorId,
+            cidade: cidadeId,
+            data: "2027-01-03",
+            tipo: "presencial",
+            itens: [
+              {
+                produto: prodCp2.id,
+                marca: "Votoran",
+                concorrente: "Atacado Centro",
+                preco: 36.0,
+                modalidade: "CIF",
+                frete: "Granel",
+              },
+            ],
+          }),
+        ]),
+      ),
+      asUser(ids.comercial, (client) =>
+        client.query("select public.cimento_comercial('visitas', $1::jsonb)", [
+          JSON.stringify({
+            id: raceB,
+            cliente: clienteId,
+            vendedor: vendedorId,
+            cidade: cidadeId,
+            data: "2027-01-03",
+            tipo: "presencial",
+            itens: [
+              {
+                produto: prodCp2.id,
+                marca: "Votoran",
+                concorrente: "Atacado Centro",
+                preco: 36.0,
+                modalidade: "CIF",
+                frete: "Granel",
+              },
+            ],
+          }),
+        ]),
+      ),
+    ]);
+    assert.equal(raceResults.filter((r) => r.status === "fulfilled").length, 1);
+    assert.equal(raceResults.filter((r) => r.status === "rejected").length, 1);
+
+    // Invalidação auditável exclui a cotação das contagens/médias e libera reinserção
+    const pesquisaId = itensVisita1N.find((row) => row.marca === "Votoran").pesquisa;
+    const inv = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('invalidar', $1::jsonb) as res", [
+            JSON.stringify({ id: pesquisaId }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(inv.status, "invalidada");
+
+    const aposInvalidar = await asUser(
+      ids.comercial,
+      async (client) =>
+        (
+          await client.query("select public.cimento_comercial('consulta', $1::jsonb) as res", [
+            JSON.stringify({ cliente: clienteId }),
+          ])
+        ).rows[0].res,
+    );
+    assert.equal(
+      aposInvalidar.historico.some((row) => row.pesquisa === pesquisaId),
+      false,
+    );
   },
 );

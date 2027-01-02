@@ -111,6 +111,51 @@ export function validateQuoteItem(item = {}, index = 0) {
   return "";
 }
 
+export function quoteDedupKey({ clienteName = "", data = "", marca = "", preco = 0, concorrente = "" }) {
+  return [
+    normalizeSearch(clienteName),
+    String(data || "").trim(),
+    normalizeSearch(normalizeCompetitorName(marca)),
+    Number(preco || 0).toFixed(4),
+    normalizeSearch(normalizeCompetitorName(concorrente)),
+  ].join("|");
+}
+
+export function findDuplicateQuotes({ clienteName = "", data = "", itens = [], historico = [] }) {
+  const existingKeys = new Set(
+    (Array.isArray(historico) ? historico : [])
+      .filter((row) => row.pesquisa)
+      .map((row) =>
+        quoteDedupKey({
+          clienteName: row.cliente,
+          data: row.data,
+          marca: row.marca,
+          preco: row.preco,
+          concorrente: row.concorrente,
+        }),
+      ),
+  );
+  const batchKeys = new Set();
+  for (let i = 0; i < (Array.isArray(itens) ? itens.length : 0); i++) {
+    const item = itens[i];
+    const key = quoteDedupKey({
+      clienteName,
+      data,
+      marca: item.marca,
+      preco: item.preco,
+      concorrente: item.concorrente,
+    });
+    if (batchKeys.has(key)) {
+      return `Pesquisa #${i + 1}: cotação repetida na mesma visita (Cliente + Data + Marca + Preço + Concorrente).`;
+    }
+    if (clienteName && existingKeys.has(key)) {
+      return `Pesquisa #${i + 1}: já existe cotação idêntica registrada para este Cliente + Data + Marca + Preço + Concorrente.`;
+    }
+    batchKeys.add(key);
+  }
+  return "";
+}
+
 export function validateVisitWithQuotes(draft = {}) {
   const baseError = validateVisitInput(draft);
   if (baseError) return baseError;
@@ -131,6 +176,7 @@ export function buildCustomerTimeline(historico = [], { customerName = "" } = {}
       const hasQuote = Boolean(row.pesquisa);
       return {
         id: row.pesquisa || row.id,
+        pesquisaId: row.pesquisa || "",
         visitaId: row.id,
         data: row.data || "",
         tipo: formatContactType(row.tipo),

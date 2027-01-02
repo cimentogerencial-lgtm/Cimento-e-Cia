@@ -31,6 +31,28 @@ function cleanText(value, maxLength = 200) {
   return value.replace(/\s+/g, " ").trim().slice(0, maxLength);
 }
 
+function dedupTextKey(value) {
+  return cleanText(value, 150)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+function hasDuplicateQuoteInVisit(items) {
+  const seen = new Set();
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    const key = [
+      dedupTextKey(item.marca),
+      Number(item.preco).toFixed(4),
+      dedupTextKey(item.concorrente),
+    ].join("|");
+    if (seen.has(key)) return i;
+    seen.add(key);
+  }
+  return -1;
+}
+
 export function validateCommercialFilters(rawFilters = {}) {
   if (rawFilters === null || rawFilters === undefined) return {};
   if (!isPlainObject(rawFilters)) {
@@ -248,6 +270,19 @@ export function registerVisit({ body, idempotencyKey, rpc }) {
     unprocessable("Confira os dados da visita e das pesquisas.", details);
   }
 
+  const duplicateIndex = hasDuplicateQuoteInVisit(cleanItems);
+  if (duplicateIndex >= 0) {
+    throw new InvalidInput({
+      status: 409,
+      code: "DUPLICATE_QUOTE",
+      message:
+        "Cotação repetida para o mesmo cliente, data, marca, preço e concorrente na mesma visita.",
+      details: [
+        { field: `itens[${duplicateIndex}]`, code: "DUPLICATE_QUOTE", message: "Registro duplicado." },
+      ],
+    });
+  }
+
   return rpc("cimento_comercial", {
     p_acao: "visitas",
     p_dados: {
@@ -316,4 +351,16 @@ export function createCompetitor({ body, rpc }) {
     ]);
   }
   return rpc("cimento_comercial", { p_acao: "concorrentes", p_dados: { nome } });
+}
+
+export function invalidateCommercialQuote({ body, rpc }) {
+  if (!isPlainObject(body) || Object.keys(body).some((key) => key !== "id")) {
+    badRequest("INVALID_PAYLOAD", "Informe apenas o identificador da pesquisa.");
+  }
+  if (!isValidUuid(body.id)) {
+    unprocessable("Identificador da pesquisa inválido.", [
+      { field: "id", code: "INVALID_UUID", message: "UUID inválido." },
+    ]);
+  }
+  return rpc("cimento_comercial", { p_acao: "invalidar", p_dados: { id: body.id.trim() } });
 }

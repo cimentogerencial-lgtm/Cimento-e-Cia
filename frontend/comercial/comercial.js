@@ -1,5 +1,6 @@
 import {
   buildCustomerTimeline,
+  findDuplicateQuotes,
   findExistingCompetitor,
   mergeCompetitorCatalog,
   normalizeCommercialCatalog,
@@ -11,6 +12,7 @@ import {
   validateVisitWithQuotes,
 } from "./regras.js";
 import {
+  invalidateCommercialQuote,
   postCommercialCompetitor,
   postCommercialTerritory,
   postCommercialVisit,
@@ -224,11 +226,16 @@ function renderCommercialHistory() {
         <td>${escapeHtml(row.resumo)}</td>
         <td class="right">${row.preco !== null ? money.format(row.preco) : "-"}</td>
         <td>${escapeHtml(row.observacoes || "-")}</td>
+        <td class="right">${
+          row.pesquisaId
+            ? `<button class="danger-btn" type="button" data-invalidate-quote="${escapeAttr(row.pesquisaId)}">Invalidar</button>`
+            : "-"
+        }</td>
       </tr>
     `,
         )
         .join("")
-    : `<tr><td colspan="8" class="empty-row">Nenhuma visita ou pesquisa registrada.</td></tr>`;
+    : `<tr><td colspan="9" class="empty-row">Nenhuma visita ou pesquisa registrada.</td></tr>`;
 }
 
 function renderTerritories() {
@@ -415,6 +422,20 @@ async function handleVisitSubmit(event) {
     return;
   }
 
+  const clientObj = currentCatalog().clientes.find((item) => item.id === draft.cliente);
+  const dupError = findDuplicateQuotes({
+    clienteName: clientObj?.nome || "",
+    data: draft.data,
+    itens,
+    historico: commercialData?.historico || [],
+  });
+  if (dupError) {
+    const statusTag = qs("#commercial-visit-status");
+    if (statusTag) statusTag.textContent = "Cotação duplicada bloqueada";
+    showToast(dupError);
+    return;
+  }
+
   const signature = JSON.stringify(draft);
   if (!visitProtocolId || visitProtocolSignature !== signature) {
     visitProtocolId = generateProtocolUuid();
@@ -570,6 +591,26 @@ export function bindCommercialEvents() {
     const select = qs("#commercial-history-customer");
     if (select) select.value = "";
     renderCommercialHistory();
+  });
+  qs("#commercial-history-table")?.addEventListener("click", async (event) => {
+    const btn = event.target.closest("[data-invalidate-quote]");
+    if (!btn) return;
+    if (
+      typeof window.confirm === "function" &&
+      !window.confirm("Invalidar esta cotação? Ela deixará de contar nas médias.")
+    ) {
+      return;
+    }
+    btn.disabled = true;
+    try {
+      await invalidateCommercialQuote(btn.dataset.invalidateQuote);
+      await refreshView("comercial");
+      showToast("Cotação invalidada e removida das métricas.");
+    } catch (err) {
+      showToast(err.message || "Não foi possível invalidar a cotação.");
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   qs("#commercial-territory-form")?.addEventListener("submit", handleTerritorySubmit);

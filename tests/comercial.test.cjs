@@ -512,3 +512,107 @@ test("E.2: interface preserva preenchimento ao cadastrar concorrente rápido e e
   assert.equal(sentVisits[0].itens[1].modalidade, "FOB");
   assert.deepEqual(errors, []);
 });
+
+test("E.3: API bloqueia duplicidade na mesma visita (409) e invalida cotação por UUID", async (t) => {
+  let rpcCount = 0;
+  const profile = {
+    user: "comercial-3",
+    authId: "00000000-0000-0000-0000-000000000096",
+    name: "Consultor Dedup",
+    administrator: false,
+    role: "Comercial",
+    permissions: { comercial: true },
+  };
+  const { base, fetch } = await createCommercialApp(t, {
+    profile,
+    onRpc: async (name, body) => {
+      rpcCount += 1;
+      if (name === "cimento_comercial" && body.p_acao === "invalidar") {
+        return { id: body.p_dados.id, status: "invalidada" };
+      }
+      throw new Error(`RPC inesperada: ${name}`);
+    },
+  });
+
+  const headers = {
+    Authorization: "Bearer jwt-comercial",
+    "Content-Type": "application/json",
+  };
+  const dupRes = await fetch(`${base}/api/v1/comercial/visitas`, {
+    method: "POST",
+    headers: { ...headers, "Idempotency-Key": protocolUuid },
+    body: JSON.stringify({
+      id: protocolUuid,
+      cliente: clientUuid,
+      vendedor: sellerUuid,
+      cidade: cityUuid,
+      data: "2027-01-02",
+      tipo: "presencial",
+      itens: [
+        {
+          produto: productUuid,
+          marca: "Votoran",
+          concorrente: "Distribuidora Sul",
+          preco: 35.5,
+          modalidade: "CIF",
+          frete: "Granel",
+        },
+        {
+          produto: product2Uuid,
+          marca: "  votoran  ",
+          concorrente: "DISTRIBUIDORA   SUL",
+          preco: 35.5,
+          modalidade: "FOB",
+          frete: "Retira",
+        },
+      ],
+    }),
+  });
+  assert.equal(dupRes.status, 409);
+  const dupJson = await dupRes.json();
+  assert.equal(dupJson.error.code, "DUPLICATE_QUOTE");
+  assert.equal(rpcCount, 0);
+
+  const badInv = await fetch(`${base}/api/v1/comercial/pesquisas/invalidar`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ id: "nao-uuid" }),
+  });
+  assert.equal(badInv.status, 422);
+
+  const okInv = await fetch(`${base}/api/v1/comercial/pesquisas/invalidar`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ id: protocolUuid }),
+  });
+  assert.equal(okInv.status, 200);
+  assert.equal((await okInv.json()).data.status, "invalidada");
+});
+
+test("E.3: regra pura findDuplicateQuotes bloqueia 5-tupla repetida", async () => {
+  const app = await loadApplication();
+  const regras = await app.load("comercial/regras.js");
+  const msg = regras.findDuplicateQuotes({
+    clienteName: "Construtora Alfa",
+    data: "2027-01-02",
+    itens: [
+      {
+        produto: productUuid,
+        marca: "VOTORAN",
+        concorrente: "  Distribuidora Sul ",
+        preco: 35.1,
+      },
+    ],
+    historico: [
+      {
+        pesquisa: "q-1",
+        cliente: "Construtora Alfa",
+        data: "2027-01-02",
+        marca: "Votoran",
+        concorrente: "Distribuidora Sul",
+        preco: 35.1,
+      },
+    ],
+  });
+  assert.match(msg, /já existe cotação idêntica/i);
+});
