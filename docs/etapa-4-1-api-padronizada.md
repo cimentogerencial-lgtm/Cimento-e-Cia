@@ -12,6 +12,7 @@ O Express serve a interface e a API na mesma origem. Os caminhos da tabela são 
 | `POST /<tela>/consulta` | Consulta os dados permitidos da tela |
 | `POST /pedidos/ultimo-preco` | Localiza o último preço por documento e produto |
 | `POST /<dominio>/salvar` | Insere ou atualiza registros de clientes, pedidos, estoque ou financeiro |
+| `POST /logistica/atualizar` | Registra baixa, estorno, motorista ou previsão de entrega de um pedido |
 | `POST /dashboard/mover` | Move um cartão inteiro ou muda sua data, respeitando as travas |
 | `POST /financeiro/receber` | Registra a baixa parcial ou total em conta ativa |
 | `POST /financeiro/estornar` | Estorna o total recebido na conta original |
@@ -27,7 +28,29 @@ O cliente envia JSON com os campos opcionais `mode`, `offset`, `day`, `filters`,
 
 Clientes, pedidos e financeiro usam páginas de 50 registros nas listagens padrão. Uma consulta de pedidos pode reaproveitar o catálogo da mesma revisão. A busca ampliada de clientes e algumas edições precisam de coleções completas. O servidor consulta esses dados em lotes de até 500 e interrompe a leitura com HTTP 409 se a revisão mudar entre lotes.
 
-A logística aceita `filters.inicio` e `filters.fim` no formato ISO e inclui os dois dias. Sem filtros, o servidor consulta o dia corrente em São Paulo. A consulta separa os pedidos do período dos dados auxiliares de estoque. Ao trocar o filtro, a interface cancela a consulta anterior. As gravações continuam até a confirmação.
+## Entregas
+
+A consulta `POST /api/v1/logistica/consulta` usa o período inclusivo entre `filters.inicio` e `filters.fim`. Sem datas, o servidor usa o dia em São Paulo. O filtro `filters.status` aceita uma string vazia, `Entregue` ou `Nao entregue`. A última opção engloba todos os pedidos ainda sem entrega. A primeira página usa `offset: 0` e as demais avançam em múltiplos de 50.
+
+Uma chamada a `cimento_listar_entregas` devolve revisão, perfil, motoristas e até 50 pedidos. O objeto `logisticsPage` informa o intervalo, o status, a posição, a quantidade total e se há outra página. Os itens contêm apenas produto e quantidade. A permissão de logística isolada não concede leitura geral de vendas, preços, pagamentos, entradas ou movimentações.
+
+Para dar baixa, envie `POST /api/v1/logistica/atualizar` com uma sessão autorizada e `Idempotency-Key`.
+
+```json
+{ "expectedRevision": 18, "id": "PV-01", "field": "deliveryStatus", "value": "Entregue" }
+```
+
+| Campo | Valor aceito |
+| --- | --- |
+| `deliveryStatus` | `Entregue` para baixar ou `Pedido` para estornar |
+| `driver` | Nome de motorista ativo ou texto vazio para remover |
+| `deliveryForecast` | Data ISO válida ou texto vazio para remover |
+
+O servidor aceita um campo por comando. A RPC `cimento_atualizar_entrega` trava a revisão e confere o perfil, a repetição da chave, o pedido e a transição. A data de estoque usa a previsão ou, na ausência dela, a data do pedido. O fechamento protege tanto a data original quanto a nova previsão de uma entrega baixada. Uma carga direta não admite baixa física nessa rota.
+
+A transação atualiza a situação, recalcula os saldos do razão e grava os movimentos de cada item na unidade do pedido ou do item. Saldo insuficiente desfaz a transação. O retorno informa `revision` e `idempotentReplay`. Uma resposta perdida permite repetir o comando idêntico com a mesma chave. Em conflito, consulte a página novamente antes de tomar outra decisão. A troca de motorista ou de previsão não cria movimentos.
+
+Aplique a migração de entregas antes de publicar a nova interface e o Express. A versão anterior da tela usa gravação genérica e deixa de funcionar para quem tem apenas a permissão de logística.
 
 ## Movimentação do painel
 
