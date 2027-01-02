@@ -164,3 +164,79 @@ export function settleReceivable(action) {
     });
   };
 }
+
+export function lookupCnpj(fetcher = fetch) {
+  return async ({ routeParams, signal }) => {
+    const cnpj = typeof routeParams?.cnpj === "string" ? routeParams.cnpj.trim() : "";
+    if (!/^\d{14}$/.test(cnpj)) {
+      throw new InvalidInput({
+        status: 422,
+        code: "INVALID_CNPJ",
+        message: "Informe um CNPJ válido com 14 dígitos.",
+      });
+    }
+    const timeout = AbortSignal.timeout(10000);
+    const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let response;
+    try {
+      response = await fetcher(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`, {
+        method: "GET",
+        redirect: "error",
+        signal: combined,
+        headers: { Accept: "application/json" },
+      });
+    } catch (error) {
+      if (error?.name === "AbortError" && signal?.aborted) throw error;
+      throw new InvalidInput({
+        status: 502,
+        code: "CNPJ_UPSTREAM_ERROR",
+        message: "Não foi possível consultar o CNPJ no serviço externo.",
+      });
+    }
+    if (response.status === 404 || response.status === 400) {
+      throw new InvalidInput({
+        status: 404,
+        code: "CNPJ_NOT_FOUND",
+        message: "CNPJ não encontrado.",
+      });
+    }
+    if (!response.ok) {
+      throw new InvalidInput({
+        status: 502,
+        code: "CNPJ_UPSTREAM_ERROR",
+        message: "Serviço externo de CNPJ temporariamente indisponível.",
+      });
+    }
+    let data;
+    try {
+      data = await response.json();
+    } catch (error) {
+      if (error?.name === "AbortError" && signal?.aborted) throw error;
+      throw new InvalidInput({
+        status: 502,
+        code: "CNPJ_UPSTREAM_ERROR",
+        message: "Resposta inválida do serviço externo de CNPJ.",
+      });
+    }
+    const address = [
+      data.descricao_tipo_de_logradouro,
+      data.logradouro,
+      data.numero,
+      data.complemento,
+      data.bairro,
+      data.municipio,
+      data.uf,
+      data.cep ? `CEP ${data.cep}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
+    return {
+      document: cnpj,
+      name: data.razao_social || data.nome_fantasia || "",
+      address,
+      phone: data.ddd_telefone_1 || data.ddd_telefone_2 || "",
+      city: data.municipio || "",
+      uf: data.uf || "",
+    };
+  };
+}

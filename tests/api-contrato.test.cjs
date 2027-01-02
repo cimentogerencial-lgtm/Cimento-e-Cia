@@ -879,7 +879,7 @@ test("consulta em lotes recusa revisões diferentes", async () => {
   const { viewQuery } = require("../backend/api/queries.js");
   let revision = 0;
   await assert.rejects(
-    viewQuery("produtos")({
+    viewQuery("fretes")({
       body: {},
       rpc: async () => ({
         profile: { administrator: true },
@@ -1026,4 +1026,31 @@ test("homologação passa pelo login e encerra a sessão mesmo com migração au
     assert.ok(calls.includes("/rest/v1/rpc/cimento_listar_entregas"));
     assert.equal(calls.at(-1), "/auth/v1/logout");
   }
+});
+
+test("proxy CNPJ mapeia falha ao ler corpo JSON para 502 CNPJ_UPSTREAM_ERROR", async () => {
+  const { lookupCnpj } = require("../backend/api/operations.js");
+  await assert.rejects(
+    lookupCnpj(async () => new Response("{json-invalido", { status: 200 }))({
+      routeParams: { cnpj: "11222333000181" },
+    }),
+    (e) => e.problem?.status === 502 && e.problem?.code === "CNPJ_UPSTREAM_ERROR",
+  );
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    lookupCnpj(async () => ({
+      ok: true,
+      status: 200,
+      async json() {
+        const err = new Error("Aborted");
+        err.name = "AbortError";
+        throw err;
+      },
+    }))({
+      routeParams: { cnpj: "11222333000181" },
+      signal: controller.signal,
+    }),
+    (e) => e.name === "AbortError",
+  );
 });

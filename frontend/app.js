@@ -64,9 +64,14 @@ async function start() {
     render: renderAll,
   });
   await loadScreens();
-  qs("#startup-screen").remove();
   bindNavigationEvents();
-  bootSystem().catch(showStartupError);
+  try {
+    await bootSystem();
+  } catch (error) {
+    showStartupError(error);
+  } finally {
+    qs("#startup-screen")?.remove();
+  }
 
   try {
     bindDashboardEvents();

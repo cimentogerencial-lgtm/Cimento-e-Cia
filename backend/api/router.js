@@ -20,7 +20,7 @@ export function createApiRouter(express, env, fetcher = fetch) {
       handle(viewQuery(view), { cancelOnClose: true }),
     );
   }
-  const api = { route, query, small, board, payload };
+  const api = { route, query, small, board, payload, fetcher };
   workspaceRoutes(api);
   operationsRoutes(api);
   financeRoutes(api);

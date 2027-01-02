@@ -13,14 +13,15 @@ const dependencies = {
   dashboard: "dashboard",
   clientes: setup + " customers deletedCustomerKeys",
   financeiro: "financialAccounts financePage paymentMethods salespeople",
-  relatorios: "orders stock salespeople customers sellerCities freightRates",
+  relatorios: "orders stock salespeople sellerCities freightRates",
   fretes: "orders customers sellerCities stockEntries freightRates freightTypes salespeople",
-  notas: "notes orders drivers " + inventory,
-  produtos: "orders " + inventory,
-  estoque: common,
-  pedidos: setup + " customers deletedCustomerKeys stock stockLockDate",
+  notas: "notes drivers stock stockEntries stockLockDate deletedProductKeys",
+  produtos: "stock stockLockDate deletedProductKeys",
+  estoque: "notes orders drivers " + inventory,
+  pedidos: setup + " deletedCustomerKeys stock stockLockDate",
   configuracoes:
-    common + " financialAccounts deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides",
+    setup +
+    " financialAccounts deletedOrders deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides",
 };
 
 export const viewNames = Object.freeze([...Object.keys(dependencies), "logistica", "comercial"]);
@@ -82,6 +83,12 @@ export function viewQuery(view) {
     let keyList = dependencies[view];
     if (complete && view === "pedidos") keyList = common;
     if (complete && view === "clientes") keyList += " orders receivables";
+    if (complete && view === "notas") keyList = "notes orders drivers " + inventory;
+    if (complete && view === "produtos") keyList = "orders " + inventory;
+    if (complete && view === "configuracoes")
+      keyList =
+        common +
+        " financialAccounts deletedPaymentRuleKeys deletedSellerCityKeys dashboardLockOverrides";
 
     async function load(keys, start, size, filter) {
       const result = await rpc("cimento_ler_modulo", {
@@ -118,21 +125,37 @@ export function viewQuery(view) {
     // Na troca de página, catálogo e clientes já estão no navegador se a revisão for a mesma.
     const reuse = pagedOrders && knownRevision === revision;
     async function appendPages(next, start) {
-      while (next.length) {
-        const rows = await load(next, start, 500, null);
+      if (!next.length) return;
+      if (start === 0) {
+        const rows = await load(next, 0, 500, null);
         if (rows.revision !== revision)
           throw new InvalidInput({
             status: 409,
             code: "REVISION_CONFLICT",
             message: "Os dados mudaram durante a leitura. Atualize a tela.",
           });
-        for (const key of next) {
-          if (start && Array.isArray(first.state[key])) first.state[key].push(...rows.state[key]);
-          else first.state[key] = rows.state[key];
-        }
+        for (const key of next) first.state[key] = rows.state[key];
         next = rows.more;
-        start += 500;
+        start = 500;
       }
+      await Promise.all(
+        next.map(async (key) => {
+          let offsetPos = start;
+          for (;;) {
+            const rows = await load([key], offsetPos, 500, null);
+            if (rows.revision !== revision)
+              throw new InvalidInput({
+                status: 409,
+                code: "REVISION_CONFLICT",
+                message: "Os dados mudaram durante a leitura. Atualize a tela.",
+              });
+            if (!Array.isArray(first.state[key])) first.state[key] = [];
+            first.state[key].push(...rows.state[key]);
+            if (!rows.more.includes(key)) break;
+            offsetPos += 500;
+          }
+        }),
+      );
     }
     if (!compact) await appendPages(first.more, 500);
     if (pagedOrders && !reuse) await appendPages(keys, 0);
@@ -159,4 +182,27 @@ export async function lastPrice({ rpc, body }) {
   });
   allowed(data.profile, "pedidos");
   return { lastPrice: data.lastPrice };
+}
+
+export async function searchOrderCustomers({ rpc, body }) {
+  const raw = typeof body?.search === "string" ? body.search.trim() : "";
+  if (!raw || raw.length > 120) invalid();
+  const data = await rpc("cimento_ler_modulo", {
+    p_chaves: ["customers"],
+    p_busca: raw,
+    p_tamanho: 20,
+    p_inicio: 0,
+    p_dia: null,
+  });
+  if (
+    data?.profile?.administrator !== true &&
+    data?.profile?.permissions?.pedidos !== true &&
+    data?.profile?.permissions?.clientes !== true
+  ) {
+    throw new InvalidInput({ status: 403, code: "FORBIDDEN", message: "Módulo não autorizado." });
+  }
+  return {
+    customers: Array.isArray(data.state?.customers) ? data.state.customers : [],
+    revision: data.revision,
+  };
 }

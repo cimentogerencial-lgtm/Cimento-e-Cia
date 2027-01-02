@@ -4,6 +4,21 @@ export function lastPrice(document, product) {
   return apiRequest("/v1/pedidos/ultimo-preco", { method: "POST", body: { document, product } });
 }
 
+export function lookupCnpjData(cnpj, { signal } = {}) {
+  return apiRequest(`/v1/clientes/cnpj/${encodeURIComponent(String(cnpj || "").trim())}`, {
+    method: "GET",
+    signal,
+  });
+}
+
+export function searchOrderCustomers(search, { signal } = {}) {
+  return apiRequest("/v1/pedidos/clientes", {
+    method: "POST",
+    body: { search },
+    signal,
+  });
+}
+
 export function createModuleReader() {
   let catalog;
   let active;

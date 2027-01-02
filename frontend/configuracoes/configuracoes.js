@@ -8,7 +8,10 @@ import {
 import { getLoggedUser } from "../shared/session.js";
 import { createAccount } from "../shared/http.js";
 import {
+  cloudReady,
+  isCompleteView,
   refreshProfiles,
+  refreshView,
   saveAndConfirm,
   saveStateToCloudNow,
   sellerCityKey,
@@ -352,7 +355,14 @@ async function addSalesperson(name) {
   return true;
 }
 
+async function ensureCompleteConfig() {
+  if (cloudReady && !isCompleteView("configuracoes")) {
+    await refreshView("configuracoes", { complete: true });
+  }
+}
+
 async function saveSalesperson(oldName, newName) {
+  await ensureCompleteConfig();
   const cleanName = newName.trim();
   const index = state.salespeople.indexOf(oldName);
   if (index < 0 || !cleanName) return;
@@ -386,6 +396,7 @@ async function saveSalesperson(oldName, newName) {
 }
 
 async function deleteSalesperson(name) {
+  await ensureCompleteConfig();
   if (state.salespeople.length <= 1) {
     showToast("Mantenha pelo menos um vendedor.");
     return;
@@ -428,6 +439,7 @@ async function addDriver(name) {
 }
 
 async function saveDriver(oldName, newName) {
+  await ensureCompleteConfig();
   const cleanName = cleanDriverName(newName);
   const index = state.drivers.indexOf(oldName);
   if (index < 0 || !cleanName) return;
@@ -569,6 +581,9 @@ export function showConfigTab(tabName) {
   qsa("[data-config-tab-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.configTabPanel !== resolvedTab;
   });
+  if (resolvedTab === "pedidos") {
+    void ensureCompleteConfig();
+  }
 }
 
 export function bindSettingsEvents() {

@@ -91,6 +91,7 @@ function renderActiveView(viewId) {
 function renderCommonFastParts() {
   renderCustomerOptions();
   renderSaleProductOptions();
+  renderSalespeopleSettings();
   renderCustomerSalespersonOptions();
   renderPaymentMethods();
   renderDriverOptions();

@@ -1,4 +1,8 @@
-import { lastPrice as fetchLastPrice } from "../shared/module-data.js";
+import {
+  lastPrice as fetchLastPrice,
+  lookupCnpjData,
+  searchOrderCustomers,
+} from "../shared/module-data.js";
 import { applyPreparedOrderEdit } from "./edicao.js";
 import { postPreparedOrder } from "./emissao.js";
 import { fetchCnpjData, upsertCustomer } from "../clientes/cadastro.js";
@@ -38,7 +42,14 @@ import { showLogin } from "../login/login.js";
 import { getLoggedUser } from "../shared/session.js";
 import { buildStandardOrderItems, nextOrderId, orderItems } from "./regras.js";
 import { debounce, qs, qsa, showToast } from "../shared/dom.js";
-import { orderPage, saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import {
+  cloudReady,
+  mergeKnownCustomers,
+  orderPage,
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/sync.js";
 import {
   cleanDocument,
   escapeAttr,
@@ -68,11 +79,13 @@ export let saleExtraItemDrafts = [];
 
 let savingSale = false;
 let customerLookupToken = 0;
+let customerSuggestToken = 0;
 let customerLookupController = null;
 let customerLookupDocInFlight = "";
 
 function cancelCustomerLookup() {
   customerLookupToken += 1;
+  customerSuggestToken += 1;
   customerLookupController?.abort();
   customerLookupController = null;
   customerLookupDocInFlight = "";
@@ -367,6 +380,20 @@ async function lookupCustomer() {
   const doc = cleanDocument(searchTerm);
   let customer = findCustomerByTerm(searchTerm);
 
+  if (!customer && cloudReady && orderPage && searchTerm.trim().length >= 2) {
+    const requestToken = ++customerLookupToken;
+    const customerQuery = /^\d[\d.\-\/\s]*$/.test(searchTerm.trim()) ? doc : searchTerm.trim();
+    try {
+      const res = await searchOrderCustomers(customerQuery);
+      if (requestToken !== customerLookupToken) return;
+      mergeKnownCustomers(res?.customers || []);
+      customer = findCustomerByTerm(searchTerm);
+    } catch {
+      if (requestToken !== customerLookupToken) return;
+      /* Segue para consulta de CNPJ ou preenchimento manual se falhar. */
+    }
+  }
+
   if (!customer && doc.length === 14) {
     if (customerLookupDocInFlight === doc) return;
     const requestToken = ++customerLookupToken;
@@ -381,9 +408,9 @@ async function lookupCustomer() {
       button.textContent = "Buscando";
     }
     try {
-      const cnpjData = await fetchCnpjData(doc, {
-        signal: controller?.signal,
-      });
+      const cnpjData = cloudReady
+        ? await lookupCnpjData(doc, { signal: controller?.signal })
+        : await fetchCnpjData(doc, { signal: controller?.signal });
       if (requestToken !== customerLookupToken) return;
       customer = cnpjData;
     } catch (error) {
@@ -1132,10 +1159,23 @@ export function bindOrderFormEvents() {
   qs("#customer-document").addEventListener("input", cancelCustomerLookup);
   qs("#customer-search").addEventListener(
     "input",
-    debounce(() => {
+    debounce(async () => {
       const value = qs("#customer-search").value.trim();
       renderCustomerOptions(value);
       updateDirectLoadDestinationMode();
+      if (cloudReady && orderPage && (value.length >= 2 || cleanDocument(value).length >= 3)) {
+        const token = ++customerSuggestToken;
+        try {
+          const res = await searchOrderCustomers(value);
+          if (token !== customerSuggestToken) return;
+          mergeKnownCustomers(res?.customers || []);
+          if (qs("#customer-search")?.value.trim() === value) {
+            renderCustomerOptions(value);
+          }
+        } catch {
+          /* Mantém os resultados locais disponíveis. */
+        }
+      }
     }),
   );
   qs("#customer-search").addEventListener("keydown", (event) => {

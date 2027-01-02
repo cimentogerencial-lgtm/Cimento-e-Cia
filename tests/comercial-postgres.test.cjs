@@ -140,6 +140,8 @@ test(
     assert.equal(catalog.clientes.length, 2);
     assert.equal(catalog.cidades.length, 2);
     assert.equal(catalog.vendedores.length, 2);
+    assert.equal(catalog.perfil.authId, ids.comercial);
+    assert.equal(catalog.revisao, 0);
 
     const clienteId = catalog.clientes.find((c) => c.documento === "11222333000181").id;
     const clienteFormigaId = catalog.clientes.find((c) => c.documento === "22333444000155").id;

@@ -1,4 +1,5 @@
 import { upsertCustomer, fetchCnpjData } from "./cadastro.js";
+import { lookupCnpjData } from "../shared/module-data.js";
 import { customerCityText, findCustomer, customerMatchesSearch } from "./consulta.js";
 import { renderCustomerSalespersonOptions } from "../configuracoes/configuracoes.js";
 import {
@@ -260,9 +261,9 @@ async function lookupCustomerRegister() {
       button.textContent = "Buscando";
     }
     try {
-      const cnpjData = await fetchCnpjData(doc, {
-        signal: controller?.signal,
-      });
+      const cnpjData = cloudReady
+        ? await lookupCnpjData(doc, { signal: controller?.signal })
+        : await fetchCnpjData(doc, { signal: controller?.signal });
       if (requestToken !== registerLookupToken) return;
       customer = cnpjData;
     } catch (error) {

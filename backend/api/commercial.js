@@ -103,8 +103,12 @@ export async function commercialPage({ body, rpc }) {
     badRequest("INVALID_PAGE", "Parâmetros de consulta inválidos.");
   }
   const filters = validateCommercialFilters(input.filters);
-  const workspace = await rpc("cimento_api_load", {});
-  const profile = workspace?.profile;
+  const [catalogRaw, queryRaw] = await Promise.all([
+    rpc("cimento_comercial", { p_acao: "catalogo", p_dados: {} }),
+    rpc("cimento_comercial", { p_acao: "consulta", p_dados: filters }),
+  ]);
+  const workspace = catalogRaw?.perfil ? null : await rpc("cimento_api_load", {});
+  const profile = catalogRaw?.perfil || workspace?.profile;
   if (profile?.administrator !== true && profile?.permissions?.comercial !== true) {
     throw new InvalidInput({
       status: 403,
@@ -112,10 +116,6 @@ export async function commercialPage({ body, rpc }) {
       message: "Sem acesso ao módulo Comercial.",
     });
   }
-  const [catalogRaw, queryRaw] = await Promise.all([
-    rpc("cimento_comercial", { p_acao: "catalogo", p_dados: {} }),
-    rpc("cimento_comercial", { p_acao: "consulta", p_dados: filters }),
-  ]);
   const catalog = {
     clientes: Array.isArray(catalogRaw?.clientes) ? catalogRaw.clientes : [],
     cidades: Array.isArray(catalogRaw?.cidades) ? catalogRaw.cidades : [],
@@ -127,12 +127,24 @@ export async function commercialPage({ body, rpc }) {
     carteiras: Array.isArray(catalogRaw?.carteiras) ? catalogRaw.carteiras : [],
     pracas: Array.isArray(catalogRaw?.pracas) ? catalogRaw.pracas : [],
   };
+  const revision = catalogRaw?.perfil
+    ? Number.isSafeInteger(catalogRaw?.revisao)
+      ? catalogRaw.revisao
+      : 0
+    : Number.isSafeInteger(workspace?.revision)
+      ? workspace.revision
+      : 0;
+  const usersConfig = Array.isArray(workspace?.state?.usersConfig)
+    ? workspace.state.usersConfig
+    : profile
+      ? [profile]
+      : [];
   return {
-    revision: Number.isSafeInteger(workspace?.revision) ? workspace.revision : 0,
+    revision,
     partial: false,
     profile,
     state: {
-      usersConfig: Array.isArray(workspace?.state?.usersConfig) ? workspace.state.usersConfig : [],
+      usersConfig,
     },
     commercial: {
       catalog,

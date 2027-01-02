@@ -118,8 +118,10 @@ export function handle(operation, { cancelOnClose = false, session = "allow" } =
     if (controller) res.once("close", () => controller.abort());
     const data = await operation({
       params: new URL(req.originalUrl, "http://localhost").searchParams,
+      routeParams: req.params || {},
       body: req.body,
       idempotencyKey: key,
+      signal: controller?.signal,
       rpc: controller ? (name, values) => locals.rpc(name, values, controller.signal) : locals.rpc,
     });
     if (!res.destroyed) res.json(buildSuccessEnvelope(data, { requestId: locals.requestId }));

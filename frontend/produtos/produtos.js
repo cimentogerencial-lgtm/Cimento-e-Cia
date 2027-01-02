@@ -8,7 +8,14 @@ import {
 } from "../estoque/regras.js";
 import { orderItems } from "../pedidos/regras.js";
 import { qs, showToast } from "../shared/dom.js";
-import { saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import {
+  cloudReady,
+  isCompleteView,
+  refreshView,
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/sync.js";
 import { escapeAttr, escapeHtml, formatQty, today } from "../shared/format.js";
 import { renderAll } from "../shared/navigation.js";
 import { state } from "../shared/store.js";
@@ -78,21 +85,24 @@ async function confirmProductChange(message) {
 
 async function deleteProduct(productId) {
   if (savingProduct) return;
-  const product = state.stock.find((item) => item.id === productId);
-  if (!product) return;
-  const usedInOrder = state.orders.some((order) =>
-    orderItems(order).some((item) => matchesProduct(item, product)),
-  );
-  if (usedInOrder) {
-    showToast("Não é possível excluir um produto usado em pedido.");
-    return;
-  }
-  if (state.stockEntries.some((entry) => matchesProduct(entry, product))) {
-    showToast("O produto possui entradas de estoque. Confira os lançamentos antes de excluir.");
-    return;
-  }
   savingProduct = true;
   try {
+    if (cloudReady && !isCompleteView("produtos")) {
+      await refreshView("produtos", { complete: true });
+    }
+    const product = state.stock.find((item) => item.id === productId);
+    if (!product) return;
+    const usedInOrder = state.orders.some((order) =>
+      orderItems(order).some((item) => matchesProduct(item, product)),
+    );
+    if (usedInOrder) {
+      showToast("Não é possível excluir um produto usado em pedido.");
+      return;
+    }
+    if (state.stockEntries.some((entry) => matchesProduct(entry, product))) {
+      showToast("O produto possui entradas de estoque. Confira os lançamentos antes de excluir.");
+      return;
+    }
     rememberDeletedProduct(product);
     state.stock = state.stock.filter((item) => item.id !== productId);
     if (editingProductId === productId) resetProductForm();

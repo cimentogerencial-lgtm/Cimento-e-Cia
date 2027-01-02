@@ -13,7 +13,15 @@ import {
 } from "../estoque/regras.js";
 import { detectBrand } from "../produtos/produtos.js";
 import { qs, showToast, statusClass } from "../shared/dom.js";
-import { saveAndConfirm, saveState, saveStateToCloudNow, showCloudError } from "../shared/sync.js";
+import {
+  cloudReady,
+  isCompleteView,
+  refreshView,
+  saveAndConfirm,
+  saveState,
+  saveStateToCloudNow,
+  showCloudError,
+} from "../shared/sync.js";
 import {
   cleanDocument,
   daysBetweenDates,
@@ -30,6 +38,7 @@ import { state } from "../shared/store.js";
 
 const acceptedRecipientDocument = "04152053000189";
 let importingXml = false;
+let deletingNote = false;
 
 function buildRecentImportedNotes(daysBack = 4) {
   refreshToday();
@@ -343,71 +352,82 @@ function importNote(xmlText, details = {}) {
 }
 
 async function deleteImportedNote(noteIndex, noteNumber = "", noteSupplierValue = "") {
-  let realNoteIndex = Number(noteIndex);
-  let note = state.notes[realNoteIndex];
-  if (!note && noteNumber) {
-    const supplierKey = normalizeSearch(noteSupplierValue);
-    realNoteIndex = state.notes.findIndex(
-      (item) =>
-        item.number === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
-    );
-    note = state.notes[realNoteIndex];
-  }
-  if (!note && noteNumber) {
-    const supplierKey = normalizeSearch(noteSupplierValue);
-    const entry = state.stockEntries.find(
-      (item) =>
-        item.invoice === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
-    );
-    if (entry) {
-      note = {
-        number: entry.invoice,
-        supplier: entry.supplier,
-        linkedOrderId: entry.linkedOrderId || entry.generatedOrderId || "",
-      };
-      realNoteIndex = -1;
+  if (deletingNote) return;
+  deletingNote = true;
+  try {
+    if (cloudReady && !isCompleteView("notas")) {
+      await refreshView("notas", { complete: true });
     }
-  }
-  if (!note) return;
-  const noteSupplier = normalizeSearch(note.supplier);
-  const entries = state.stockEntries.filter((entry) => {
-    return entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier;
-  });
-  const hasLinkedUse = entries.some(
-    (entry) => entry.generatedOrderId || entry.linkedOrderId || entryAllocations(entry).length,
-  );
-  if (hasLinkedUse || note.linkedOrderId) {
-    showToast("Nao e possivel excluir: esta nota esta vinculada a pedido.");
-    return;
-  }
-  if (entries.some((entry) => isStockDateLocked(entry.date))) {
-    showToast(
-      `Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel excluir nota dessa data.`,
-    );
-    return;
-  }
-
-  entries.forEach((entry) => {
-    const product = findStockProductForEntry(entry);
-    const quantity = Number(entry.quantity || 0);
-    if (product && quantity > 0) {
-      changeProductLocationQty(product, entry.location, -quantity);
-      state.movements.unshift({
-        date: today,
-        op: `Exclusao NF ${note.number} ${normalizeLocation(entry.location)}`,
-        product: entry.product,
-        qty: -quantity,
-      });
+    const supplierKey = normalizeSearch(noteSupplierValue);
+    let realNoteIndex = Number(noteIndex);
+    let note = null;
+    if (noteNumber) {
+      realNoteIndex = state.notes.findIndex(
+        (item) =>
+          item.number === noteNumber && (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+      );
+      note = state.notes[realNoteIndex] || null;
+    } else {
+      note = state.notes[realNoteIndex] || null;
     }
-  });
+    if (!note && noteNumber) {
+      const entry = state.stockEntries.find(
+        (item) =>
+          item.invoice === noteNumber &&
+          (!supplierKey || normalizeSearch(item.supplier) === supplierKey),
+      );
+      if (entry) {
+        note = {
+          number: entry.invoice,
+          supplier: entry.supplier,
+          linkedOrderId: entry.linkedOrderId || entry.generatedOrderId || "",
+        };
+        realNoteIndex = -1;
+      }
+    }
+    if (!note) return;
+    const noteSupplier = normalizeSearch(note.supplier);
+    const entries = state.stockEntries.filter((entry) => {
+      return entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier;
+    });
+    const hasLinkedUse = entries.some(
+      (entry) => entry.generatedOrderId || entry.linkedOrderId || entryAllocations(entry).length,
+    );
+    if (hasLinkedUse || note.linkedOrderId) {
+      showToast("Nao e possivel excluir: esta nota esta vinculada a pedido.");
+      return;
+    }
+    if (entries.some((entry) => isStockDateLocked(entry.date))) {
+      showToast(
+        `Estoque travado ate ${formatDateBR(state.stockLockDate)}. Nao e possivel excluir nota dessa data.`,
+      );
+      return;
+    }
 
-  state.stockEntries = state.stockEntries.filter((entry) => {
-    return !(entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier);
-  });
-  if (realNoteIndex >= 0) state.notes.splice(realNoteIndex, 1);
-  if (!(await saveAndConfirm())) return false;
-  renderAll();
-  showToast(`NF-e ${note.number} excluida.`);
+    entries.forEach((entry) => {
+      const product = findStockProductForEntry(entry);
+      const quantity = Number(entry.quantity || 0);
+      if (product && quantity > 0) {
+        changeProductLocationQty(product, entry.location, -quantity);
+        state.movements.unshift({
+          date: today,
+          op: `Exclusao NF ${note.number} ${normalizeLocation(entry.location)}`,
+          product: entry.product,
+          qty: -quantity,
+        });
+      }
+    });
+
+    state.stockEntries = state.stockEntries.filter((entry) => {
+      return !(entry.invoice === note.number && normalizeSearch(entry.supplier) === noteSupplier);
+    });
+    if (realNoteIndex >= 0) state.notes.splice(realNoteIndex, 1);
+    if (!(await saveAndConfirm())) return false;
+    renderAll();
+    showToast(`NF-e ${note.number} excluida.`);
+  } finally {
+    deletingNote = false;
+  }
 }
 
 async function importXmlFiles(files, input = null) {

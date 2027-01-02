@@ -159,10 +159,15 @@ test("E.1: consulta comercial bloqueia usuário sem permissão comercial (403)",
   const { base, fetch } = await createCommercialApp(t, {
     profile,
     onRpc: async (name) => {
+      if (name === "cimento_comercial") {
+        const err = new Error("Acesso ao módulo Comercial não liberado.");
+        err.code = "42501";
+        throw err;
+      }
       if (name === "cimento_api_load") {
         return { revision: 1, profile, state: { usersConfig: [profile] } };
       }
-      throw new Error("Não deveria consultar catálogo comercial");
+      throw new Error("Não deveria consultar outra RPC");
     },
   });
   const res = await fetch(`${base}/api/v1/comercial/consulta`, {
@@ -846,4 +851,111 @@ test("E.5: exportação dual (Interna vs Fábrica) e auditoria de sigilo sem vaz
     assert.equal(internalXls.includes(marker), true, `Faltou na Interna Excel: ${marker}`);
     assert.equal(internalBundle.csv.includes(marker), true, `Faltou na Interna CSV: ${marker}`);
   }
+});
+
+test("otimização de fluxo: proxy CNPJ no Express, busca sob demanda em pedidos e comercial sem cimento_api_load", async (t) => {
+  const rpcCalls = [];
+  const profile = {
+    user: "admin-1",
+    authId: "00000000-0000-0000-0000-000000000001",
+    name: "Admin",
+    administrator: true,
+    role: "Administrador",
+    permissions: {},
+  };
+  const app = createApp(
+    {
+      SUPABASE_URL: "https://db.example.test",
+      SUPABASE_PUBLISHABLE_KEY: "sb_publishable_synthetic",
+    },
+    async (url, options) => {
+      if (url === "https://brasilapi.com.br/api/cnpj/v1/11222333000181") {
+        return Response.json({
+          cnpj: "11222333000181",
+          razao_social: "CIMENTO BRASILAPI LTDA",
+          logradouro: "AV CENTRAL",
+          numero: "100",
+          municipio: "LAVRAS",
+          uf: "MG",
+        });
+      }
+      if (url === "https://brasilapi.com.br/api/cnpj/v1/00000000000000") {
+        return Response.json({ message: "not found" }, { status: 404 });
+      }
+      if (url.endsWith("/auth/v1/user")) {
+        return Response.json({ id: profile.authId, email: "admin@admin" });
+      }
+      if (url.includes("/rest/v1/rpc/")) {
+        const name = url.split("/rest/v1/rpc/")[1];
+        const body = JSON.parse(options.body || "{}");
+        rpcCalls.push({ name, body });
+        if (name === "cimento_api_load") {
+          throw new Error("Não deve chamar cimento_api_load quando catalogo retorna perfil");
+        }
+        if (name === "cimento_comercial" && body.p_acao === "catalogo") {
+          return Response.json({
+            perfil: profile,
+            revisao: 18,
+            clientes: [],
+            cidades: [],
+            vendedores: [],
+            produtos: [],
+            marcas: [],
+            concorrentes: [],
+            regioes: [],
+            carteiras: [],
+            pracas: [],
+          });
+        }
+        if (name === "cimento_comercial" && body.p_acao === "consulta") {
+          return Response.json({ historico: [], medias: [] });
+        }
+        if (name === "cimento_ler_modulo") {
+          return Response.json({
+            revision: 18,
+            profile,
+            state: { customers: [{ document: "11222333000181", name: "Cliente Busca" }] },
+          });
+        }
+      }
+      throw new Error(`Chamada inesperada: ${url}`);
+    },
+  );
+  const { base, fetch } = await startHttp(t, app);
+  const headers = { Authorization: "Bearer jwt-admin", "Content-Type": "application/json" };
+
+  // 1) Proxy CNPJ no Express funciona sem CORS no navegador
+  const badCnpj = await fetch(`${base}/api/v1/clientes/cnpj/123`, { headers });
+  assert.equal(badCnpj.status, 422);
+
+  const missingCnpj = await fetch(`${base}/api/v1/clientes/cnpj/00000000000000`, { headers });
+  assert.equal(missingCnpj.status, 404);
+
+  const okCnpj = await fetch(`${base}/api/v1/clientes/cnpj/11222333000181`, { headers });
+  assert.equal(okCnpj.status, 200);
+  const okCnpjJson = await okCnpj.json();
+  assert.equal(okCnpjJson.data.name, "CIMENTO BRASILAPI LTDA");
+  assert.equal(okCnpjJson.data.city, "LAVRAS");
+
+  // 2) Comercial usa catalogo.perfil sem chamar cimento_api_load
+  const comRes = await fetch(`${base}/api/v1/comercial/consulta`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({}),
+  });
+  assert.equal(comRes.status, 200);
+  assert.equal((await comRes.json()).data.revision, 18);
+  assert.equal(
+    rpcCalls.some((c) => c.name === "cimento_api_load"),
+    false,
+  );
+
+  // 3) Busca de clientes sob demanda em pedidos
+  const custRes = await fetch(`${base}/api/v1/pedidos/clientes`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ search: "Cliente" }),
+  });
+  assert.equal(custRes.status, 200);
+  assert.equal((await custRes.json()).data.customers.length, 1);
 });

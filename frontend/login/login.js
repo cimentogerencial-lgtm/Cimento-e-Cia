@@ -115,12 +115,17 @@ export async function initLogin() {
     qs("#login-error").textContent =
       event.detail?.message || "Seu acesso foi revogado ou desativado. Contate o administrador.";
   });
-  showLogin();
   try {
     const user = await restoreSession();
-    if (user) showSystem(await initializeSync(user), true);
+    if (user) {
+      showSystem(await initializeSync(user), true);
+      return;
+    }
   } catch (error) {
     stopSync();
+    showLogin();
     qs("#login-error").textContent = error.message;
+    return;
   }
+  showLogin();
 }

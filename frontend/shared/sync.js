@@ -60,6 +60,7 @@ export async function loadView(view, options = {}, background = false) {
       : null;
     activeModule = { view, options };
     applyRemote(result);
+    if (!pending) clearError();
     return true;
   } catch (error) {
     if (current()) showCloudError(error.message);
@@ -67,6 +68,10 @@ export async function loadView(view, options = {}, background = false) {
   } finally {
     if (current()) reading = false;
   }
+}
+
+export function isCompleteView(view) {
+  return Boolean(activeModule?.view === view && activeModule?.options?.complete);
 }
 
 export async function refreshView(view, options = {}, background = false) {
@@ -103,6 +108,7 @@ let profile = null;
 let refreshing = false;
 let profileSaving = false;
 let commandRetry;
+let pendingMergedCustomers = [];
 
 export function sellerCityKey(rule) {
   return `${normalizeSearch(rule?.city || "")}|${normalizeSearch(rule?.uf || "MG")}`;
@@ -350,9 +356,23 @@ export async function saveStateToCloudNow() {
         partial:
           activeModule?.view === "logistica"
             ? ["orders"]
-            : orderPage
-              ? ["orders", "receivables"]
-              : Boolean(dashboardSummary || customerPage || financePage),
+            : orderPage && !activeModule?.options?.complete
+              ? ["orders", "receivables", "customers"]
+              : activeModule?.view === "produtos" && !activeModule?.options?.complete
+                ? ["orders", "stockEntries", "movements"]
+                : activeModule?.view === "notas" && !activeModule?.options?.complete
+                  ? ["orders", "movements"]
+                  : activeModule?.view === "configuracoes" && !activeModule?.options?.complete
+                    ? [
+                        "orders",
+                        "receivables",
+                        "customers",
+                        "stock",
+                        "stockEntries",
+                        "movements",
+                        "notes",
+                      ]
+                    : Boolean(dashboardSummary || customerPage || financePage),
       }),
     );
   } catch (error) {
@@ -367,6 +387,7 @@ export async function saveStateToCloudNow() {
       ? crypto.randomUUID()
       : `mut-${Date.now()}-${version}`;
   retry = { version, revision, key: idempotencyKey };
+  pendingMergedCustomers = [];
   saving = (async () => {
     try {
       const response = await saveWorkspaceMutations({
@@ -380,6 +401,11 @@ export async function saveStateToCloudNow() {
       revision = next;
       moduleReader?.clear();
       Object.assign(baseline, serialized);
+      if (pendingMergedCustomers.length) {
+        const merged = pendingMergedCustomers;
+        pendingMergedCustomers = [];
+        mergeCustomersIntoBaseline(merged);
+      }
       pending = version !== mutationVersion;
       if (pending) persistStateLocally();
       else {
@@ -393,6 +419,7 @@ export async function saveStateToCloudNow() {
       return true;
     } catch (error) {
       if (generation !== sessionGeneration) return false;
+      pendingMergedCustomers = [];
       pending = true;
       const cached = persistStateLocally();
       const isConflict =
@@ -417,6 +444,43 @@ export async function saveStateToCloudNow() {
   // Quem aguarda uma confirmação (por exemplo, logout) aguarda todas as edições.
   if (result && pending) return saveStateToCloudNow();
   return result;
+}
+
+function mergeCustomersIntoBaseline(rows = []) {
+  const baseList = baseline.customers ? JSON.parse(baseline.customers) : [];
+  const baseDocs = new Set(
+    baseList.map((c) => String(c.document || "").replace(/\D/g, "")).filter(Boolean),
+  );
+  let baseChanged = false;
+  for (const row of rows) {
+    const doc = String(row?.document || "").replace(/\D/g, "");
+    if (!doc || baseDocs.has(doc)) continue;
+    baseList.push(structuredClone(row));
+    baseDocs.add(doc);
+    baseChanged = true;
+  }
+  if (baseChanged) baseline.customers = JSON.stringify(baseList);
+}
+
+// Clientes buscados sob demanda em /pedidos não devem constar como edição pendente.
+export function mergeKnownCustomers(rows = []) {
+  if (!Array.isArray(rows) || !rows.length) return;
+  const known = new Set(
+    (state.customers || []).map((c) => String(c.document || "").replace(/\D/g, "")).filter(Boolean),
+  );
+  const added = [];
+  for (const row of rows) {
+    const doc = String(row?.document || "").replace(/\D/g, "");
+    if (!doc) continue;
+    if (!known.has(doc)) {
+      state.customers.push(structuredClone(row));
+      known.add(doc);
+    }
+    added.push(row);
+  }
+  if (!added.length) return;
+  mergeCustomersIntoBaseline(added);
+  if (saving) pendingMergedCustomers.push(...added.map((row) => structuredClone(row)));
 }
 
 // A resposta de uma baixa não pode confirmar outras edições feitas durante a requisição.
@@ -550,6 +614,7 @@ export function stopSync() {
   profileSaving = false;
   retry = null;
   commandRetry = null;
+  pendingMergedCustomers = [];
   saving = null;
   cloudReady = false;
   pending = false;

@@ -1,13 +1,13 @@
 {
   "moduleCount": 56,
   "applicationModuleCount": 55,
-  "importCount": 307,
+  "importCount": 308,
   "cyclicGroups": [],
   "modules": [
     {
       "file": "app.js",
-      "bytes": 3709,
-      "lines": 98,
+      "bytes": 3771,
+      "lines": 103,
       "imports": [
         "shared/module-data.js",
         "shared/screens.js",
@@ -50,10 +50,11 @@
     },
     {
       "file": "clientes/clientes.js",
-      "bytes": 26514,
-      "lines": 708,
+      "bytes": 26647,
+      "lines": 709,
       "imports": [
         "clientes/cadastro.js",
+        "shared/module-data.js",
         "clientes/consulta.js",
         "configuracoes/configuracoes.js",
         "configuracoes/regras.js",
@@ -112,8 +113,8 @@
     },
     {
       "file": "configuracoes/configuracoes.js",
-      "bytes": 27781,
-      "lines": 757,
+      "bytes": 28159,
+      "lines": 772,
       "imports": [
         "configuracoes/opcoes.js",
         "configuracoes/regras.js",
@@ -455,8 +456,8 @@
     },
     {
       "file": "login/login.js",
-      "bytes": 3627,
-      "lines": 127,
+      "bytes": 3684,
+      "lines": 132,
       "imports": [
         "shared/dom.js",
         "shared/sync.js",
@@ -486,8 +487,8 @@
     },
     {
       "file": "notas/notas.js",
-      "bytes": 16240,
-      "lines": 474,
+      "bytes": 16646,
+      "lines": 494,
       "imports": [
         "notas/regras.js",
         "configuracoes/regras.js",
@@ -580,8 +581,8 @@
     },
     {
       "file": "pedidos/formulario.js",
-      "bytes": 48150,
-      "lines": 1230,
+      "bytes": 49517,
+      "lines": 1270,
       "imports": [
         "shared/module-data.js",
         "pedidos/edicao.js",
@@ -665,8 +666,8 @@
     },
     {
       "file": "produtos/produtos.js",
-      "bytes": 8958,
-      "lines": 255,
+      "bytes": 9154,
+      "lines": 265,
       "imports": [
         "produtos/regras.js",
         "estoque/regras.js",
@@ -782,8 +783,8 @@
     },
     {
       "file": "shared/module-data.js",
-      "bytes": 1616,
-      "lines": 49,
+      "bytes": 1977,
+      "lines": 64,
       "imports": [
         "shared/http.js"
       ],
@@ -828,8 +829,8 @@
     },
     {
       "file": "shared/screens.js",
-      "bytes": 3708,
-      "lines": 126,
+      "bytes": 3739,
+      "lines": 127,
       "imports": [
         "pedidos/workflow.js",
         "pedidos/formulario.js",
@@ -867,8 +868,8 @@
     },
     {
       "file": "shared/sync.js",
-      "bytes": 18026,
-      "lines": 565,
+      "bytes": 20528,
+      "lines": 630,
       "imports": [
         "shared/dom.js",
         "shared/store.js",
@@ -879,6 +880,7 @@
         "shared/drafts.js"
       ],
       "stateKeys": [
+        "customers",
         "usersConfig"
       ]
     },

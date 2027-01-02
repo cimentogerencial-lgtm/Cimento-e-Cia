@@ -25,7 +25,15 @@ function deferred() {
 
 async function bootInterface(
   t,
-  { seedRemote, onSave, onDelivery, onExternalFetch, limited = false, initialPath = "/" } = {},
+  {
+    seedRemote,
+    onSave,
+    onDelivery,
+    onExternalFetch,
+    onOrderCustomersSearch,
+    limited = false,
+    initialPath = "/",
+  } = {},
 ) {
   const errors = [];
   const root = path.resolve(__dirname, "../frontend");
@@ -196,6 +204,50 @@ async function bootInterface(
         });
         return response({ ok: true, data });
       }
+      if (target.pathname.startsWith("/api/v1/clientes/cnpj/")) {
+        const cnpj = target.pathname.split("/").pop();
+        if (onExternalFetch) {
+          const ext = await onExternalFetch(
+            new URL(`https://brasilapi.com.br/api/cnpj/v1/${cnpj}`),
+            options,
+          );
+          const raw = await ext.json();
+          return response({
+            ok: true,
+            data: {
+              document: cnpj,
+              name: raw.razao_social || raw.nome_fantasia || "",
+              address: "",
+              phone: raw.ddd_telefone_1 || "",
+              city: raw.municipio || "",
+              uf: raw.uf || "",
+            },
+          });
+        }
+        return {
+          ok: false,
+          status: 404,
+          text: async () => JSON.stringify({ error: { message: "CNPJ nao encontrado." } }),
+        };
+      }
+      if (target.pathname === "/api/v1/pedidos/clientes") {
+        const { search = "" } = JSON.parse(options.body || "{}");
+        if (onOrderCustomersSearch) {
+          const custom = await onOrderCustomersSearch(search, options);
+          if (custom !== undefined) return custom;
+        }
+        const term = String(search).toLowerCase();
+        const digits = String(search).replace(/\D/g, "");
+        const customers = (remote.customers || []).filter(
+          (c) =>
+            (term &&
+              String(c.name || "")
+                .toLowerCase()
+                .includes(term)) ||
+            (digits && String(c.document || "").includes(digits)),
+        );
+        return response({ ok: true, data: { customers, revision } });
+      }
       if (target.pathname.endsWith("/ultimo-preco")) return response({ lastPrice: null });
       const single = target.pathname.endsWith("/salvar");
       if (!single) assert.equal(target.pathname, "/api/v1/workspace/mutations");
@@ -318,7 +370,9 @@ test("resposta CNPJ atrasada não substitui seleção local, formulário reinici
     await until(() => calls.length > 0);
     const request = calls.pop();
     if (action === "selecionar") {
-      form.renderCustomerOptions("CLIENTE TESTE");
+      search.value = "CLIENTE TESTE";
+      search.dispatchEvent(new window.Event("input", { bubbles: true }));
+      await until(() => document.querySelector('[data-select-customer="12345678901"]'));
       document.querySelector('[data-select-customer="12345678901"]').click();
     } else if (action === "reiniciar") form.resetSaleForm();
     else {
@@ -764,4 +818,80 @@ test("link restrito redireciona para o primeiro módulo permitido", async (t) =>
   await until(() => window.document.querySelector(".view.active")?.id === "clientes");
   assert.equal(window.location.pathname, "/clientes");
   assert.equal(window.document.querySelector('[data-view="logistica"]').hidden, true);
+});
+
+test("busca debounced em pedidos não invalida consulta CNPJ ativa e erro invalidado não sobrescreve seleção", async (t) => {
+  const pendingSearch = deferred();
+  const pendingCnpj = deferred();
+  let cnpjCalls = 0;
+  let searchMode = "hold";
+  const searchQueries = [];
+  const { window, errors } = await bootInterface(t, {
+    seedRemote(data) {
+      data.customers.push({
+        document: "99888777000166",
+        name: "Loja 2000",
+        address: "Rua Central, 2000",
+        phone: "3799999999",
+      });
+    },
+    onExternalFetch: async () => {
+      cnpjCalls++;
+      const res = await pendingCnpj.promise;
+      return { ok: true, status: 200, json: async () => res };
+    },
+    onOrderCustomersSearch: async (search) => {
+      searchQueries.push(search);
+      if (searchMode === "hold") return await pendingSearch.promise;
+      if (searchMode === "fail") {
+        return {
+          ok: false,
+          status: 500,
+          text: async () => JSON.stringify({ error: { message: "Erro temporário" } }),
+        };
+      }
+      return undefined;
+    },
+  });
+
+  const qs = (s) => window.document.querySelector(s);
+  qs('[data-view="pedidos"]').click();
+  await until(() => qs("#pedidos").classList.contains("active"));
+
+  // Cenário 1: busca em nuvem invalidada por cancelamento que falha depois não dispara CNPJ.
+  qs("#customer-search").value = "11222333000181";
+  qs("#lookup-customer-btn").click();
+  await until(() => searchQueries.length === 1);
+  qs("#customer-search").value = "";
+  qs("#customer-search").dispatchEvent(new window.Event("input", { bubbles: true }));
+  pendingSearch.reject(new Error("Falha temporária"));
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(cnpjCalls, 0);
+
+  // Cenário 2: nome com dígitos ("Loja 2000") envia termo integral na busca explícita.
+  searchMode = "default";
+  qs("#customer-search").value = "Loja 2000";
+  qs("#lookup-customer-btn").click();
+  await until(() => qs("#customer-name").value === "Loja 2000");
+  assert.equal(searchQueries[1], "Loja 2000");
+
+  // Cenário 3: sugestão debounced em paralelo não invalida CNPJ em voo nem trava o botão Buscar.
+  searchMode = "fail";
+  qs("#customer-search").value = "11222333000181";
+  qs("#customer-search").dispatchEvent(new window.Event("input", { bubbles: true }));
+  qs("#lookup-customer-btn").click();
+  await until(() => cnpjCalls === 1 && qs("#lookup-customer-btn").disabled === true);
+  const queriesBeforeDebounce = searchQueries.length;
+  await until(() => searchQueries.length > queriesBeforeDebounce);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(qs("#lookup-customer-btn").disabled, true);
+  assert.equal(searchQueries.at(-1), "11222333000181");
+  pendingCnpj.resolve({ razao_social: "Empresa Nova", municipio: "Divinópolis", uf: "MG" });
+  await until(
+    () =>
+      qs("#customer-name").value === "Empresa Nova" &&
+      qs("#lookup-customer-btn").disabled === false &&
+      qs("#lookup-customer-btn").textContent === "Buscar",
+  );
+  assert.equal(errors.length, 0);
 });
